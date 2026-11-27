@@ -103,6 +103,9 @@ def project_admin(h, body: dict):
         action=rename     {name, new_name}  改 projects/<name>.yaml 的基名与 name 行
         action=remove     {name}            先留 .bak 再删接入文件
         action=set_probe  {name, probe}      只改 debug.probe（保留注释）
+        action=set_steps  {name, build?, flash?}
+                          写工程级命令覆盖：build{args_append,jobs}、flash{runner,args_append}；
+                          空值 = 删除该键；落盘后立刻 resolve 复核，失败回滚原文
 
     ★ 只动接入层（`projects/*.yaml`），业务工程零改动（guard 快照不受影响）。
     ★ 成功后**必须**重载 Config —— 否则工程轨仍显示旧卡片（C29 同一教训）。
@@ -111,12 +114,13 @@ def project_admin(h, body: dict):
     """
     action = str(body.get("action") or "").strip()
     name = str(body.get("name") or "").strip()
-    if action not in ("rename", "remove", "set_probe"):
-        raise ElabError(f"action 必须是 rename / remove / set_probe：{action!r}")
+    if action not in ("rename", "remove", "set_probe", "set_steps"):
+        raise ElabError(
+            f"action 必须是 rename / remove / set_probe / set_steps：{action!r}")
     if not name:
         raise ElabError("缺少 name")
     active = h.mgr.list_active()
-    if active:
+    if active and action in ("rename", "remove", "set_probe"):
         raise ElabError(
             f"有闭环正在跑（run={active[0].get('run')}）—— 等它结束再改名/移除/切换探针")
 
@@ -124,6 +128,13 @@ def project_admin(h, body: dict):
         res = project_admin_mod.rename(h.cfg, name, str(body.get("new_name") or ""))
     elif action == "remove":
         res = project_admin_mod.remove(h.cfg, name)
+    elif action == "set_steps":
+        # ★ 命令覆盖只影响**下一次** run：在途 run 已 spawn，改 yaml 不会
+        #   影响它，也不需要 409。落盘后热重载，按钮与预览立刻用新命令。
+        res = project_admin_mod.set_steps(
+            h.cfg, name,
+            build=body.get("build") if isinstance(body.get("build"), dict) else None,
+            flash=body.get("flash") if isinstance(body.get("flash"), dict) else None)
     else:
         sess = h.dbg.get()
         if sess is not None and sess.state not in ("closed", "error"):

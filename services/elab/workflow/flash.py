@@ -219,6 +219,17 @@ def _salient(text: str) -> list[str]:
     return out
 
 
+def _flash_override(plan: Plan) -> dict:
+    """项目 ``steps.flash`` 的工程级覆盖（runner / args_append）。
+
+    ★ 命令构造仍只有本文件一处：这里只**读参数**，不复制 provider 模板。
+    这也就是 provider.resolve 里 flash 被放行成 native 的原因 —— 覆盖数据与
+    执行实现共用同一份 ``plan.proj``。
+    """
+    spec = (plan.proj.get("steps") or {}).get("flash")
+    return spec if isinstance(spec, dict) else {}
+
+
 def flash(plan: Plan, *, dry_run: bool = False, verbose: bool = False, log=print,
           allow_missing_elf: bool = False, reflash_boot: bool = False) -> dict:
     """烧录。
@@ -254,11 +265,21 @@ def flash(plan: Plan, *, dry_run: bool = False, verbose: bool = False, log=print
     if not elf:
         raise ElabError(f"项目未声明产物 artifacts.elf：{plan.name}")
 
+    fov = _flash_override(plan)
+    project_args = [str(a) for a in (fov.get("args_append") or [])]
+    if project_args and plan.flash_images:
+        raise ElabError(
+            "多镜像烧录（flash.images）不接受 steps.flash.args_append："
+            "一次 openocd 会话的镜像顺序由项目声明，追加参数会破坏会话语义")
+
     # ★ Zephyr 非 openocd runner（esp / dfu-util / jlink …）：交回 west flash。
     #   这些 runner 的"擦除粒度、下载时序、复位方式"全在 west 的 runner 实现里，
     #   内核抄一份就是第二套真相。runner 名来自芯片包 `flash.runner`
     #   （缺省时取 runners.yaml 的 flash-runner），内核不猜。
-    runner = str((plan.chip.get("flash") or {}).get("runner") or "")
+    # ★ 项目 ``steps.flash.runner`` 优先：同一块板的不同工程可以选不同探针/runner
+    #   （例如同板 J-Link 与 DAP 并存），这是工程事实，不是芯片事实。
+    runner = str(fov.get("runner") or "") \
+        or str((plan.chip.get("flash") or {}).get("runner") or "")
     if not runner:
         try:
             runner = str(zephyr_meta.runners(plan.work_dir).get("flash_runner") or "")
@@ -267,6 +288,13 @@ def flash(plan: Plan, *, dry_run: bool = False, verbose: bool = False, log=print
     if runner and runner != "openocd":
         return _flash_west(plan, runner, dry_run=dry_run, verbose=verbose, log=log,
                            allow_missing=allow_missing_elf)
+
+    if project_args:
+        raise ElabError(
+            "openocd 烧录不接受 steps.flash.args_append：整份 cfg 与 "
+            "program/verify/reset 由内核构造（逐行证据依赖固定形态）。"
+            "要改执行方式请设 steps.flash.runner（如 jlink），或改芯片包的 "
+            "flash.extra_args")
 
     argv = _openocd_argv(plan, f"program {{{to_fwd(elf)}}} verify reset exit")
     res = {"project": plan.name, "chip": plan.chip.get("id"), "elf": to_fwd(elf),
@@ -364,6 +392,8 @@ def _flash_west(plan: Plan, runner: str, *, dry_run: bool, verbose: bool, log,
         extra = [str(a).replace("${serial_port}", port) for a in extra]
     if extra:
         argv += [str(a) for a in extra]
+    # ★ 工程级追加参数放在芯片参数**之后**（后者是板级必需，前者是工程微调）。
+    argv += [str(a) for a in (_flash_override(plan).get("args_append") or [])]
     env = _zephyr_env(plan)
     res = {"project": plan.name, "chip": plan.chip.get("id"), "elf": to_fwd(plan.elf),
            "runner": runner, "argv": argv,

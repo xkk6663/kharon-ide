@@ -455,3 +455,54 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── 命令管理（工程级覆盖）────────────────────────────────────── */
+.mg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--elab-space-2);
+  padding-top: var(--elab-space-2);
+  border-top: 1px dashed var(--elab-border);
+}
+
+.mgRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mgLabel {
+  flex: 0 0 92px;
+  padding-top: 6px;
+  font-size: var(--elab-fs-xs);
+  color: var(--elab-fg-faint);
+}
+
+.mgArea {
+  flex: 1 1 auto;
+  min-height: 52px;
+  resize: vertical;
+  padding: 6px 8px;
+  border: 1px solid var(--elab-border);
+  border-radius: 4px;
+  background: var(--elab-bg-inset, var(--elab-bg-canvas));
+  color: var(--elab-fg);
+  font-family: var(--elab-font-mono);
+  font-size: var(--elab-fs-xs);
+  line-height: 1.5;
+}
+
+.mgMsgOk {
+  font-size: var(--elab-fs-xs);
+  color: var(--elab-status-ok);
+}
+
+.mgMsgErr {
+  font-size: var(--elab-fs-xs);
+  color: var(--elab-status-fail);
+}
+
+.barSpacer {
+  flex: 1 1 auto;
+}

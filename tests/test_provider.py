@@ -259,6 +259,118 @@ class TestCockpitCard(ProviderTestBase):
         self.assertTrue(card["steps"]["build"]["ok"])
 
 
+class TestStepOverrides(ProviderTestBase):
+    """工程级命令覆盖（steps.<step> 映射）：预览/实跑同源、失败在 spawn 前。"""
+
+    def _write(self, name: str, steps: str, provider: str = "demo/toolchain@>=1 <2"):
+        (self.root / "examples" / name).mkdir(parents=True, exist_ok=True)
+        (self.root / "projects" / f"{name}.yaml").write_text(
+            _proj(name, provider=provider, steps=steps), encoding="utf-8")
+
+    def test_args_append_reaches_preview_and_run(self):
+        self._write("ov1", "steps:\n  build:\n"
+                           "    args_append: [\"-DEXTRA=1\", \"-p\", \"always\"]\n")
+        pv = run_mod.preview(self.cfg(), "ov1", steps=["build"])["plan"][0]
+        self.assertEqual(pv["commands"][0][-3:], ["-DEXTRA=1", "-p", "always"])
+        self.assertIn("工程覆盖", pv["note"])
+        res = run_mod.run(self.cfg(), "ov1", steps=["build"], echo=False)
+        self.assertTrue(res["ok"], res)
+
+    def test_jobs_rewrites_build_opt(self):
+        self._write("ov2", "steps:\n  build:\n    jobs: 4\n")
+        cmd = prov.resolve(self.cfg(), "ov2").steps["build"].cmd
+        self.assertIn("--build-opt=-j4", cmd)
+
+    def test_cmd_full_replace(self):
+        self._write("ov3", "steps:\n  build:\n    cmd: [\"${env:PY}\", \"-c\", \"print('mine')\"]\n")
+        pv = run_mod.preview(self.cfg(), "ov3", steps=["build"])["plan"][0]
+        self.assertEqual(pv["commands"][0][-1], "print('mine')")
+
+    def test_cmd_and_args_are_exclusive(self):
+        self._write("ov4", "steps:\n  build:\n    cmd: [\"echo\"]\n    args_append: [\"-x\"]\n")
+        with self.assertRaises(ElabError) as cm:
+            prov.resolve(self.cfg(), "ov4")
+        self.assertIn("互斥", str(cm.exception))
+
+    def test_unknown_key_rejected(self):
+        self._write("ov5", "steps:\n  build:\n    bogus: 1\n")
+        with self.assertRaises(ElabError) as cm:
+            prov.resolve(self.cfg(), "ov5")
+        self.assertIn("未知键", str(cm.exception))
+
+    def test_monitor_override_rejected(self):
+        self._write("ov6", "steps:\n  monitor:\n    args_append: [\"-x\"]\n")
+        with self.assertRaises(ElabError) as cm:
+            prov.resolve(self.cfg(), "ov6")
+        self.assertIn("monitor", str(cm.exception))
+
+    def _west_provider(self):
+        """把 fixture provider 的 build 换成 west 模板。"""
+        dest = self.root / "providers" / "installed" / "demo" / "toolchain" / "provider.yaml"
+        text = dest.read_text(encoding="utf-8").replace(
+            '  build:\n    cmd: ["${env:PY}", "-c", "print(\'provider build ok\')"]\n',
+            '  build:\n    cmd: ["${env:PY}", "-m", "west", "build", "-b", "demo", "examples/p1", "-d", "${work_dir}", "--build-opt=-j8"]\n')
+        dest.write_text(text, encoding="utf-8")
+
+    def _make_cache(self, name: str, cache: str = "x\n"):
+        """在**该工程自己的** work_dir 造 CMakeCache（不是 p1 的）。"""
+        work = self.root / "examples" / name / "build"
+        work.mkdir(parents=True, exist_ok=True)
+        (work / "CMakeCache.txt").write_text(cache, encoding="utf-8")
+        return work
+
+    def test_new_d_forces_reconfigure(self):
+        """-D 的值缓存里没有 → 必须全量 reconfigure（增量形态会把 -D 当 source）。"""
+        self._west_provider()
+        self._make_cache("ov7")
+        self._write("ov7", "steps:\n  build:\n    args_append: [\"-DEXTRA=1\"]\n")
+        decl = prov.resolve(self.cfg(), "ov7").steps["build"]
+        self.assertIn("-b", decl.cmd)
+        self.assertIn("-DEXTRA=1", decl.cmd)
+        self.assertNotIn("增量", decl.label)
+        # 未覆盖的 p1 仍走增量（去掉 -b 与应用位置参数）
+        self._make_cache("p1")
+        plain = prov.resolve(self.cfg(), "p1").steps["build"]
+        self.assertNotIn("-b", plain.cmd)
+        self.assertIn("增量", plain.label)
+
+    def test_jobs_only_keeps_incremental(self):
+        self._west_provider()
+        self._make_cache("ov8")
+        self._write("ov8", "steps:\n  build:\n    jobs: 4\n")
+        decl = prov.resolve(self.cfg(), "ov8").steps["build"]
+        self.assertNotIn("-b", decl.cmd)
+        self.assertIn("--build-opt=-j4", decl.cmd)
+        self.assertIn("增量", decl.label)
+
+    def test_build_opt_keeps_incremental(self):
+        self._west_provider()
+        self._make_cache("ov9")
+        self._write("ov9", "steps:\n  build:\n    args_append: [\"--build-opt=-v\"]\n")
+        decl = prov.resolve(self.cfg(), "ov9").steps["build"]
+        self.assertNotIn("-b", decl.cmd)
+        self.assertIn("--build-opt=-v", decl.cmd)
+        self.assertIn("增量", decl.label)
+
+    def test_idempotent_d_stays_incremental(self):
+        """缓存里已是同值（ON 与 1 视为等价）→ 丢掉 -D 仍等价，继续增量。"""
+        self._west_provider()
+        self._make_cache("ov10", "EXTRA:UNINITIALIZED=1\n")
+        self._write("ov10", "steps:\n  build:\n    args_append: [\"-DEXTRA=ON\"]\n")
+        decl = prov.resolve(self.cfg(), "ov10").steps["build"]
+        self.assertNotIn("-b", decl.cmd)
+        self.assertNotIn("-DEXTRA=ON", decl.cmd)
+        self.assertIn("增量 + 工程覆盖", decl.label)
+
+    def test_pristine_and_board_args_force_full(self):
+        self._west_provider()
+        self._make_cache("ov11")
+        self._write("ov11", "steps:\n  build:\n    args_append: [\"-p\", \"always\"]\n")
+        decl = prov.resolve(self.cfg(), "ov11").steps["build"]
+        self.assertIn("-b", decl.cmd)
+        self.assertIn("always", decl.cmd)
+
+
 class TestVersion(ProviderTestBase):
     def test_satisfies(self):
         self.assertTrue(prov.satisfies_version("1.2.0", ">=1 <2"))

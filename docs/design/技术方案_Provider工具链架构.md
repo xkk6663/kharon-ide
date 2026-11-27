@@ -750,3 +750,62 @@ step_labels:
 - [ ] 缺 provider/缺步骤/版本不匹配的错误消息均含可执行修复建议。
 - [ ] `ctx.provide()` 未新增任何“provider 命令注入”用途（代码评审项）。
 - [ ] P2 市场条目、安装器、lock 校验通过后，再单独开 P3 调试设计。
+
+---
+
+## 19. 工程级命令覆盖（“按钮可手动管理”）
+
+目标：驾驶舱的**编译/烧录按钮**对每个工程可以微调成自己的 west 命令，
+但**不复制 provider 模板、不新增第二执行入口**。写的是数据，跑的还是
+`elab run` 那一条链。
+
+### 19.1 项目 YAML
+
+```yaml
+steps:
+  build:
+    args_append: ["-DEXTRA_CONF_FILE=prj_debug.conf", "-p", "always"]
+    jobs: 6                 # 重写 --build-opt=-jN；没有就追加一条
+  flash:
+    runner: jlink           # 覆盖芯片包 flash.runner（同板不同探针）
+    args_append: ["--erase"]  # 追加到 west flash；openocd 路径拒绝
+```
+
+- 优先级：`cmd`（整条替换）> `args_append/jobs/cwd/env/timeout_s` 合并；
+  两者互斥。`label` 只改显示。
+- `args_append` 支持 `${...}` 占位符（与 provider 同一套插值，在 spawn 前展开）。
+- **增量/全量按 west 语义自动判定**（`_west_incremental` + `_incremental_with_override`），
+  不是“有覆盖就全量”：
+  - `work_dir/CMakeCache.txt` 存在 → 先剥 `-b` 与应用位置参数，得到增量命令；
+  - `--build-opt=…` 可直接并入增量命令（west `-o/--build-opt` 只传给 ninja）；
+  - `-Dvar=val` 若缓存里已是同值（CMake 布尔 `ON/TRUE/1` 等价）→ 丢掉该条仍等价，
+    继续增量；不同或不存在 → 必须全量 reconfigure；
+  - `--`（其后的参数是给 CMake 的，且 implies `-c`）、`-c`、`-b`、`-p`、`--sysbuild`
+    等 configure 期参数 → 全量；
+  - 整条 `cmd` 覆盖 → 不做任何改写，原样执行。
+- 为什么不能简单把 `-D` 追加到增量命令：缓存已存在时 west 会把 `-D...` 当作
+  `source_dir`（实测报 `source directory -DCMAKE_C_COMPILER_LAUNCHER=ccache does not exist`）。
+- 首次构建没有缓存，必然付一次完整 configure；这与覆盖规则无关。
+- `flash` 是内核原生步：`runner/args_append` 由 `flash.py` 从**同一份 proj**
+  读取，命令构造仍只有一处。`openocd` 路径不接受 `args_append`（逐行证据依赖
+  固定 argv 形态），要换执行方式就设 `runner`；多镜像烧录同样拒绝追加参数。
+- `monitor` / `doctor_deep` 永久原生，`steps.monitor` 覆盖直接报错。
+
+### 19.2 驾驶舱
+
+- `GET /api/projects` 的 ProjectCard 增加 `cmd_overrides`（原始值，未插值），
+  供 UI 回填。
+- `POST /api/project {action:"set_steps", name, build?, flash?}`：
+  只改 `steps` 块（其它块与注释保留），空值 = 删除该键；落盘后立刻
+  `provider.resolve` 复核，失败**回滚原文**；成功后热重载 Config。
+  `generated-by: elab adapt` 的文件会返回 warning（下次 adapt 会覆盖）。
+- StageRail「运行选项」提供编辑框 +「保存到工程」；保存后自动刷新预览，
+  预览与实跑共用同一条解析链（M2「先看后跑」）。
+
+### 19.3 边界
+
+- 机器事实（工具链路径、串口端口）仍只进 `kharon.host.yaml`；工程命令里
+  不写绝对路径，否则换机即失效。
+- 覆盖是**工程事实**，进 `products/**/**.yaml`（可 review、随工程走），
+  不写进 UI 本地存储，也不写进 `.work/` 运行时状态。
+

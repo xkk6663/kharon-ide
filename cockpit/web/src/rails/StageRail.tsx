@@ -110,6 +110,15 @@ export function StageRail({
   const [clean, setClean] = useState(false);
   const [jobs, setJobs] = useState<number | null>(null);
 
+  // ── 工程级命令覆盖（写回 projects/<name>.yaml 的 steps.build/flash）──
+  const [bArgs, setBArgs] = useState("");
+  const [bJobs, setBJobs] = useState("");
+  const [fRunner, setFRunner] = useState("");
+  const [fArgs, setFArgs] = useState("");
+  const [mgBusy, setMgBusy] = useState(false);
+  const [mgMsg, setMgMsg] = useState<string | null>(null);
+  const [mgErr, setMgErr] = useState(false);
+
   // ── M2 命令预览（只读）──────────────────────────────────────
   const [pv, setPv] = useState<PlanPreview | null>(null);
   const [pvBusy, setPvBusy] = useState(false);
@@ -134,6 +143,50 @@ export function StageRail({
     setPv(null);
     setPvErr(null);
   }, [card?.name, target, clean, jobs]);
+
+  // 切工程后回填该工程的命令覆盖（服务端原始值，不插值）。
+  useEffect(() => {
+    const o = card?.cmd_overrides;
+    setBArgs((o?.build.args_append ?? []).join("\n"));
+    setBJobs(o?.build.jobs == null ? "" : String(o.build.jobs));
+    setFRunner(o?.flash.runner ?? "");
+    setFArgs((o?.flash.args_append ?? []).join("\n"));
+    setMgMsg(null);
+    setMgErr(false);
+  }, [card?.name, card?.cmd_overrides]);
+
+  const splitArgs = (raw: string): string[] =>
+    raw.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+
+  const saveCmdOverrides = async () => {
+    if (!card) return;
+    const n = bJobs.trim() === "" ? null : Number(bJobs.trim());
+    if (n !== null && (!Number.isFinite(n) || n <= 0 || n > 128)) {
+      setMgErr(true);
+      setMgMsg("还没保存：-j 必须是 1..128 的整数");
+      return;
+    }
+    setMgBusy(true);
+    setMgMsg(null);
+    try {
+      const res = await api.projectAdmin({
+        action: "set_steps",
+        name: card.name,
+        build: { args_append: splitArgs(bArgs), jobs: n },
+        flash: { runner: fRunner.trim(), args_append: splitArgs(fArgs) },
+      });
+      setMgErr(false);
+      setMgMsg(res.warning ? `已保存；${res.warning}` : "已保存到工程 yaml，下一次 run 生效");
+      // 保存即刷新预览：让"按钮将跑的命令"立刻反映覆盖（同源证据）。
+      setPv(null);
+      await doPreview(["build", "flash"] as StepId[]);
+    } catch (e) {
+      setMgErr(true);
+      setMgMsg(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setMgBusy(false);
+    }
+  };
 
   if (!card) {
     return (
@@ -181,6 +234,15 @@ export function StageRail({
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const co = card.cmd_overrides;
+  const hasCmdOverride = !!co && (
+    (co.build.args_append?.length ?? 0) > 0
+    || co.build.jobs != null
+    || (co.build.cmd?.length ?? 0) > 0
+    || (co.flash.runner ?? "") !== ""
+    || (co.flash.args_append?.length ?? 0) > 0
+  );
 
   return (
     <div className={s.rail}>
@@ -349,6 +411,7 @@ export function StageRail({
             <span className={s.sectTitle}>运行选项</span>
             {clean ? <Tag dense tone="amber">--clean</Tag> : null}
             {jobs != null ? <Tag dense tone="neutral">-j {jobs}</Tag> : null}
+            {hasCmdOverride ? <Tag dense tone="blue">命令已覆盖</Tag> : null}
           </>
         }
       >
@@ -439,6 +502,84 @@ export function StageRail({
             ))}
           </div>
         ) : null}
+
+        {/* ── 命令管理：按工程写回 steps.build/flash（参数级覆盖）──
+            设计口径：不换执行入口、不复制 provider 模板；只把"这一工程比
+            默认多/少什么参数"写成数据，预览与实跑仍共用同一条解析链。 */}
+        <div className={s.mg}>
+          <div className={s.pvNote}>
+            工程级命令覆盖：只影响**下一次** run；保存写入
+            <code>projects/{card.name}.yaml</code> 的 <code>steps</code> 块。
+            新增参数按 west 语义自动分类：只调 -j / --build-opt / 缓存里已同值的 -D
+            仍走增量；改变 configure 语义的（新 -D、-b、-p 等）才全量重配。
+          </div>
+          <div className={s.mgRow}>
+            <span className={s.mgLabel}>编译额外参数</span>
+            <textarea
+              className={s.mgArea}
+              value={bArgs}
+              spellCheck={false}
+              onChange={(e) => setBArgs(e.currentTarget.value)}
+              placeholder={"一行一个，如\n-DCONFIG_ASSERT=y\n-p always"}
+              aria-label="编译额外参数"
+            />
+          </div>
+          <div className={s.mgRow}>
+            <span className={s.mgLabel}>-j 并行度</span>
+            <Input
+              className={s.pvJobs}
+              mono
+              placeholder="留空 = 跟随 host"
+              value={bJobs}
+              onChange={(e) => setBJobs(e.currentTarget.value)}
+              aria-label="工程级并行度"
+            />
+            <span className={s.barSpacer} />
+            <span className={s.mgLabel} style={{ paddingTop: 6 }}>烧录 runner</span>
+            <Input
+              mono
+              placeholder="留空 = 跟随芯片包"
+              value={fRunner}
+              onChange={(e) => setFRunner(e.currentTarget.value)}
+              aria-label="工程级烧录 runner"
+            />
+          </div>
+          <div className={s.mgRow}>
+            <span className={s.mgLabel}>烧录额外参数</span>
+            <textarea
+              className={s.mgArea}
+              value={fArgs}
+              spellCheck={false}
+              onChange={(e) => setFArgs(e.currentTarget.value)}
+              placeholder={"一行一个，如\n--erase"}
+              aria-label="烧录额外参数"
+            />
+          </div>
+          <div className={s.bar}>
+            <Button
+              variant="primary"
+              busy={mgBusy}
+              disabled={running}
+              onClick={() => void saveCmdOverrides()}
+              title="校验后写入 projects/<name>.yaml，并热重载配置"
+            >
+              保存到工程
+            </Button>
+            <Button
+              variant="outline"
+              disabled={mgBusy}
+              onClick={() => void doPreview(["build", "flash"] as StepId[])}
+              title="按当前已保存的覆盖重新计算命令（不执行）"
+            >
+              刷新预览
+            </Button>
+            {mgMsg ? (
+              <span className={mgErr ? s.mgMsgErr : s.mgMsgOk} role="status">
+                {mgMsg}
+              </span>
+            ) : null}
+          </div>
+        </div>
       </DisclosureRow>
 
       {/* ── 构建产物（折叠收纳）：内存占位 + 产物 + 零改动守卫 ──

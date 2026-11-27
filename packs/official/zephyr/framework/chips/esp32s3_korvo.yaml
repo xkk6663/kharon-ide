@@ -19,6 +19,8 @@ debug:
   addr2line_key: addr2line_zephyr_xtensa
   # ESP 系不能用 xpack 那份 openocd：它没有 esp32s3 的 board 脚本
   openocd_key: openocd_esp32
+  # 整份 cfg：S3 原生 USB-Serial-JTAG，无外接探针（与 korvo1 同形态）
+  openocd_config: kharon-boards/boards/espressif/esp32s3_korvo/support/openocd.cfg
   device: esp32s3
 
 flash:

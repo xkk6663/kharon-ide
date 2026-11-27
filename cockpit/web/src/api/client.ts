@@ -21,32 +21,26 @@ import type {
   DebugStackResponse,
   DebugVariablesResponse,
   DebugWatchResponse,
-  ElabEvent,
   PlanPreview,
   ProjectsResponse,
   RunsResponse,
-  SerialBytesTail,
   SerialPollResponse,
   SerialConsoleResponse,
   SerialControlResult,
   SerialControlStateResponse,
   SerialDecodeResult,
-  SerialDecodedTail,
   SerialFormat,
   SerialFramesResponse,
   SerialFrameEncodeResult,
   SerialFrameTemplatesResponse,
-  SerialIssue,
   SerialLogProfile,
   SerialMonitorSnapshot,
   SerialSymbol,
   SerialMonitorTail,
   SerialPreviewResult,
   SerialWriteResult,
-  SerialWidget,
   SerialWidgetJob,
   SerialWidgetRunResult,
-  SerialWidgetsResponse,
   StepId,
   PacksStatus,
   PkgJob,
@@ -56,7 +50,6 @@ import type {
   ModbusMap,
   ModbusRunResult,
   ModbusStateResponse,
-  ModbusTxn,
 } from "../modbus/types";
 
 /** 后端契约版本；与 ICD 的 EVENT_SCHEMA_VERSION 比对，不一致就显式报错而不是渲染错位界面 */
@@ -309,10 +302,6 @@ export const api = {
         root?: FpNode;
       }>;
     }>(`/api/zephyr/footprint?project=${encodeURIComponent(project)}&depth=${depth}`),
-  runEvents: (run: string, from = 0) =>
-    req<{ events: ElabEvent[] }>(
-      `/api/run-events?run=${encodeURIComponent(run)}&from=${from}`,
-    ),
 
   /**
    * 只读命令预览（M2「先看命令再执行」）。
@@ -464,25 +453,6 @@ export const api = {
     req<SerialMonitorTail>(`/api/serial/monitor?after=${encodeURIComponent(after)}`),
 
   /**
-   * 会话级共享解码帧（P3.5/M7）：agent 与面板读**同一份**（帧带 t_us）。
-   * ★ 波形 Δt 的时间源 —— 没有它时 Δt 显示 `—`，不编造。
-   */
-  serialDecoded: (after: number) =>
-    req<SerialDecodedTail>(`/api/serial/monitor/decoded?after=${encodeURIComponent(after)}`),
-
-  /**
-   * 字节面增量拉取（P1）—— **原文为真**，行只是投影。
-   *
-   * ★ 默认 `dir=all`（含 TX/RX）；`limit` 截断时调用方按最后一条的 `seq` 继续拉。
-   */
-  serialMonitorBytes: (after: number, opts?: { dir?: "all" | "rx" | "tx"; limit?: number }) => {
-    const q = new URLSearchParams({ after: String(after) });
-    q.set("dir", opts?.dir ?? "all");
-    if (opts?.limit) q.set("limit", String(opts.limit));
-    return req<SerialBytesTail>(`/api/serial/monitor/bytes?${q.toString()}`);
-  },
-
-  /**
    * 四路增量合并轮询（盘点 #4）：行 + 字节批次 + 结构化 issue + 共享解码帧，
    * **一次请求**带回（issues/decoded 由服务端按 profile/decoder 开关决定）。
    * 轮询连接占用 4 → 1；四路是同一时刻的快照，前端不必再自己拼时序。
@@ -503,26 +473,6 @@ export const api = {
     q.set("dir", cursors.dir ?? "all");
     return req<SerialPollResponse>(`/api/serial/monitor/poll?${q.toString()}`);
   },
-
-  /**
-   * 历史 run 清理（盘点 #11；CLI `elab runs prune` 同一份规则）。
-   * keep/days 缺省与 CLI 一致（50 / 30）；days=0 关时间闸；先 dry_run 预览。
-   */
-  runsPrune: (opts?: { keep?: number; days?: number; dryRun?: boolean }) =>
-    req<{
-      removed: Array<{ run: string; files: string[]; bytes: number }>;
-      kept: number;
-      freed_bytes: number;
-      dry_run: boolean;
-    }>("/api/runs/prune", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(opts?.keep !== undefined ? { keep: opts.keep } : {}),
-        ...(opts?.days !== undefined ? { days: opts.days } : {}),
-        dry_run: opts?.dryRun !== false,
-      }),
-    }, TIMEOUT_LONG_MS),
 
   /** 打开/关闭/清空/暂停/继续监视会话。POST = 明确的副作用（占住/释放独占资源）。 */
   serialMonitorToggle: (
@@ -590,16 +540,6 @@ export const api = {
       `/api/serial/log-profiles?project=${encodeURIComponent(project)}`,
     ),
 
-  /** 结构化异常增量读回（panic / hardfault / reset）。 */
-  serialIssues: (after: number) =>
-    req<SerialMonitorSnapshot & {
-      issues: SerialIssue[];
-      issue_total: number;
-      issue_covered: number;
-      gap: number;
-      profile: string;
-    }>(`/api/serial/monitor/issues?after=${after}`),
-
   /** 地址 → 函数/文件:行；失败如实返回（ROM 地址标 note，不编造）。 */
   serialSymbolize: (project: string, addrs: string[], profile = "") =>
     req<{
@@ -639,58 +579,6 @@ export const api = {
 
   // ── 自定义发送组件（M1）───────────────────────────────────────
   /**
-   * 工程级发送组件（只读投影：rev / widgets / warnings）。
-   * GET = 纯读；写动作走 `serialWidgetSave`（POST，会改工程文件）。
-   */
-  serialWidgets: (project: string) =>
-    req<SerialWidgetsResponse>(
-      `/api/serial/widgets?project=${encodeURIComponent(project)}`,
-    ),
-
-  /**
-   * 保存/删除组件。**必须带 rev**：服务端用乐观锁，人的修改不会被旧副本覆盖。
-   * rev 不匹配 → HTTP 409，`SerialWidgetsResponse.conflict=true` 且带最新内容。
-   */
-  serialWidgetSave: (opts: {
-    project: string;
-    action: "save" | "delete";
-    rev: number;
-    widget?: SerialWidget;
-    id?: string;
-  }) =>
-    post<SerialWidgetsResponse>("/api/serial/widgets", {
-      project: opts.project,
-      action: opts.action,
-      rev: opts.rev,
-      widget: opts.widget,
-      id: opts.id,
-    }),
-
-  /**
-   * 执行组件（`dryRun` 只渲染、不写口）。
-   * ★ 400 = 参数/模板不合法；409 = 有闭环占用串口，或已有组件任务在跑；
-   *   写口失败是 **200 + ok:false**（与 `serial()` 同一条纪律）。
-   */
-  serialWidgetRun: (opts: {
-    project: string;
-    id: string;
-    params?: Record<string, unknown>;
-    dryRun?: boolean;
-    repeat?: boolean;
-    confirm?: boolean;
-    actor?: "human" | "agent";
-  }) =>
-    post<SerialWidgetRunResult>("/api/serial/widget/run", {
-      project: opts.project,
-      id: opts.id,
-      params: opts.params,
-      dry_run: opts.dryRun === true,
-      repeat: opts.repeat === true,
-      confirm: opts.confirm === true,
-      actor: opts.actor,
-    }),
-
-  /**
    * 任务快照（300–500ms 轮询；不新增 SSE topic）。
    * `id` 省略 = 当前未结束的任务（刷新页面后也能找回在跑的那一个）。
    */
@@ -704,13 +592,6 @@ export const api = {
     post<{ ok: boolean; id?: string; state?: string; error?: string }>(
       "/api/serial/widget/cancel",
       { id },
-    ),
-
-  /** 暂停/恢复周期任务。暂停只挡发送，停掉的节拍照常计入 skipped。 */
-  serialWidgetPause: (id: string, paused: boolean) =>
-    post<{ ok: boolean; id?: string; state?: string; paused?: boolean; error?: string }>(
-      "/api/serial/widget/pause",
-      { id, paused },
     ),
 
   /** 无状态协议解码（P3）：输入一段原始字节，返回通道帧。 */
@@ -930,22 +811,36 @@ export const api = {
     }),
 
   /**
-   * POST /api/project：工程接入文件的重命名 / 移除 / 切换探针。
+   * POST /api/project：工程接入文件的重命名 / 移除 / 切换探针 / 命令覆盖。
    *
    * 只动 `projects/<name>.yaml`（业务工程零改动）；成功后服务端已重载 Config，
    * 前端只需重新拉 `/api/projects`。移除会先留 `<name>.yaml.bak`。
    * `set_probe` 只改 `debug.probe`（保留注释）；调试会话打开时内核回 409。
+   * `set_steps` 写工程级命令覆盖（build args_append/jobs、flash runner/args_append），
+   * 空值 = 清除；落盘后内核立刻 resolve 复核，失败回滚原文。
    */
   projectAdmin: (
     opts:
       | { action: "rename"; name: string; new_name: string }
       | { action: "remove"; name: string }
-      | { action: "set_probe"; name: string; probe: string },
+      | { action: "set_probe"; name: string; probe: string }
+      | {
+          action: "set_steps";
+          name: string;
+          build?: { args_append?: string[]; jobs?: number | null; cmd?: string[] };
+          flash?: { runner?: string; args_append?: string[] };
+        },
   ) =>
-    post<{ action: string; status: string; name: string; old?: string; probe?: string; path: string }>(
-      "/api/project",
-      opts,
-    ),
+    post<{
+      action: string;
+      status: string;
+      name: string;
+      old?: string;
+      probe?: string;
+      steps?: Record<string, unknown>;
+      warning?: string;
+      path: string;
+    }>("/api/project", opts),
 
   // ── 适配包 / 社区市场（与 DSH 面板同形；逻辑全在内核）──────────────
   /** GET /api/packs：已装包 + （可选）市场条目。market=false 跳过市场索引读取。 */
@@ -1267,20 +1162,6 @@ export const api = {
     unit_id?: number;
     broadcast?: boolean;
   }) => post<ModbusRunResult>("/api/modbus/write", { ...body, confirm: true }),
-
-  /** GET /api/modbus/transactions —— 增量事务流水（?after= 游标）。 */
-  modbusTransactions: (after = 0) =>
-    req<{ transactions: ModbusTxn[]; seq: number; capacity: number; covered: number }>(
-      `/api/modbus/transactions?after=${after}`,
-    ),
-
-  /** GET/POST /api/modbus/map —— 读点表（不带 map）/ 保存（带 map + rev）。 */
-  modbusMap: (project: string) =>
-    req<{ ok: boolean; map: ModbusMap; source: string }>(
-      `/api/modbus/map?project=${encodeURIComponent(project)}`,
-    ),
-  modbusMapSave: (project: string, map: ModbusMap, rev: number) =>
-    post<{ ok: boolean; map: ModbusMap }>("/api/modbus/map", { project, map, rev }),
 };
 
 /**

@@ -201,9 +201,17 @@ def validate_delegation(cfg: Config, project: str, steps) -> None:
         spec = declared.get(step)
         if spec is None:
             continue
+        if isinstance(spec, dict):
+            # 参数级覆盖（args_append / jobs / runner …）：合法性由
+            # provider.resolve 统一校验（spawn 之前的预览也已覆盖）。
+            if step == "monitor":
+                raise RunError(
+                    f"项目 {project} 的 steps.monitor 不允许覆盖："
+                    f"串口三态与 serial/* 事件必须走内核 monitor")
+            continue
         if not isinstance(spec, str) or not spec.startswith(TOOL_PREFIX):
             raise RunError(
-                f"项目 {project} 的 steps.{step} 只接受 tool:<name>：{spec!r}")
+                f"项目 {project} 的 steps.{step} 只接受 tool:<name> 或覆盖映射：{spec!r}")
         name = spec[len(TOOL_PREFIX):].strip()
         if not name:
             raise RunError(f"项目 {project} 的 steps.{step} 缺少工具名")
@@ -953,7 +961,13 @@ def preview(cfg: Config, project: str, *, steps=None, clean: bool = False,
                     warnings.append(
                         f"flash 需要 ELF 已存在：{res.get('elf', '')} 目前不存在 —— "
                         f"预览按预期路径给出命令；真烧录前必须先 build。")
-                entry["note"] = f"openocd program {{elf}} verify reset exit → {res.get('chip', '')}"
+                runner = str(res.get("runner") or "")
+                # 预览的 note 必须和执行方式一致：工程把 runner 改成 jlink 后
+                # 还写 "openocd program…" 就是在骗人（M2 先看后跑的前提）。
+                entry["note"] = (
+                    f"west flash --runner {runner} → {res.get('chip', '')}"
+                    if runner and runner != "openocd"
+                    else f"openocd program {{elf}} verify reset exit → {res.get('chip', '')}")
             except ElabError as exc:
                 entry["blocked"] = True
                 entry["note"] = f"无法给出命令：{exc}"

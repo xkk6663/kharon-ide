@@ -223,6 +223,14 @@ export interface ProjectCard {
   delegated?: Record<string, boolean>;
   /** 项目级步骤文案覆盖（只改显示，不改语义） */
   step_labels?: Record<string, string>;
+  /**
+   * 工程级命令覆盖（原始值，UI 回填）：写进 `projects/*.yaml` 的
+   * `steps.build/flash`。空数组 / null / 空串 = 未设置。
+   */
+  cmd_overrides?: {
+    build: { args_append: string[]; jobs?: number | null; cmd?: string[] };
+    flash: { runner: string; args_append: string[] };
+  };
   /** OTA 投影（C1/C3）：芯片声明了 ota_layout 才有；boot_stamp=冻结台账（未烧录为 null） */
   ota?: {
     boot_project: string;

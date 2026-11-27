@@ -530,28 +530,214 @@ def _cmake_fallback(cfg: Config, proj: dict, step: str, decl: StepDecl,
     )
 
 
-def _reuse_west_build(proj: dict, decl: StepDecl) -> StepDecl:
-    """已有 CMakeCache 时去掉 ``-b`` / 应用位置参数，只做增量构建。
+#: ``steps.<step>: {...}`` 的工程级覆盖键（R8「可手动管理」）。
+#: ★ 只允许**参数级**覆盖：``cmd`` 是整条替换的逃生门，一旦使用就不再复用
+#:   provider 模板；``args_append`` 则按参数类别决定能否留在增量命令上
+#:   （见 ``_incremental_with_override``），不是一刀切全量。
+_OVERRIDE_COMMON = {"args_append", "cmd", "cwd", "env", "timeout_s", "label"}
+_OVERRIDE_BY_STEP: dict[str, set[str]] = {
+    "build": {"jobs"},
+    "flash": {"runner"},
+}
+
+
+def _arg_list(raw, where: str) -> list[str]:
+    """覆盖参数必须是数组；空串/空元素一律拒绝（空参数在 argv 里是噪声）。"""
+    if raw is None:
+        return []
+    if isinstance(raw, str) or not isinstance(raw, (list, tuple)):
+        raise ProviderError(
+            f"{where} 必须是数组（写在一行内，如 [\"-DCONFIG_ASSERT=y\"]）：{raw!r}")
+    out: list[str] = []
+    for a in raw:
+        if isinstance(a, (dict, list, tuple)):
+            raise ProviderError(f"{where} 的元素必须是标量：{a!r}")
+        s = str(a)
+        if not s.strip():
+            raise ProviderError(f"{where} 含空参数；不需要就整项删掉")
+        out.append(s)
+    return out
+
+
+def _rewrite_jobs(cmd: tuple[str, ...], jobs: int) -> tuple[str, ...]:
+    """把 ``--build-opt=-jN`` 改成项目指定的并行度；没有就追加一条。"""
+    hit = False
+    out: list[str] = []
+    for tok in cmd:
+        if tok.startswith("--build-opt=-j"):
+            out.append(f"--build-opt=-j{jobs}")
+            hit = True
+        else:
+            out.append(tok)
+    if not hit:
+        out.append(f"--build-opt=-j{jobs}")
+    return tuple(out)
+
+
+def _step_override(step: str, base: StepDecl, spec: dict,
+                   project: str, proj: dict) -> StepDecl:
+    """把项目 ``steps.<step>`` 映射合并到 provider 解析出的 ``StepDecl``。
+
+    优先级：``cmd``（整条替换）> ``args_append``/``jobs``/``cwd``/``env`` 合并。
+    失败一律 ``ProviderError``（spawn 之前、预览阶段就暴露）。
+    """
+    where = f"项目 {project} 的 steps.{step}"
+    allowed = _OVERRIDE_COMMON | _OVERRIDE_BY_STEP.get(step, set())
+    unknown = set(spec) - allowed
+    if unknown:
+        hint = "、".join(sorted(allowed))
+        raise ProviderError(
+            f"{where} 含未知键 {', '.join(sorted(unknown))}；可用：{hint}")
+    if step == "monitor":
+        raise ProviderError(f"{where} 不允许覆盖：串口三态与 serial/* 事件必须走内核")
+    if base.kind == "unavailable":
+        raise ProviderError(f"{where} 无法覆盖：{base.reason}")
+
+    if base.kind == "native":
+        # flash 是内核原生步，但它的 runner/args_append 由 flash.py 从**同一份
+        # proj** 读取（不做第二套命令构造），这里只校验形状。
+        if step != "flash":
+            raise ProviderError(
+                f"{where} 是内核原生步骤，不接受命令覆盖；"
+                f"只有 flash 可设 runner / args_append")
+        extra = set(spec) - {"runner", "args_append", "label"}
+        if extra:
+            raise ProviderError(
+                f"{where}（原生烧录）只接受 runner / args_append / label，"
+                f"收到 {', '.join(sorted(extra))}")
+        runner = spec.get("runner")
+        if runner is not None and not str(runner).strip():
+            raise ProviderError(f"{where}.runner 不能为空")
+        _arg_list(spec.get("args_append"), f"{where}.args_append")
+        label = str(spec.get("label") or base.label or step)
+        return replace(base, label=label)
+
+    if base.kind != "external":
+        raise ProviderError(f"{where} 无法覆盖（kind={base.kind}）")
+
+    if "runner" in spec:
+        raise ProviderError(
+            f"{where}.runner 只对内核原生 flash 生效；当前 flash 由 provider "
+            f"命令执行，请改用 args_append（如 [\"--runner\", \"jlink\"]）")
+
+    def _env_merge(raw) -> dict[str, str]:
+        if raw is None:
+            return dict(base.env)
+        if not isinstance(raw, dict):
+            raise ProviderError(f"{where}.env 必须是映射")
+        out = dict(base.env)
+        out.update({str(k): str(v) for k, v in raw.items()})
+        return out
+
+    if spec.get("cmd") is not None:
+        if spec.get("args_append") is not None:
+            raise ProviderError(f"{where} 的 cmd 与 args_append 互斥（整条替换 or 追加参数）")
+        cmd = _arg_list(spec["cmd"], f"{where}.cmd")
+        if not cmd:
+            raise ProviderError(f"{where}.cmd 不能为空")
+        return StepDecl(
+            step=step, kind="external", tool_name=step,
+            label=str(spec.get("label") or f"{base.label or step} · 工程覆盖"),
+            cmd=tuple(cmd),
+            cwd=str(spec.get("cwd") or base.cwd or ""),
+            env=_env_merge(spec.get("env")),
+            env_prepend_path=base.env_prepend_path,
+            timeout_s=int(spec.get("timeout_s") or base.timeout_s or 0),
+            provider=base.provider,
+        )
+
+    cmd = tuple(base.cmd)
+    args = _arg_list(spec.get("args_append"), f"{where}.args_append")
+    jobs = spec.get("jobs")
+    note = "工程覆盖"
+    if step == "build" and (args or jobs is not None):
+        # ★ 不是“有覆盖就全量” —— 让参数类别说了算：
+        #   jobs / --build-opt / 缓存里已同值的 -D 都能留在增量命令上；
+        #   只有真正改变 configure 语义的参数才走全量 reconfigure。
+        inc = (_incremental_with_override(proj, base, args, where)
+               if args else _west_incremental(proj, base))
+        if inc is not None:
+            cmd = inc.cmd
+            note = "增量 + 工程覆盖"
+        else:
+            cmd = cmd + tuple(args)
+    elif args:
+        cmd = cmd + tuple(args)
+    if jobs is not None:
+        try:
+            n = int(jobs)
+        except (TypeError, ValueError):
+            raise ProviderError(f"{where}.jobs 必须是正整数：{jobs!r}") from None
+        if n <= 0 or n > 128:
+            raise ProviderError(f"{where}.jobs 超出范围 1..128：{n}")
+        cmd = _rewrite_jobs(cmd, n)
+    cwd = str(spec.get("cwd") or base.cwd or "")
+    timeout = int(spec.get("timeout_s") or base.timeout_s or 0)
+    changed = bool(args) or jobs is not None or spec.get("cwd") or spec.get("env") \
+        or spec.get("timeout_s")
+    label = str(spec.get("label") or
+                (f"{base.label or step} · {note}" if changed else (base.label or step)))
+    return replace(
+        base, cmd=cmd, cwd=cwd, env=_env_merge(spec.get("env")),
+        timeout_s=timeout, label=label,
+    )
+
+
+def _cmake_cache_value(work_dir: str, var: str) -> str | None:
+    """读 CMakeCache 里的 ``VAR:TYPE=VALUE``；读不到返回 None。"""
+    if not work_dir or not var:
+        return None
+    p = Path(work_dir) / "CMakeCache.txt"
+    if not p.is_file():
+        return None
+    prefix = f"{var}:"
+    try:
+        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith(prefix):
+                _, _, value = line.partition("=")
+                return value.strip().strip('"')
+    except OSError:
+        return None
+    return None
+
+
+def _cache_eq(a: str, b: str) -> bool:
+    """CMake 布尔/字符串的等价判定（ON/on、TRUE/1 视为同一个值）。"""
+    left = str(a).strip().strip('"').casefold()
+    right = str(b).strip().strip('"').casefold()
+    if left == right:
+        return True
+    truthy = {"1", "on", "true", "yes", "y"}
+    falsy = {"0", "off", "false", "no", "n", ""}
+    if left in truthy and right in truthy:
+        return True
+    if left in falsy and right in falsy:
+        return True
+    return False
+
+
+def _west_incremental(proj: dict, decl: StepDecl) -> StepDecl | None:
+    """已有 CMakeCache 时去掉 ``-b`` / 应用位置参数，给出增量命令。
 
     ``west build -b <board> <app> -d <dir>`` 每次都会重新跑一遍 CMake
     configure；本机实测 F411 工程 4m43s，其中 configure 占 175s。缓存已存在时
     ``west build -d <dir>`` 会直接复用缓存，实测同样改一处 C 源码只要 5s。
+    模板不匹配返回 None（宁可慢一次，也不猜错参数）。
     """
     if decl.kind != "external" or "west" not in decl.cmd or "build" not in decl.cmd:
-        return decl
+        return None
     work_dir = str((proj.get("build") or {}).get("work_dir") or "")
     if not work_dir or not (Path(work_dir) / "CMakeCache.txt").is_file():
-        return decl
+        return None
     cmd = list(decl.cmd)
     try:
         i_board = cmd.index("-b")
         i_dir = cmd.index("-d")
     except ValueError:
-        return decl
-    # 只接受 `west build -b ... <app> -d ...` 这一种模板；顺序变了就不动，
-    # 宁可慢一次，也不猜错参数。
+        return None
+    # 只接受 `west build -b ... <app> -d ...` 这一种模板；顺序变了就不动。
     if i_board > i_dir or i_board + 1 >= len(cmd):
-        return decl
+        return None
     inc = cmd[:i_board] + cmd[i_dir:]
     # 缓存检查用的是 proj.build.work_dir；命令里的 -d 必须跟它一致，
     # 否则会出现“在这个目录判缓存、去另一个目录构建”的假增量。
@@ -560,8 +746,44 @@ def _reuse_west_build(proj: dict, decl: StepDecl) -> StepDecl:
     # `-D...` 是 configure 参数；缓存已存在时 west 会把它们当成 source 位置参数
     # （实测 "source directory -DCMAKE_C_COMPILER_LAUNCHER=ccache does not exist"）。
     inc = [tok for tok in inc if not tok.startswith("-D")]
-    return replace(decl, cmd=tuple(inc),
-                   label=f"{decl.label or 'build'} · 增量")
+    return replace(decl, cmd=tuple(inc), label=f"{decl.label or 'build'} · 增量")
+
+
+def _incremental_with_override(proj: dict, base: StepDecl,
+                              args: list[str], where: str) -> StepDecl | None:
+    """覆盖参数能否留在**增量**命令上；不能则返回 None（走全量 configure）。
+
+    分类依据是 west 的真实语义（`west build --help`），不是“有没有覆盖”这个粗判：
+      - ``--build-opt=...`` → 建筑期参数，缓存存在时完全合法；
+      - ``-Dvar=value`` → configure 期参数：缓存里已是同值就等价于没改，
+        可以丢掉继续增量；不同/不存在则必须重新 configure；
+      - ``--`` / ``-c`` / ``-b`` / 应用位置参数 / ``-p`` / ``--sysbuild`` …
+        → configure 期语义（``--`` 之后的参数是给 CMake 的，且 implies -c），
+        必须走全量。
+    """
+    inc = _west_incremental(proj, base)
+    if inc is None:
+        return None
+    work_dir = str((proj.get("build") or {}).get("work_dir") or "")
+    extra: list[str] = []
+    for a in args:
+        if a.startswith("--build-opt="):
+            extra.append(a)
+            continue
+        if a.startswith("-D"):
+            var, sep, value = a[2:].partition("=")
+            cached = _cmake_cache_value(work_dir, var) if var and sep else None
+            if cached is None or not _cache_eq(cached, value):
+                return None          # 需要重新 configure
+            continue                  # 缓存里已是同值，丢掉这条 -D 仍等价
+        return None                   # 其它参数都是 configure 期语义
+    return replace(inc, cmd=inc.cmd + tuple(extra),
+                   label=f"{base.label or 'build'} · 增量 + 工程覆盖")
+
+
+def _reuse_west_build(proj: dict, decl: StepDecl) -> StepDecl:
+    """无覆盖时：有缓存就增量，没有就保持全量命令。"""
+    return _west_incremental(proj, decl) or decl
 
 
 class DataProvider:
@@ -608,8 +830,9 @@ class DataProvider:
                 for k, v in artifacts.items()
             }
         steps = dict(steps)
-        if "build" in steps:
-            steps["build"] = _reuse_west_build(proj, steps["build"])
+        # ★ 增量复用（_reuse_west_build）移到**工程覆盖之后**执行：
+        #   项目自定义了 args_append 时不能再剥 -D / -b，否则用户参数会被
+        #   增量逻辑静默吞掉（见全局 resolve() 的 overridden 判定）。
         return ResolvedToolchain(provider=self.ref, steps=steps,
                                  artifacts=artifacts,
                                  debug=dict(self.man.get("debug") or {}))
@@ -695,7 +918,14 @@ def resolve(cfg: Config, project: str,
             registry: ProviderRegistry | None = None) -> ResolvedToolchain:
     """项目绑定 + provider 步骤 + 内联覆盖 → 不可变工具链视图。
 
-    优先级（高 → 低）：项目 ``steps.tool:`` → provider ``steps`` → 无 provider 时原生链。
+    优先级（高 → 低）：项目 ``steps.<step>`` 覆盖 → 项目 ``steps: tool:<name>``
+    → provider ``steps`` → 无 provider 时原生链。
+
+    ``steps.<step>`` 支持两种写法：
+      - ``tool:<name>``：整步委托给 ``tools.<name>``（历史行为）；
+      - 映射：``{args_append, cmd, jobs, cwd, env, timeout_s, label}``（参数级
+        覆盖，只有 ``build`` 可用 ``jobs``；``flash`` 只允许 ``runner/args_append``，
+        由 ``flash.py`` 从同一份 proj 消费）。
     """
     from elab.workflow import run as run_mod
     proj = cfg.resolved_project(project)
@@ -710,30 +940,51 @@ def resolve(cfg: Config, project: str,
     declared = proj.get("steps") or {}
     steps: dict[str, StepDecl] = {}
     unavailable: list[dict] = []
+    overridden: set[str] = set()
     for step in run_mod.ALL_STEPS:
         spec = declared.get(step)
-        if isinstance(spec, str) and spec.startswith(run_mod.TOOL_PREFIX):
+        if isinstance(spec, str):
+            if not spec.startswith(run_mod.TOOL_PREFIX):
+                raise ProviderError(
+                    f"项目 {project} 的 steps.{step} 只接受 tool:<name> 或覆盖映射：{spec!r}")
             steps[step] = inline_decl(cfg, project, proj, step, spec)
-        elif spec is not None:
+            continue
+        if spec is not None and not isinstance(spec, dict):
             raise ProviderError(
-                f"项目 {project} 的 steps.{step} 只接受 tool:<name>：{spec!r}")
-        elif step in CORE_ONLY_STEPS:
+                f"项目 {project} 的 steps.{step} 只接受 tool:<name> 或覆盖映射：{spec!r}")
+        if step in CORE_ONLY_STEPS:
             # ★ 内核保留步骤（monitor / doctor_deep）**永远**走原生实现：
             #   provider 按定义不能提供它们（validate_manifest 直接拒），
             #   若不在这里放行，凡是有 provider 的工程都会把这两步标成
             #   "provider 未提供"—— 等于自己造了一个必然为假的不可用。
             steps[step] = _native_decl(step)
-        elif step in base.steps:
-            steps[step] = base.steps[step]
+            if isinstance(spec, dict):
+                steps[step] = _step_override(step, steps[step], spec, project, proj)
+                overridden.add(step)
+            continue
+        if step in base.steps:
+            base_decl = base.steps[step]
         elif ref:
             reason = f"{ref} 未提供 steps.{step}"
-            hint = f"在 provider 的 provider.yaml 增加 steps.{step}，或用项目 steps.{step}: tool:<name> 显式覆盖"
-            steps[step] = StepDecl(step=step, kind="unavailable", label=step,
-                                   reason=reason, hint=hint)
+            hint = (f"在 provider 的 provider.yaml 增加 steps.{step}，或"
+                    f"用项目 steps.{step}: tool:<name> / 覆盖映射显式声明")
+            base_decl = StepDecl(step=step, kind="unavailable", label=step,
+                                 reason=reason, hint=hint)
             unavailable.append({"step": step, "code": "provider.step-missing",
                                 "message": reason, "hint": hint})
         else:
-            steps[step] = _native_decl(step)
+            base_decl = _native_decl(step)
+        if isinstance(spec, dict):
+            steps[step] = _step_override(step, base_decl, spec, project, proj)
+            overridden.add(step)
+        else:
+            steps[step] = base_decl
+
+    # ★ 增量复用必须在工程覆盖之后：用户显式写了 args_append/cmd 时，
+    #   `_reuse_west_build` 会剥掉 -D / -b —— 那等于把用户参数静默吞掉。
+    #   未覆盖时才做这条优化（首次全量、之后 5s 级增量）。
+    if "build" in steps and "build" not in overridden:
+        steps["build"] = _reuse_west_build(proj, steps["build"])
 
     artifacts = dict(base.artifacts or {})
     for k, v in (proj.get("artifacts") or {}).items():

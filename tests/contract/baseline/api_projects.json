@@ -37,6 +37,17 @@
           "target": "<str>",
           "vendor": "<str>"
         },
+        "cmd_overrides": {
+          "build": {
+            "args_append": [],
+            "cmd": [],
+            "jobs": null
+          },
+          "flash": {
+            "args_append": [],
+            "runner": "<str>"
+          }
+        },
         "debug_backend": "<str>",
         "debug_features": [
           "<str>"

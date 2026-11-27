@@ -77,6 +77,23 @@ def project_cards(cfg: Config) -> dict:
         spec = (proj.get("steps") or {}).get(step)
         return isinstance(spec, str) and spec.startswith(run_mod.TOOL_PREFIX)
 
+    def _cmd_overrides(raw: dict) -> dict:
+        """工程级命令覆盖的**原始值**（未插值，供 UI 回填编辑框）。"""
+        steps = raw.get("steps") or {}
+        b = steps.get("build") if isinstance(steps.get("build"), dict) else {}
+        f = steps.get("flash") if isinstance(steps.get("flash"), dict) else {}
+        return {
+            "build": {
+                "args_append": [str(a) for a in (b.get("args_append") or [])],
+                "jobs": b.get("jobs"),
+                "cmd": [str(a) for a in (b.get("cmd") or [])] if b.get("cmd") else [],
+            },
+            "flash": {
+                "runner": str(f.get("runner") or ""),
+                "args_append": [str(a) for a in (f.get("args_append") or [])],
+            },
+        }
+
     cards = []
     #: 工程可见范围由**驾驶舱 profile** 决定（Kharon 只看 zephyr 工程）。
     #: 与「凭什么隐藏」的分工：profile 是装配数据，代码里没有任何厂商分支。
@@ -121,14 +138,19 @@ def project_cards(cfg: Config) -> dict:
         #   openocd/缺省 = 探针烧录（缺探针置灰）；esp/dfu/jlink 等走 west flash
         #   交回 runner（flash.py 分流），探针无关 —— 不能因"没插 DAP"而全灰。
         flash_runner = str((chip.get("flash") or {}).get("runner") or "")
-        flash_needs_probe = flash_runner in ("", "openocd")
+        chip_dbg = chip.get("debug") or {}
+        # ★ Zephyr 的整份 cfg（openocd_config）自带 interface+target（ESP32 内置
+        #   USB-JTAG 就是这种形态），此时“有没有外接探针”不再是必要条件 ——
+        #   与调试工作区（只看 debug_backend）保持同一套可用性口径。
+        has_openocd_cfg = bool(str(chip_dbg.get("openocd_config") or "").strip())
+        flash_needs_probe = flash_runner in ("", "openocd") and not has_openocd_cfg
         if not (probe and probe in probes):
             reason = (f"未声明可用探针（debug.probe={probe or '空'}）"
                       if not probe else f"探针 {probe!r} 不在 elab.host.yaml: probes.list 中")
             # ★ 委托步骤不需要探针：烧录/校验由项目自带工具（如 esptool）执行。
             if not _delegated(proj, "flash") and flash_needs_probe:
                 avail["flash"] = {"ok": False, "reason": reason}
-            if not _delegated(proj, "debug_verify"):
+            if not _delegated(proj, "debug_verify") and not has_openocd_cfg:
                 avail["debug_verify"] = {"ok": False, "reason": reason}
         if not has_rules:
             avail["monitor"] = {"ok": False,
@@ -228,6 +250,8 @@ def project_cards(cfg: Config) -> dict:
                           for s in run_mod.ALL_STEPS},
             # 项目级文案覆盖（可选）：label(step) = step_labels[step] ?? STEP_META.label
             "step_labels": dict(proj.get("step_labels") or {}),
+            # 工程级命令覆盖（原始值；UI 回填 + 保存到 steps.build/flash）
+            "cmd_overrides": _cmd_overrides(raw),
             # OTA 投影（None=无 ota_layout；boot_owner 在下方第二遍填充）
             "ota": ota,
             "boot_owner": "",

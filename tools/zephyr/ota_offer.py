@@ -41,6 +41,12 @@ import time
 import urllib.request
 from pathlib import Path
 
+# 复用应用侧同一份 KDL1 生成器，避免发布端格式漂移。
+_DELTA_TOOLS = (Path(__file__).resolve().parents[3] / "zephyr-workspace" /
+                "applications/esp32s3/kharon_lcd/tools")
+sys.path.insert(0, str(_DELTA_TOOLS))
+from kharon_delta import build_patch  # noqa: E402
+
 # 编译期开发默认 PSK（对应 ota.c 的 OTA_PSK_DEV_DEFAULT，与局域网 ota_push.py 同一把）。
 # 只做"开发板开箱能用"，**发布端不默认使用它**：必须用 --psk 或环境变量 S3_OTA_PSK
 # 显式给出密钥，否则直接失败 —— 静默默认等于把量产密钥降级成公开值。
@@ -88,9 +94,13 @@ def read_image_version(img: Path) -> int:
     if len(b) < 28 or int.from_bytes(b[0:4], "little") != 0x96f3b83d:  # MCUBOOT magic
         return 0
     major, minor = b[20], b[21]
-    if major != 1:
-        return 0
-    return minor
+    revision = int.from_bytes(b[22:24], "little")
+    if major == 1:
+        return minor
+    if major == 0 and minor == 0:
+        # 当前 kharon_lcd 的发布约定是 0.0.<N>，N 落在 revision。
+        return revision
+    return 0
 
 
 def scp_up(img: Path, remote: str) -> None:
@@ -116,6 +126,10 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="放行版本不升（设备端独立裁决）")
     ap.add_argument("--reboot", action="store_true",
                     help="OFFER 要求设备装好后自动重启（默认等本地）")
+    ap.add_argument("--delta-base", default="",
+                    help="差分基线（设备运行槽里的旧完整签名镜像）；给此项则只传补丁")
+    ap.add_argument("--delta-out", default="",
+                    help="可选：生成的 .kdl 本地路径（默认放镜像同目录）")
     ap.add_argument("--ssh-key", default=VPS_SSH_KEY)
     ap.add_argument("--wait-report", type=int, default=0,
                     help="排完 OFFER 后等设备 report 的秒数（0=不等）")
@@ -132,10 +146,31 @@ def main() -> int:
         return 1
 
     data = img.read_bytes()
-    size = len(data)
+    target_size = len(data)
     sha = hashlib.sha256(data).hexdigest()
-    print(f"image  : {img}  ({size} B)")
+    print(f"image  : {img}  ({target_size} B)")
     print(f"sha256 : {sha}")
+
+    delta = False
+    base_ver = 0
+    base_sha = ""
+    patch = b""
+    meta = None
+    if a.delta_base:
+        base_path = Path(a.delta_base).resolve()
+        if not base_path.is_file():
+            print(f"差分基线不存在：{base_path}", file=sys.stderr)
+            return 1
+        base = base_path.read_bytes()
+        base_ver = read_image_version(base_path)
+        if not base_ver:
+            print("差分基线镜像头版本读不出（需要 0.0.N 签名镜像）", file=sys.stderr)
+            return 1
+        patch, meta = build_patch(base, new=data)
+        delta = True
+        base_sha = hashlib.sha256(base).hexdigest()
+        print(f"delta  : {len(patch)} B  base_v={base_ver}  meta={meta}")
+        print(f"base sha256 : {base_sha}")
 
     if not a.psk:
         print("缺 PSK（--psk 或环境变量 S3_OTA_PSK）；发布端刻意不默认使用开发板密钥。"
@@ -145,26 +180,45 @@ def main() -> int:
     # ---- admin token
     admin = a.admin
     if not admin and a.admin_file != "/dev/null":
-        admin = Path(a.admin_file).read_text(encoding="utf-8").strip()
+        admin = Path(a.admin_file).read_text(encoding="utf-8").strip().lstrip("\ufeff")
     if not admin:
         print("缺 admin token（--admin 或环境变量 S3_HUB_ADMIN）", file=sys.stderr)
         return 1
 
-    # ---- 1. scp 固件上 VPS
-    remote = f"{VPS_FW_DIR}/fw-{ver}.signed.bin"
-    scp_up(img, remote)
+    if a.delta_base:
+        size = len(patch)
+    else:
+        size = target_size
+
+    # ---- 1. scp 固件/补丁上 VPS
+    if delta:
+        local_patch = (Path(a.delta_out) if a.delta_out else
+                       img.parent / f"zephyr-v{ver}.delta.kdl")
+        local_patch.parent.mkdir(parents=True, exist_ok=True)
+        local_patch.write_bytes(patch)
+        remote = f"{VPS_FW_DIR}/fw-{ver}.delta.kdl"
+        scp_up(local_patch, remote)
+    else:
+        remote = f"{VPS_FW_DIR}/fw-{ver}.signed.bin"
+        scp_up(img, remote)
 
     # ---- 2. nonce：VPS 单调计数器（cloudhub.py 只把 /v1/nonce/next 挂在 do_POST）
     st, body = hub_req("POST", f"/v1/nonce/next?dev={a.dev}", "X-Admin-Token", admin)
     if st != 200:
         print(f"nonce 失败 HTTP {st}: {body[:120]!r}", file=sys.stderr)
         return 1
-    nonce = json.loads(body)["nonce"]
-    print(f"nonce  : {nonce}  (VPS 单调计数器)")
+    nonce_srv = json.loads(body)["nonce"]
+    # 兼容旧的全量发布脚本：它们直接用 epoch 秒当 nonce，没走 VPS 计数器，
+    # 会让计数器落后于设备已持久化的 last nonce。取两者较大值，保证单调。
+    nonce = max(int(time.time()), int(nonce_srv))
+    print(f"nonce  : {nonce}  (max(epoch, VPS counter {nonce_srv}))")
 
-    # ---- 3. OFFER：HMAC 规范化串与设备端逐字一致 ver|size|sha256|nonce|force
+    # ---- 3. OFFER：HMAC 规范化串与设备端逐字一致
     force = 1 if a.force else 0
-    canonical = f"{ver}|{size}|{sha}|{nonce}|{force}"
+    if delta:
+        canonical = f"{ver}|{target_size}|{sha}|{nonce}|{force}|1|{base_ver}|{base_sha}"
+    else:
+        canonical = f"{ver}|{size}|{sha}|{nonce}|{force}"
     mac = hmac_mod.new(a.psk.encode(), canonical.encode(), hashlib.sha256).hexdigest()
 
     offer = {
@@ -179,6 +233,13 @@ def main() -> int:
         "auth": mac,
         "reboot": 1 if a.reboot else 0,
     }
+    if delta:
+        offer.update({
+            "delta": 1,
+            "target_size": target_size,
+            "base_ver": base_ver,
+            "base_sha256": base_sha,
+        })
     st, body = hub_req("POST", "/v1/ota/offer", "X-Admin-Token", admin,
                        json.dumps(offer).encode())
     if st != 200:
@@ -203,7 +264,7 @@ def main() -> int:
                 if cur != last:
                     print(f"  report: {rep}")
                     last = cur
-                if rep.get("result") in ("ok", "fail"):
+                if rep.get("ver") == ver and rep.get("result") in ("ok", "fail"):
                     return 0 if rep.get("result") == "ok" else 2
         print("report 等待超时（设备可能还没醒来 check）", file=sys.stderr)
         return 3
