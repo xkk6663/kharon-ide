@@ -70,6 +70,12 @@ def tls_ctx() -> ssl.SSLContext:
             f"缺 CA 固定文件 {ca}；从 VPS 取回 hub_ca.pem 后再发布"
             "（不接受跳过校验：公网通道的防中间人全靠它）")
     ctx = ssl.create_default_context(cafile=str(ca))
+    # Python 3.13/OpenSSL 3 turns on VERIFY_X509_STRICT by default.  The pinned
+    # hub CA is self-signed and has no keyUsage extension, which strict mode
+    # rejects even though the chain is explicitly trusted by this CA file.
+    # Keep chain + hostname verification; only drop this extra strictness bit.
+    if hasattr(ssl, "VERIFY_X509_STRICT"):
+        ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
     ctx.check_hostname = True
     return ctx
 
