@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AdaptResponse, Capabilities, ProjectCard, StepId } from "../api/types";
 import { api } from "../api/client";
 import { Button } from "../primitives/Button";
@@ -42,6 +42,48 @@ interface ChipGroup {
   title: string;
   sub: string;
   cards: ProjectCard[];
+}
+
+interface VendorGroup {
+  key: string;
+  title: string;
+  short: string;
+  rank: number;
+  cards: ProjectCard[];
+}
+
+/**
+ * 工程轨的厂商归属：projects/*.yaml 只记录 chip 引用，`chip_info.vendor` 是
+ * 适配包命名空间（当前都是 zephyr），不是芯片原厂。这里按 part 前缀归原厂，
+ * 与工作区树的 `_vendor_of()` 同一口径：ESP32* → Espressif，STM32* → ST，
+ * nRF* → Nordic；认不出的统一进「未归属芯片」，不硬猜。
+ */
+function vendorOf(card: ProjectCard): Omit<VendorGroup, "cards"> {
+  const part = (card.chip_info?.part || card.chip || "").toUpperCase();
+  if (part.startsWith("ESP32")) {
+    return { key: "espressif", title: "Espressif 乐鑫", short: "乐鑫", rank: 0 };
+  }
+  if (part.startsWith("STM32")) {
+    return { key: "st", title: "STMicroelectronics", short: "ST", rank: 1 };
+  }
+  if (part.startsWith("NRF")) {
+    return { key: "nordic", title: "Nordic Semiconductor", short: "Nordic", rank: 2 };
+  }
+  return { key: "unassigned", title: "未归属芯片", short: "未归属", rank: 9 };
+}
+
+function groupByVendor(cards: ProjectCard[]): VendorGroup[] {
+  const map = new Map<string, VendorGroup>();
+  for (const c of cards) {
+    const meta = vendorOf(c);
+    let g = map.get(meta.key);
+    if (!g) {
+      g = { ...meta, cards: [] };
+      map.set(meta.key, g);
+    }
+    g.cards.push(c);
+  }
+  return [...map.values()].sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
 }
 
 /**
@@ -123,6 +165,25 @@ export function ProjectsRail({
 }: ProjectsRailProps) {
   // 串口能力来自 /api/capabilities（后端能力协商结果），不是前端猜的
   const serialOk = caps?.serial.available ?? false;
+  // 厂商 → 芯片 → 工程。厂商层一次只显示一家，避免 7 个芯片平铺。
+  const vendorGroups = useMemo(() => groupByVendor(cards), [cards]);
+  const chipCount = useMemo(() => new Set(cards.map((c) => c.chip || "")).size, [cards]);
+  const selectedCard = cards.find((c) => c.name === selected);
+  const [vendorKey, setVendorKey] = useState<string>(() =>
+    selectedCard ? vendorOf(selectedCard).key : (vendorGroups[0]?.key ?? ""),
+  );
+  // 从工作区树 / 架构页选中别的厂商工程时，自动切到对应厂商；手动切厂商不选工程。
+  useEffect(() => {
+    const hit = cards.find((c) => c.name === selected);
+    if (hit) {
+      setVendorKey(vendorOf(hit).key);
+      return;
+    }
+    if (!vendorGroups.some((g) => g.key === vendorKey)) {
+      setVendorKey(vendorGroups[0]?.key ?? "");
+    }
+  }, [selected, cards, vendorGroups]);
+  const activeVendor = vendorGroups.find((g) => g.key === vendorKey) ?? vendorGroups[0];
   // boot 子工程分组展开状态（默认展开——首次见到的用户仍能"看见"归属关系）
   const [bootOpen, setBootOpen] = useState<Record<string, boolean>>({});
   // 芯片组折叠状态：默认全展开，按芯片引用记忆（与 bootOpen 同一套模式）。
@@ -379,16 +440,17 @@ export function ProjectsRail({
     );
   };
 
-  // 分组一次算完：头部要计数，列表要渲染，两处必须同源
-  const chipGroups = groupByChip(cards);
+  // 当前厂商的芯片组一次算完：头部要计数，列表要渲染，两处必须同源。
+  // 厂商切换只换渲染集合，不改变 selected，也不影响 SSE / 回放 / 跑任务守卫。
+  const chipGroups = activeVendor ? groupByChip(activeVendor.cards) : [];
 
   return (
     <div className={s.rail}>
       <div className={s.head}>
         <span className={s.title}>工程</span>
         {/* 二级树之后单个数字会失去意义：给「几个芯片 / 几个工程」 */}
-        <span className={s.count} title={`${chipGroups.length} 个芯片 · ${cards.length} 个工程`}>
-          {chipGroups.length} 芯片 · {cards.length} 工程
+        <span className={s.count} title={`${vendorGroups.length} 个厂商 · ${chipCount} 个芯片 · ${cards.length} 个工程`}>
+          {vendorGroups.length} 厂商 · {chipCount} 芯片 · {cards.length} 工程
         </span>
         <span className={s.headSpacer} />
         <AdaptPanel onAdapted={onAdapted} locked={locked} />
@@ -405,6 +467,46 @@ export function ProjectsRail({
         {loading ? <div className={s.note}>读取 projects/*.yaml …</div> : null}
         {!loading && cards.length === 0 ? (
           <div className={s.note}>没有工程。在 projects/ 下加一个 *.yaml 就会出现在这里。</div>
+        ) : null}
+
+        {/* ── 厂商切换（第一层）────────────────────────────────────
+            一次只渲染当前厂商的芯片组，避免 7 个芯片 + 21 张卡平铺。
+            切厂商只换显示集合，不改变 selected；有 run 在跑时仍可浏览。 */}
+        {vendorGroups.length > 0 ? (
+          <>
+            <div className={s.vendorTabs} role="tablist" aria-label="芯片厂商">
+              {vendorGroups.map((vg) => {
+                const on = activeVendor?.key === vg.key;
+                return (
+                  <button
+                    key={vg.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    className={[s.vendorTab, on ? s.vendorTabOn : ""].filter(Boolean).join(" ")}
+                    title={`${vg.title} · ${vg.cards.length} 个工程`}
+                    onClick={() => setVendorKey(vg.key)}
+                  >
+                    <span className={s.vendorTabName}>{vg.short}</span>
+                    <span className={s.vendorTabCount}>{vg.cards.length}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {activeVendor ? (
+              <div className={s.vendorScope}>
+                <span>{activeVendor.title}</span>
+                <span className={s.vendorScopeMeta}>
+                  {chipGroups.length} 芯片 · {activeVendor.cards.length} 工程
+                </span>
+              </div>
+            ) : null}
+            {selected && activeVendor && !activeVendor.cards.some((c) => c.name === selected) ? (
+              <div className={s.vendorOffScope}>
+                当前选中 {selected} 不在该厂商；点下方工程切换
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         {/* ── 芯片组 → 工程（二级树）──────────────────────────────

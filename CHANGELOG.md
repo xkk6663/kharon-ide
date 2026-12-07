@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+### 2026-12-07 · 工作区树模块预览与手动拉取
+
+- 「共享工作区 → 全部 west 依赖」增加 `全部 71` / `已拉取 30` 两种模块预览；
+  未拉取叶子在全部模式下显示「拉取」按钮，失败后按钮变「重试」并给出原因。
+- 新增 `POST /api/workspace/modules/pull`：校验模块在 `west list` 清单里、工作区
+  不是 junction/symlink 后，串行执行 `python -m west update <name>`（540 s 超时）；
+  成功刷新工作区树，网络/命令失败返回 `ok=false`、`rc`、`error` 和尾部输出。
+- 模块预览计数只统计共享清单，避免把芯片环境里重复引用的 HAL 算成 83/42；
+  芯片环境的 HAL 提示不受预览模式影响。
+- 验证：`py_compile`、`tsc --noEmit`、`npm run build` 通过；`hal_stm32` 返回
+  `already=true`，非法模块名返回 HTTP 400；截图见
+  `docs/验收/assets/2026-12-06-workspace-tree-vendor-hierarchy/08-module-preview-all.png`
+  与 `09-module-pull-failed.png`（后者为模拟失败）。
+
 ### 2026-11-19 · 产品线拆分（kharon-ide）
 
 - 从 `dsh-elab-flow` 拆出 Zephyr 专属仓：移除 DSH 插件、`elab.cmd`、classic 芯片包、

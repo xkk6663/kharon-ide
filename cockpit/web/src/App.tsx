@@ -24,6 +24,7 @@ import { Button } from "./primitives/Button";
 import { Pill } from "./primitives/Tag";
 import { Tooltip } from "./primitives/Tooltip";
 import { workspacesFor } from "./workspaces";
+import { WorkspaceTree } from "./workspace/WorkspaceTree";
 import { IconAlert, IconChip, IconMoon, IconMonitor, IconSun, IconTerminal } from "./icons";
 import s from "./App.module.css";
 
@@ -77,12 +78,19 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState("");
+  /** 首屏是工作区树；点产品/target 后切到原驾驶舱。 */
+  const [view, setView] = useState<"tree" | "cockpit">("tree");
   /** 当前产品的 target（多 target 产品；空串 = 旧单 chip 产品 / 未声明） */
   const [selectedTarget, setSelectedTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [conn, setConn] = useState<"idle" | "connecting" | "open" | "reconnecting" | "dead">("idle");
   /** 芯片适配包视图（市场 / 已安装；与 DSH 面板同形）。 */
   const [packsOpen, setPacksOpen] = useState(false);
+  /** 窄屏（<820px）工程轨隐藏后，顶栏仍要能改名/移除当前工程。 */
+  const [manageOpen, setManageOpen] = useState(false);
+  const [manageName, setManageName] = useState("");
+  const [manageErr, setManageErr] = useState<string | null>(null);
+  const [manageBusy, setManageBusy] = useState(false);
   // ★ 工作区化瘦身（2026-10-08）：autoScroll → EvidenceRail 本地态；
   //   clean/jobs → StageRail 本地态（随 onRunAll 上交）；波特率覆写与串口手写
   //   → 串口工作区本地态。App 只留连接/目录/选中/run 编排 —— SSE 编排
@@ -253,7 +261,10 @@ export default function App() {
   );
 
   useEffect(() => {
-    void loadAll(true);
+    // 首屏是工作区树：只加载能力/目录，不自动选中第一个工程。
+    // 若这里 autoSelect=true，selectProject 的 runs/串口回填会和 /api/workspace/tree
+    // 抢同一个单线程后端，首屏会被拖到十几秒；点树上的项目时再选工程即可。
+    void loadAll(false);
     return () => closeStream();
   }, [loadAll, closeStream]);
 
@@ -344,10 +355,11 @@ export default function App() {
     [selectProject],
   );
 
-  /** 架构视图选中 Product×Target：复用工程选择，target 随之后所有 plan/run 走。 */
+  /** 架构视图 / 工作区树选中 Product×Target：复用工程选择，target 随之后所有 plan/run 走。 */
   const onPickTarget = useCallback(
     (project: string, target: string) => {
-      void selectProject(project, target);
+      setView("cockpit");
+      void selectProject(project, target || undefined);
     },
     [selectProject],
   );
@@ -442,6 +454,46 @@ export default function App() {
     [loadAll, selectProject],
   );
 
+  const openManage = useCallback(() => {
+    setManageName(selectedRef.current);
+    setManageErr(null);
+    setManageOpen(true);
+  }, []);
+
+  const doRename = useCallback(async () => {
+    const name = selectedRef.current;
+    const next = manageName.trim();
+    if (!name || !next || next === name) return;
+    setManageBusy(true);
+    setManageErr(null);
+    try {
+      const r = await api.projectAdmin({ action: "rename", name, new_name: next });
+      setManageOpen(false);
+      onManaged({ action: "rename", name, new_name: r.name || next });
+    } catch (e) {
+      setManageErr(errmsg(e));
+    } finally {
+      setManageBusy(false);
+    }
+  }, [manageName, onManaged]);
+
+  const doRemove = useCallback(async () => {
+    const name = selectedRef.current;
+    if (!name) return;
+    if (!window.confirm(`移除工程 ${name}？接入文件会保留 .bak。`)) return;
+    setManageBusy(true);
+    setManageErr(null);
+    try {
+      await api.projectAdmin({ action: "remove", name });
+      setManageOpen(false);
+      onManaged({ action: "remove", name });
+    } catch (e) {
+      setManageErr(errmsg(e));
+    } finally {
+      setManageBusy(false);
+    }
+  }, [onManaged]);
+
   /**
    * 工作区越界兜底：当前 Tab 在新工程 / 新能力集下不存在时落回「构建」。
    *
@@ -484,8 +536,17 @@ export default function App() {
     );
   }
 
+  // 首屏 = 全屏工作区树。点产品/target 才进入 AppFrame 驾驶舱；
+  // 驾驶舱顶栏的「工作区树」按钮原路返回，不改原来的 projects/stage/evidence 编排。
+  if (view === "tree") {
+    return <WorkspaceTree onOpenProject={onPickTarget} />;
+  }
+
   const header = (
     <>
+      <Button size="sm" variant="outline" onClick={() => setView("tree")}>
+        工作区树
+      </Button>
       <span className={s.brand}>elab cockpit</span>
       <Pill tone={conn === "open" ? "green" : conn === "idle" ? "neutral" : conn === "dead" ? "red" : "blue"}>
         {conn === "idle" ? "空闲"
@@ -598,18 +659,29 @@ export default function App() {
           />
         }
         compactSelector={
-          <select
-            className={s.select}
-            value={selected}
-            onChange={(e) => onSelect(e.currentTarget.value)}
-            aria-label="选择工程"
-          >
-            {(catalog?.projects ?? []).map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name} · {p.chip}
-              </option>
-            ))}
-          </select>
+          <div className={s.compactRow}>
+            <select
+              className={s.select}
+              value={selected}
+              onChange={(e) => onSelect(e.currentTarget.value)}
+              aria-label="选择工程"
+            >
+              {(catalog?.projects ?? []).map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name} · {p.chip}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className={s.compactManage}
+              onClick={openManage}
+              disabled={!selected}
+              title="管理当前工程（窄屏入口）"
+            >
+              ⋯
+            </button>
+          </div>
         }
         projectsStripLabel={selected}
       />
@@ -620,6 +692,36 @@ export default function App() {
           onClose={() => setPacksOpen(false)}
           onActivated={() => void loadAll(false)}
         />
+      ) : null}
+
+      {manageOpen ? (
+        <div className={s.manageOverlay} role="presentation"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setManageOpen(false); }}>
+          <div className={s.manageCard} role="dialog" aria-modal="true"
+            aria-label="管理当前工程">
+            <div className={s.manageTitle}>管理工程 · {selected || "(未选择)"}</div>
+            <label className={s.manageLabel} htmlFor="compact-rename">重命名</label>
+            <input
+              id="compact-rename"
+              className={s.manageInput}
+              value={manageName}
+              onChange={(e) => setManageName(e.currentTarget.value)}
+              disabled={manageBusy}
+              autoFocus
+            />
+            {manageErr ? <div className={s.manageErr}>{manageErr}</div> : null}
+            <div className={s.manageActions}>
+              <Button size="sm" variant="toolbar" onClick={() => setManageOpen(false)}
+                disabled={manageBusy}>取消</Button>
+              <Button size="sm" variant="primary" onClick={() => void doRename()}
+                disabled={manageBusy || !manageName.trim() || manageName.trim() === selected}>
+                保存
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => void doRemove()}
+                disabled={manageBusy || !selected}>移除</Button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {notice ? (

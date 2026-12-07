@@ -253,6 +253,20 @@ class CockpitServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def _warm_workspace_tree(cfg: Config) -> None:
+    """后台预热首屏工作区树：west list + 工具版本探测较慢，先算好。
+
+    预热与首个 ``/api/workspace/tree`` 共用同一把构建锁；谁先到谁算，
+    后到者直接拿缓存，不会重复跑 ``west list``。
+    """
+    try:
+        from elab.workspace_tree import workspace_tree
+        workspace_tree(cfg)
+    except Exception:                                  # noqa: BLE001
+        # 预热失败不影响驾驶舱；首屏请求会按正常错误路径提示。
+        pass
+
+
 def make_server(cfg: Config, *, host: str = HOST, port: int = DEFAULT_PORT,
                 dist: Path | None = None, verbose: bool = False,
                 log=print) -> CockpitServer:
@@ -291,6 +305,10 @@ def make_server(cfg: Config, *, host: str = HOST, port: int = DEFAULT_PORT,
     srv = CockpitServer((host, port), handler)
     srv.verbose = verbose                                # type: ignore[attr-defined]
     srv.run_manager = mgr                                # type: ignore[attr-defined]
+    threading.Thread(
+        target=_warm_workspace_tree, args=(handler.cfg,),
+        name="workspace-tree-warm", daemon=True,
+    ).start()
     return srv
 
 

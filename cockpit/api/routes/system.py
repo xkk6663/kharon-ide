@@ -52,6 +52,13 @@ def handle_get(h, path, qs):
         return h._json(project_cards(h.cfg))
     if path == "/api/architecture":
         return h._json(topology(h.cfg))
+    if path == "/api/workspace/tree":
+        # 首屏全屏工作区树：内核 / 板级 / 产品 / 依赖 / 工具链 / 芯片包。
+        # 只读聚合，不复制执行链；点产品后仍回原来的 /api/plan + /api/run。
+        # ?refresh=1 绕过 5 分钟缓存（前端「刷新」按钮用）。
+        from elab.workspace_tree import workspace_tree
+        refresh = (qs.get("refresh") or [""])[0] in ("1", "true", "yes")
+        return h._json(workspace_tree(h.cfg, refresh=refresh))
     if path == "/api/architecture/source":
         kind, name = _source_args(qs)
         try:
@@ -66,6 +73,15 @@ def handle_get(h, path, qs):
 
 
 def handle_post(h, u, qs):
+    if getattr(u, "path", u) == "/api/workspace/modules/pull":
+        # 工作区树里单个未拉取模块的「下载」按钮：同步跑 west update <name>。
+        # 失败也返回结构化结果（ok=false + 原始输出），由前端显示，不吞网络错误。
+        from elab.workspace_modules import pull_module
+        body = h._body()
+        try:
+            return h._json(pull_module(h.cfg, str(body.get("name") or "")))
+        except ElabError as e:
+            return h._err(400, str(e))
     if getattr(u, "path", u) == "/api/architecture/project":
         try:
             return h._json(create_project(h.cfg, h._body()))

@@ -325,6 +325,56 @@ export interface ArchitectureResponse {
   warnings: string[];
 }
 
+/** `/api/workspace/tree`：首屏全屏工作区树（只读聚合） */
+export interface WorkspaceTreeNode {
+  id: string;
+  label: string;
+  kind: "core" | "group" | "board" | "chip" | "product" | "target" | "module" | "tool" | "pack"
+    | "vendor" | "family" | "part" | "env" | "toolchain" | "projects";
+  subtitle: string;
+  badge: string;
+  status: "ok" | "idle" | "missing" | "overlay" | "active" | string;
+  facts: { label: string; value: string }[];
+  children: WorkspaceTreeNode[];
+  /** 只有 product / target 节点携带；点它回到原驾驶舱 */
+  project?: { name: string; target: string };
+}
+
+export interface WorkspaceTreeResponse {
+  root: {
+    label: string;
+    path: string;
+    ide_root: string;
+    version: string;
+    revision: string;
+  };
+  stats: {
+    vendors?: number;
+    parts?: number;
+    boards: number;
+    products: number;
+    chips: number;
+    modules: number;
+    packs: number;
+    tools: number;
+  };
+  environment: Record<string, string>;
+  tree: WorkspaceTreeNode[];
+}
+
+/** `POST /api/workspace/modules/pull`：单个 west 模块的拉取结果 */
+export interface WorkspaceModulePullResult {
+  ok: boolean;
+  already: boolean;
+  name: string;
+  rc: number;
+  present: boolean;
+  path: string;
+  output: string;
+  error: string;
+  duration_s: number;
+}
+
 /** `/api/architecture/project`：新建工程向导的预演/落盘响应 */
 export interface ArchitectureCreateResult {
   name: string;

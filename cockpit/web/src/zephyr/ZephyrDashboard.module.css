@@ -1,4 +1,4 @@
-/* 构建面板（Zephyr Dashboard）—— 内存旭日图 / Kconfig / 设备树 */
+﻿/* 构建面板（Zephyr Dashboard）—— 内存旭日图 / Kconfig / 设备树 */
 
 .wrap {
   display: flex;
@@ -354,6 +354,243 @@
 .propSrc {
   color: var(--elab-fg-faint);
   cursor: help;
+}
+
+/* 设备树双视图：可视化树 / 当前设备树栏 */
+.dtsMode {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--elab-border);
+  border-radius: 6px;
+  background: var(--elab-bg-sunken);
+}
+
+.dtsMode button {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--elab-fg-muted);
+  background: transparent;
+  font: 500 var(--elab-fs-xs)/1 var(--elab-font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dtsMode button:hover {
+  color: var(--elab-fg-primary);
+  background: var(--elab-bg-hover);
+}
+
+.dtsMode button[data-active="1"] {
+  color: var(--elab-accent);
+  background: var(--elab-accent-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--elab-accent) 28%, transparent);
+}
+
+.dtsCanvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 20px 48px;
+  border: 1px solid var(--elab-border);
+  border-radius: var(--elab-radius);
+  background:
+    linear-gradient(color-mix(in srgb, var(--elab-border) 42%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--elab-border) 42%, transparent) 1px, transparent 1px),
+    var(--elab-bg-raised);
+  background-size: 22px 22px;
+}
+
+.dtsTreeRoot {
+  display: block;
+  width: 100%;
+  max-width: 980px;
+}
+
+.dtsTreeRoot > .dtBranch {
+  padding-left: 0;
+  margin-bottom: 0;
+}
+
+.dtsTreeRoot > .dtBranch::before {
+  display: none;
+}
+
+.dtBranch {
+  position: relative;
+  display: block;
+  margin-bottom: 7px;
+}
+
+.dtBranch::before {
+  content: "";
+  position: absolute;
+  top: 26px;
+  left: -26px;
+  display: none;
+  width: 26px;
+  height: 1px;
+  background: color-mix(in srgb, var(--elab-accent) 26%, var(--elab-border-strong));
+}
+
+.dtCard {
+  width: min(820px, 100%);
+  border: 1px solid var(--elab-border);
+  border-left: 3px solid color-mix(in srgb, var(--elab-accent) 45%, var(--elab-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--elab-bg-surface) 97%, transparent);
+  box-shadow: var(--elab-shadow-sm);
+  transition: border-color 140ms var(--elab-ease), background 140ms var(--elab-ease);
+}
+
+.dtCard:hover {
+  border-color: var(--elab-border-strong);
+  background: var(--elab-bg-surface);
+}
+
+.dtHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 7px 8px 5px 5px;
+}
+
+.dtChevBtn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 20px;
+  margin-top: 1px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--elab-fg-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.dtChevBtn:hover {
+  color: var(--elab-fg-primary);
+  background: var(--elab-bg-hover);
+}
+
+.dtChev {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 140ms var(--elab-ease);
+}
+
+.dtChev[data-open="1"] {
+  transform: rotate(45deg);
+}
+
+.dtChevPlace {
+  flex: 0 0 18px;
+  width: 18px;
+}
+
+.dtTitleBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dtName {
+  overflow: hidden;
+  color: var(--elab-fg-primary);
+  font: 600 13px/1.2 var(--elab-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dtPath {
+  overflow: hidden;
+  color: var(--elab-fg-faint);
+  font: 10px/1.2 var(--elab-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dtCount {
+  flex: 0 0 auto;
+  min-width: 18px;
+  padding: 1px 4px;
+  border: 1px solid var(--elab-border);
+  border-radius: 999px;
+  color: var(--elab-fg-muted);
+  background: var(--elab-bg-sunken);
+  font: 9.5px/1.3 var(--elab-font-mono);
+  text-align: center;
+}
+
+.dtSrc {
+  overflow: hidden;
+  padding: 0 8px 5px 28px;
+  color: var(--elab-fg-faint);
+  font: 9.5px/1.3 var(--elab-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+}
+
+.dtPropsBtn {
+  width: 100%;
+  padding: 4px 8px 4px 28px;
+  border: 0;
+  border-top: 1px dashed var(--elab-border);
+  color: var(--elab-accent);
+  background: transparent;
+  font: 500 10.5px/1.2 var(--elab-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dtPropsBtn:hover {
+  background: var(--elab-accent-bg);
+}
+
+.dtProps {
+  max-height: 168px;
+  overflow: auto;
+  padding: 5px 8px 6px 28px;
+  border-top: 1px solid var(--elab-border);
+}
+
+.dtProp {
+  display: grid;
+  grid-template-columns: minmax(74px, auto) 1fr auto;
+  gap: 6px;
+  padding-bottom: 2px;
+  font: 10px/1.3 var(--elab-font-mono);
+}
+
+.dtChildren {
+  position: relative;
+  display: block;
+  margin: 7px 0 2px 24px;
+  padding-left: 26px;
+}
+
+.dtChildren::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 20px;
+  left: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--elab-accent) 22%, var(--elab-border));
+}
+
+.dtChildren > .dtBranch::before {
+  display: block;
 }
 
 /* ── 调试图（runners.yaml）─────────────────────────────── */

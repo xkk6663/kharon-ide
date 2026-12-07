@@ -45,6 +45,8 @@ import type {
   PacksStatus,
   PkgJob,
   PkgVerifyResult,
+  WorkspaceModulePullResult,
+  WorkspaceTreeResponse,
 } from "./types";
 import type {
   ModbusMap,
@@ -96,6 +98,8 @@ function str(v: unknown): string {
  */
 const TIMEOUT_DEFAULT_MS = 15_000;
 const TIMEOUT_LONG_MS = 60_000;
+/** west update 可能 clone 一个较大仓库；给 10 分钟，超时由后端/前端各自兜底。 */
+const TIMEOUT_PULL_MS = 600_000;
 
 /** `AbortSignal.timeout` 的兜底（Safari < 16 / 老 Chromium 没有它）。 */
 function timeoutSignal(ms: number): AbortSignal | undefined {
@@ -185,6 +189,20 @@ export const api = {
   projects: () => req<ProjectsResponse>("/api/projects"),
   /** Board / APP / Product 拓扑（只读；板级真相与 APP 归属的驾驶舱事实源） */
   architecture: () => req<ArchitectureResponse>("/api/architecture"),
+  /** 首屏全屏工作区树：内核 / 板级 / 产品 / 依赖 / 工具链版本 / 芯片包 */
+  workspaceTree: (refresh = false) =>
+    req<WorkspaceTreeResponse>(`/api/workspace/tree${refresh ? "?refresh=1" : ""}`),
+  /** 手动拉取一个未落地的 west 模块；失败也返回结构化结果给界面显示 */
+  pullWorkspaceModule: (name: string) =>
+    req<WorkspaceModulePullResult>(
+      "/api/workspace/modules/pull",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      },
+      TIMEOUT_PULL_MS,
+    ),
   /** 读产品 manifest / APP app.yaml（kind 只能是 product / app） */
   architectureSource: (kind: "product" | "app", name: string) =>
     req<ArchitectureSource>(

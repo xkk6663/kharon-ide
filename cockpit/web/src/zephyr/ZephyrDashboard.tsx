@@ -380,14 +380,104 @@ function KconfigView({ project }: { project: string }) {
 
 /* ── 设备树 ───────────────────────────────────────────────────── */
 
+type DtsNode = Awaited<ReturnType<typeof api.zephyrDevicetree>>["nodes"][number];
+interface DtsEntry {
+  node: DtsNode;
+  children: DtsEntry[];
+  depth: number;
+}
+
+function DtsTreeBranch({
+  entry,
+  openSet,
+  toggle,
+  propOpen,
+  toggleProps,
+  forceOpen,
+}: {
+  entry: DtsEntry;
+  openSet: Record<string, boolean>;
+  toggle: (path: string) => void;
+  propOpen: Record<string, boolean>;
+  toggleProps: (path: string) => void;
+  forceOpen: boolean;
+}) {
+  const n = entry.node;
+  const hasKids = entry.children.length > 0;
+  const isOpen = forceOpen || (openSet[n.path] ?? entry.depth < 1);
+  const propsOpen = forceOpen || (propOpen[n.path] ?? false);
+  return (
+    <div className={s.dtBranch}>
+      <div className={s.dtCard}>
+        <div className={s.dtHead}>
+          {hasKids ? (
+            <button
+              type="button"
+              className={s.dtChevBtn}
+              onClick={() => toggle(n.path)}
+              aria-label={isOpen ? "折叠子节点" : "展开子节点"}
+              aria-expanded={isOpen}
+            >
+              <span className={s.dtChev} data-open={isOpen ? "1" : "0"} />
+            </button>
+          ) : (
+            <span className={s.dtChevPlace} />
+          )}
+          <div className={s.dtTitleBox}>
+            <span className={s.dtName} title={n.path}>{n.path === "/" ? "/" : n.name}</span>
+            <span className={s.dtPath} title={n.path}>{n.path}</span>
+          </div>
+          <span className={s.dtCount}>{n.props.length}</span>
+        </div>
+        <div className={s.dtSrc} title={n.source}>{n.source || "—"}</div>
+        {n.props.length > 0 ? (
+          <button type="button" className={s.dtPropsBtn} onClick={() => toggleProps(n.path)}>
+            {propsOpen ? "收起属性" : `展开 ${n.props.length} 条属性`}
+          </button>
+        ) : null}
+        {propsOpen && n.props.length > 0 ? (
+          <div className={s.dtProps}>
+            {n.props.map((p) => (
+              <div key={p.name} className={s.dtProp}>
+                <span className={s.propName}>{p.name}</span>
+                <span className={s.propVal}>{p.value}</span>
+                {p.source ? <span className={s.propSrc} title={p.source}>*</span> : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {hasKids && isOpen ? (
+        <div className={s.dtChildren}>
+          {entry.children.map((c) => (
+            <DtsTreeBranch
+              key={c.node.path}
+              entry={c}
+              openSet={openSet}
+              toggle={toggle}
+              propOpen={propOpen}
+              toggleProps={toggleProps}
+              forceOpen={forceOpen}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function DtsView({ project }: { project: string }) {
   const [q, setQ] = useState("");
+  const [mode, setMode] = useState<"tree" | "list">("tree");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [propOpen, setPropOpen] = useState<Record<string, boolean>>({});
   const [data, setData] = useState<Awaited<ReturnType<typeof api.zephyrDevicetree>> | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     let alive = true;
+    setErr("");
+    setData(null);
     api.zephyrDevicetree(project)
       .then((r) => { if (alive) setData(r); })
       .catch((e: unknown) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
@@ -418,6 +508,28 @@ function DtsView({ project }: { project: string }) {
     return data.nodes.filter((n) => keep.has(n.path));
   }, [data, needle]);
 
+  /** 扁平节点表 → 真正的父子树；搜索时保留的祖先链已经在 nodes 里。 */
+  const roots = useMemo(() => {
+    const map = new Map<string, DtsEntry>();
+    for (const n of nodes) {
+      map.set(n.path, {
+        node: n,
+        children: [],
+        depth: n.path === "/" ? 0 : n.path.split("/").length - 2,
+      });
+    }
+    const out: DtsEntry[] = [];
+    for (const e of map.values()) {
+      const parent = e.node.parent ? map.get(e.node.parent) : undefined;
+      if (parent) parent.children.push(e);
+      else out.push(e);
+    }
+    return out;
+  }, [nodes]);
+
+  const toggle = (path: string) => setOpen((m) => ({ ...m, [path]: !(m[path] ?? false) }));
+  const toggleProps = (path: string) => setPropOpen((m) => ({ ...m, [path]: !(m[path] ?? false) }));
+
   if (err) return <div className={s.warn}>读取失败：{err}</div>;
   if (!data) return <div className={s.note}>读取 zephyr.dts…</div>;
   if (!data.ok) return <div className={s.note}>还没有 <code>zephyr/zephyr.dts</code>。先跑一次构建。</div>;
@@ -427,50 +539,85 @@ function DtsView({ project }: { project: string }) {
   return (
     <div className={s.dtsWrap}>
       <div className={s.bar}>
+        <div className={s.dtsMode}>
+          <button
+            type="button"
+            data-active={mode === "tree" ? "1" : "0"}
+            onClick={() => setMode("tree")}
+          >
+            可视化树
+          </button>
+          <button
+            type="button"
+            data-active={mode === "list" ? "1" : "0"}
+            onClick={() => setMode("list")}
+          >
+            当前设备树栏
+          </button>
+        </div>
         <Input
           value={q}
           placeholder="搜节点路径或属性（如 usart1 / zephyr,console）"
           onChange={(e) => setQ(e.target.value)}
-          style={{ minWidth: 280 }}
+          style={{ minWidth: 260 }}
         />
         <span className={s.hint}>
           共 <strong>{data.count}</strong> 个节点
           {searching ? ` · 命中 ${nodes.filter((n) => n.path.toLowerCase().includes(needle) || n.props.some((p) => p.name.toLowerCase().includes(needle) || p.value.toLowerCase().includes(needle))).length} 个` : ""}
         </span>
       </div>
-      <div className={s.dtsList}>
-        {nodes.map((n) => {
-          const depth = n.path === "/" ? 0 : n.path.split("/").length - 2;
-          const isOpen = searching || (open[n.path] ?? depth < 1);
-          const hasKids = nodes.some((m) => m.parent === n.path);
-          return (
-            <div key={n.path} className={s.dtsNode} style={{ paddingLeft: depth * 14 }}>
-              <button
-                type="button"
-                className={s.dtsHead}
-                onClick={() => setOpen((m) => ({ ...m, [n.path]: !isOpen }))}
-                aria-expanded={isOpen}
-              >
-                <span className={s.chev}>{hasKids ? (isOpen ? "▾" : "▸") : "·"}</span>
-                <span className={s.dtsName}>{n.path === "/" ? "/" : n.name}</span>
-                <span className={s.dtsSrc} title={n.source}>{n.source}</span>
-              </button>
-              {isOpen && n.props.length > 0 ? (
-                <div className={s.dtsProps} style={{ marginLeft: 18 }}>
-                  {n.props.map((p) => (
-                    <div key={p.name} className={s.dtsProp}>
-                      <span className={s.propName}>{p.name}</span>
-                      <span className={s.propVal}>{p.value}</span>
-                      {p.source ? <span className={s.propSrc} title={p.source}>*</span> : null}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-        {nodes.length === 0 ? <div className={s.note}>没有匹配的节点。</div> : null}
-      </div>
+      {mode === "list" ? (
+        <div className={s.dtsList}>
+          {nodes.map((n) => {
+            const depth = n.path === "/" ? 0 : n.path.split("/").length - 2;
+            const isOpen = searching || (open[n.path] ?? depth < 1);
+            const hasKids = nodes.some((m) => m.parent === n.path);
+            return (
+              <div key={n.path} className={s.dtsNode} style={{ paddingLeft: depth * 14 }}>
+                <button
+                  type="button"
+                  className={s.dtsHead}
+                  onClick={() => setOpen((m) => ({ ...m, [n.path]: !isOpen }))}
+                  aria-expanded={isOpen}
+                >
+                  <span className={s.chev}>{hasKids ? (isOpen ? "▾" : "▸") : "·"}</span>
+                  <span className={s.dtsName}>{n.path === "/" ? "/" : n.name}</span>
+                  <span className={s.dtsSrc} title={n.source}>{n.source}</span>
+                </button>
+                {isOpen && n.props.length > 0 ? (
+                  <div className={s.dtsProps} style={{ marginLeft: 18 }}>
+                    {n.props.map((p) => (
+                      <div key={p.name} className={s.dtsProp}>
+                        <span className={s.propName}>{p.name}</span>
+                        <span className={s.propVal}>{p.value}</span>
+                        {p.source ? <span className={s.propSrc} title={p.source}>*</span> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+          {nodes.length === 0 ? <div className={s.note}>没有匹配的节点。</div> : null}
+        </div>
+      ) : (
+        <div className={s.dtsCanvas}>
+          <div className={s.dtsTreeRoot}>
+            {roots.map((r) => (
+              <DtsTreeBranch
+                key={r.node.path}
+                entry={r}
+                openSet={open}
+                toggle={toggle}
+                propOpen={propOpen}
+                toggleProps={toggleProps}
+                forceOpen={searching}
+              />
+            ))}
+          </div>
+          {nodes.length === 0 ? <div className={s.note}>没有匹配的节点。</div> : null}
+        </div>
+      )}
     </div>
   );
 }
