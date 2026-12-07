@@ -349,7 +349,14 @@ class Config:
         """
         if self._chips is None:
             active = self.active_pack
-            self._chips = self._load_chips([active] if active else [])
+            records = [active] if active else []
+            # ★ overlay 包（如 `kharon chip ensure` 生成的 zephyr/local）始终叠加：
+            #   它只补 board-as-chip 描述，不改变 active.json 的“一次只启用一套”
+            #   语义，也不会污染官方包内容哈希。同 id 重复仍由 _load_chips 拒绝。
+            for rec in self.packs.values():
+                if (rec.get("manifest") or {}).get("overlay") is True and rec not in records:
+                    records.append(rec)
+            self._chips = self._load_chips(records)
         return self._chips
 
     @property

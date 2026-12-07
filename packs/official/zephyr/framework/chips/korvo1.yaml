@@ -9,14 +9,14 @@ vendor: zephyr
 platform: framework
 part: ESP32-S31
 target: korvo1/esp32s31/hpcore
-core_name: Xtensa LX7
+core_name: RISC-V
 
 serial:
   baud: 115200
 
 debug:
-  gdb_key: gdb_zephyr_xtensa
-  addr2line_key: addr2line_zephyr_xtensa
+  gdb_key: gdb_zephyr_riscv
+  addr2line_key: addr2line_zephyr_riscv
   openocd_key: openocd_esp32
   openocd_config: kharon-boards/boards/espressif/korvo1/support/openocd.cfg
   device: esp32s31

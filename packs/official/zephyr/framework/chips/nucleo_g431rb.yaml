@@ -1,0 +1,26 @@
+# packs/official/zephyr/framework/chips/nucleo_g431rb.yaml
+#
+# 4T Tech CT117E-M4（STM32G431RBT6）的板级 target。
+# Zephyr 上游 nucleo_g431rb 的默认 flash runner 是 stm32cubeprogrammer，
+# 但 CT117E 实际用 CMSIS-DAP + OpenOCD 烧录/调试，所以这里固定 openocd，
+# 整份 cfg 放在 kharon-boards，interface 与 target 都由它自带。
+
+id: nucleo_g431rb
+vendor: zephyr
+platform: framework
+part: STM32G431RBT6
+target: nucleo_g431rb
+core_name: Cortex-M4F
+
+serial:
+  baud: 115200
+
+debug:
+  gdb_key: gdb_zephyr_arm
+  addr2line_key: addr2line_zephyr_arm
+  openocd_key: openocd
+  openocd_config: kharon-boards/boards/st/nucleo_g431rb/support/openocd.cfg
+  device: STM32G431RB
+
+flash:
+  runner: openocd

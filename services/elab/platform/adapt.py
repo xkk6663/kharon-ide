@@ -1116,9 +1116,67 @@ def _render_idf(cfg: Config, p: Probe, name: str) -> str:
     return "\n".join(L) + "\n"
 
 
+def _render_zephyr(cfg: Config, p: Probe, name: str) -> str:
+    """Zephyr 产品：只写接入事实，不抄 dts/链接脚本/内存布局。"""
+    chip = cfg.all_chips.get(p.chip_ref) or {}
+    pack = (f"{chip.get('vendor')}/{chip.get('platform')}"
+            if chip.get("vendor") and chip.get("platform") else "TODO/待确认")
+    app = Path(p.root)
+    root = _root_expr(cfg, p)
+    if root.startswith("${ZEPHYR_ROOT}/"):
+        work = "${ZEPHYR_ROOT}/build/" + name
+    else:
+        work = "${ELAB_ROOT}/.work/" + name
+    probe = Host(cfg).default_probe or "dap"
+    L: list[str] = []
+    A = L.append
+    A(f"# products/{name}.yaml —— 由 `elab adapt` 确定性生成，请勿手改")
+    A("# generated-by: elab adapt   ← 机器生成标记；删掉此行即视为人工接管")
+    A("#")
+    A("# Zephyr 产品：构建命令由 provider zephyr/west 按三形态事实拼装；")
+    A("# 本文件只登记「工程接在哪、用哪颗 board-as-chip、产物在哪」。")
+    A("")
+    A(f"name: {name}")
+    A(f"root: {root}")
+    A(f"pack: {pack}          # 项目固定包：不受 active.json 影响")
+    A(f"chip: {p.chip_ref or 'TODO/待确认'}")
+    A("archetype: zephyr")
+    if p.provider_ref:
+        A(f"provider: {p.provider_ref}")
+    A("")
+    A("build:")
+    A("  kind: cmake")
+    A("  source: ${root}/CMakeLists.txt")
+    A(f"  work_dir: {work}")
+    A("")
+    A("artifacts:")
+    A("  elf: ${work_dir}/zephyr/zephyr.elf")
+    A("  bin: ${work_dir}/zephyr/zephyr.bin")
+    A("  hex: ${work_dir}/zephyr/zephyr.hex")
+    A("  map: ${work_dir}/zephyr/zephyr.map")
+    A("")
+    A("debug:")
+    A(f"  probe: {probe}")
+    A("")
+    A("serial:")
+    A("  port: auto")
+    A("  baud: 115200")
+    A("  reconnect: { enabled: true, min_ms: 200, max_ms: 5000, max_attempts: 0 }")
+    A("")
+    A("monitor:")
+    A("  fail_on:")
+    A('    - { kind: regex, pattern: "FATAL ERROR|ASSERTION FAIL|Unhandled kernel exception" }')
+    A("  idle_timeout_s: 30")
+    A("")
+    _append_provenance(A, p)
+    return "\n".join(L) + "\n"
+
+
 def render(cfg: Config, p: Probe, name: str) -> str:
     if p.is_idf:
         return _render_idf(cfg, p, name)
+    if p.is_zephyr:
+        return _render_zephyr(cfg, p, name)
     proj_name = p.project_name or name
     pn = proj_name
     L: list[str] = []
@@ -1268,8 +1326,33 @@ def write(cfg: Config, p: Probe, *, name: str = "", force: bool = False,
 # ── 顶层入口（CLI 用）─────────────────────────────────────────────
 def run(cfg: Config, *, path, name: str = "", write_it: bool = False,
         check: bool = False, force: bool = False, use_provider: bool = True,
-        log=print) -> dict:
+        chip: str = "", board: str = "", log=print) -> dict:
     p = probe_project(cfg, path, use_provider=use_provider)
+    # ★ --chip / --board 是显式人工裁决：探测不到时不再拒绝写入，而是把
+    #   board 事实注入 Probe。board 优先（它同时给出 target 与芯片 id）。
+    if board:
+        from elab.platform import ensure as ensure_mod
+        f = ensure_mod.probe_board(cfg, board)
+        p.chip_ref = f.name
+        p.board_name = f.target
+        p.is_zephyr = True
+        p.archetype = "zephyr"
+        p.chip_evidence = f"--board {f.target}（board.yml / board.cmake）"
+        p.facts.append(Fact("chip", f.name, E4_STRUCT, p.chip_evidence))
+        p.conflicts = [c for c in p.conflicts if not c.startswith("chip:")]
+        p.ambiguities = [a for a in p.ambiguities
+                         if not ("芯片" in a or "chip" in a.lower()
+                                 or "board" in a.lower())]
+    elif chip:
+        p.chip_ref = chip
+        c = cfg.all_chips.get(chip) or {}
+        if c.get("target"):
+            p.board_name = str(c["target"])
+        p.chip_evidence = f"--chip {chip}（人工指定）"
+        p.facts.append(Fact("chip", chip, E4_STRUCT, p.chip_evidence))
+        p.conflicts = []
+        p.ambiguities = [a for a in p.ambiguities
+                         if not ("芯片" in a or "chip" in a.lower())]
     out = {"probe": p.to_dict(), "tier": p.tier,
            "confidence": p.confidence, "name": name or default_name(p)}
 

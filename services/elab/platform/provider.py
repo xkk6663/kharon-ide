@@ -575,7 +575,7 @@ def _rewrite_jobs(cmd: tuple[str, ...], jobs: int) -> tuple[str, ...]:
 
 
 def _step_override(step: str, base: StepDecl, spec: dict,
-                   project: str, proj: dict) -> StepDecl:
+                   project: str, proj: dict, clean: bool = False) -> StepDecl:
     """把项目 ``steps.<step>`` 映射合并到 provider 解析出的 ``StepDecl``。
 
     优先级：``cmd``（整条替换）> ``args_append``/``jobs``/``cwd``/``env`` 合并。
@@ -654,8 +654,8 @@ def _step_override(step: str, base: StepDecl, spec: dict,
         # ★ 不是“有覆盖就全量” —— 让参数类别说了算：
         #   jobs / --build-opt / 缓存里已同值的 -D 都能留在增量命令上；
         #   只有真正改变 configure 语义的参数才走全量 reconfigure。
-        inc = (_incremental_with_override(proj, base, args, where)
-               if args else _west_incremental(proj, base))
+        inc = (_incremental_with_override(proj, base, args, where, clean=clean)
+               if args else _west_incremental(proj, base, clean=clean))
         if inc is not None:
             cmd = inc.cmd
             note = "增量 + 工程覆盖"
@@ -716,14 +716,20 @@ def _cache_eq(a: str, b: str) -> bool:
     return False
 
 
-def _west_incremental(proj: dict, decl: StepDecl) -> StepDecl | None:
+def _west_incremental(proj: dict, decl: StepDecl,
+                      clean: bool = False) -> StepDecl | None:
     """已有 CMakeCache 时去掉 ``-b`` / 应用位置参数，给出增量命令。
+
+    ``clean=True``（``--clean``）时缓存马上会被删掉，必须保持全量
+    configure 命令；否则会生成一条“没有 -b / 没有源路径”的残命令。
 
     ``west build -b <board> <app> -d <dir>`` 每次都会重新跑一遍 CMake
     configure；本机实测 F411 工程 4m43s，其中 configure 占 175s。缓存已存在时
     ``west build -d <dir>`` 会直接复用缓存，实测同样改一处 C 源码只要 5s。
     模板不匹配返回 None（宁可慢一次，也不猜错参数）。
     """
+    if clean:
+        return None
     if decl.kind != "external" or "west" not in decl.cmd or "build" not in decl.cmd:
         return None
     work_dir = str((proj.get("build") or {}).get("work_dir") or "")
@@ -750,7 +756,8 @@ def _west_incremental(proj: dict, decl: StepDecl) -> StepDecl | None:
 
 
 def _incremental_with_override(proj: dict, base: StepDecl,
-                              args: list[str], where: str) -> StepDecl | None:
+                              args: list[str], where: str,
+                              clean: bool = False) -> StepDecl | None:
     """覆盖参数能否留在**增量**命令上；不能则返回 None（走全量 configure）。
 
     分类依据是 west 的真实语义（`west build --help`），不是“有没有覆盖”这个粗判：
@@ -761,7 +768,7 @@ def _incremental_with_override(proj: dict, base: StepDecl,
         → configure 期语义（``--`` 之后的参数是给 CMake 的，且 implies -c），
         必须走全量。
     """
-    inc = _west_incremental(proj, base)
+    inc = _west_incremental(proj, base, clean=clean)
     if inc is None:
         return None
     work_dir = str((proj.get("build") or {}).get("work_dir") or "")
@@ -781,9 +788,10 @@ def _incremental_with_override(proj: dict, base: StepDecl,
                    label=f"{base.label or 'build'} · 增量 + 工程覆盖")
 
 
-def _reuse_west_build(proj: dict, decl: StepDecl) -> StepDecl:
+def _reuse_west_build(proj: dict, decl: StepDecl,
+                      clean: bool = False) -> StepDecl:
     """无覆盖时：有缓存就增量，没有就保持全量命令。"""
-    return _west_incremental(proj, decl) or decl
+    return _west_incremental(proj, decl, clean=clean) or decl
 
 
 class DataProvider:
@@ -915,7 +923,8 @@ def inline_decl(cfg: Config, project: str, proj: dict, step: str,
 
 
 def resolve(cfg: Config, project: str,
-            registry: ProviderRegistry | None = None) -> ResolvedToolchain:
+            registry: ProviderRegistry | None = None,
+            clean: bool = False) -> ResolvedToolchain:
     """项目绑定 + provider 步骤 + 内联覆盖 → 不可变工具链视图。
 
     优先级（高 → 低）：项目 ``steps.<step>`` 覆盖 → 项目 ``steps: tool:<name>``
@@ -959,7 +968,8 @@ def resolve(cfg: Config, project: str,
             #   "provider 未提供"—— 等于自己造了一个必然为假的不可用。
             steps[step] = _native_decl(step)
             if isinstance(spec, dict):
-                steps[step] = _step_override(step, steps[step], spec, project, proj)
+                steps[step] = _step_override(step, steps[step], spec,
+                                             project, proj, clean)
                 overridden.add(step)
             continue
         if step in base.steps:
@@ -975,7 +985,8 @@ def resolve(cfg: Config, project: str,
         else:
             base_decl = _native_decl(step)
         if isinstance(spec, dict):
-            steps[step] = _step_override(step, base_decl, spec, project, proj)
+            steps[step] = _step_override(step, base_decl, spec,
+                                         project, proj, clean)
             overridden.add(step)
         else:
             steps[step] = base_decl
@@ -984,7 +995,7 @@ def resolve(cfg: Config, project: str,
     #   `_reuse_west_build` 会剥掉 -D / -b —— 那等于把用户参数静默吞掉。
     #   未覆盖时才做这条优化（首次全量、之后 5s 级增量）。
     if "build" in steps and "build" not in overridden:
-        steps["build"] = _reuse_west_build(proj, steps["build"])
+        steps["build"] = _reuse_west_build(proj, steps["build"], clean=clean)
 
     artifacts = dict(base.artifacts or {})
     for k, v in (proj.get("artifacts") or {}).items():

@@ -315,11 +315,17 @@ def main(argv=None) -> int:
         return cmd_adapt(argv[1:])
     if cmd == "cockpit":
         return cmd_cockpit(argv[1:])
+    if cmd == "mcp":
+        # stdio MCP：6 个意图级工具，后端复用 cockpit HTTP API。
+        from kharon_mcp.server import main as mcp_main
+
+        return mcp_main(argv[1:])
     if cmd in ("-h", "--help"):
         print(__doc__ or "")
         print("子命令：deps [--check] [--force] / bootstrap "
               "[--check|--offline|--write-local|--learning|--pinned] / "
-              "where / env [--out P] / adapt APP [--write] / cockpit [--port N]；其余同 `elab --help`")
+              "where / env [--out P] / adapt APP [--write] / "
+              "cockpit [--port N] / mcp [--url URL] [--no-autostart]；其余同 `elab --help`")
         return 0
 
     from elab.__main__ import main as elab_main

@@ -22,6 +22,7 @@ from pathlib import Path
 from elab import __version__
 from elab.core.config import Config, ElabError, Host
 from elab.platform import adapt as adapt_mod
+from elab.platform import ensure as ensure_mod
 from elab.workflow import builder
 from elab.workflow import ci as ci_mod
 from elab.workflow import doctor as doctor_mod
@@ -138,7 +139,7 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("monitor",
                        help="串口闭环判据：读串口 → 判 ok / failed / inconclusive")
     _add_common(p)
-    p.add_argument("-p", "--project", required=True, help="项目名")
+    p.add_argument("-p", "--project", help="项目名（--caps 时可省略）")
     p.add_argument("--port", help="覆盖 serial.port（默认取 projects/*.yaml 的 auto）")
     p.add_argument("--line", help="覆盖线参数（如 8N1 / 7E1 / 5N1.5；默认取工程/宿主）")
     p.add_argument("--seconds", type=float, default=0.0,
@@ -194,6 +195,8 @@ def _parser() -> argparse.ArgumentParser:
                    help="失败也继续跑后续步骤（默认失败即停）")
     p.add_argument("--dry-run", action="store_true", dest="dry_run",
                    help="只读预览：打印每步将执行的命令/效果，**不执行任何东西**")
+    p.add_argument("--strict", action="store_true",
+                   help="配合 --dry-run：任一步骤有 blocker 时退出码 2（默认 0）")
 
     p = sub.add_parser("runs", help="运行产物管理（清理历史 run；盘点 #11）")
     _add_common(p)
@@ -277,6 +280,35 @@ def _parser() -> argparse.ArgumentParser:
     sp.add_argument("--block", help="封禁清单 JSON（市场仓 blocklist.json，紧急下架用）")
     sp.add_argument("--report", help="把发现/拒绝报告写到该路径")
 
+    p = sub.add_parser(
+        "chip",
+        help="从 Zephyr board 事实自动配齐芯片描述/产品/环境（chip ensure）")
+    chip_sub = p.add_subparsers(dest="chip_cmd", required=True)
+
+    def _chip_sub(name, help_):
+        sp = chip_sub.add_parser(name, help=help_)
+        _add_common(sp)
+        return sp
+
+    sp = _chip_sub("ensure", "一条命令查询 board、生成芯片描述、登记产品并预检环境")
+    sp.add_argument("board", nargs="?",
+                    help="board 名或完整 target（如 nucleo_g431rb / promicro_nrf52840/nrf52840/uf2）")
+    sp.add_argument("--app", help="Zephyr 应用目录（给了才登记产品）")
+    sp.add_argument("--product", help="产品名（默认 = board 名）")
+    sp.add_argument("--probe", help="产品 debug.probe（默认 openocd 时 dap）")
+    sp.add_argument("--plan", action="store_true", help="只读预览（默认）")
+    sp.add_argument("--apply", action="store_true", help="写盘：overlay 包 / 芯片 / 产品")
+    sp.add_argument("--install-tools", action="store_true", dest="install_tools",
+                    help="配合 --apply：执行 west update / west sdk install")
+    sp.add_argument("--all-boards", action="store_true", dest="all_boards",
+                    help="扫描全部 board，分「已有描述 / 可自动生成 / 需人工」")
+    sp.add_argument("--force", action="store_true",
+                    help="覆盖没有生成标记的人工文件")
+    sp.add_argument("--strict", action="store_true",
+                    help="环境未就绪/有 blocker 时退出码 2")
+
+    sp = _chip_sub("scan", "只读扫描全部 board 的三分类")
+
     p = sub.add_parser("provider",
                        help="工具链 provider：列表 / 搜索 / 安装 / 卸载（声明式数据包）")
     prov_sub = p.add_subparsers(dest="provider_cmd", required=True)
@@ -311,6 +343,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("path", nargs="?", default=".",
                    help="要适配的工程目录（须含 CMakeLists.txt）")
     p.add_argument("-n", "--name", help="项目名（默认由目录名推导）")
+    p.add_argument("--chip", help="显式芯片 id（缺省按 boards/*.overlay 推断）")
+    p.add_argument("--board", help="显式 board target（优先于 overlay 推断）")
     p.add_argument("--probe", action="store_true", help="只探测并打印结论（默认行为）")
     p.add_argument("--write", action="store_true", help="生成 projects/<name>.yaml")
     p.add_argument("--check", action="store_true",
@@ -387,6 +421,8 @@ def _dispatch(args) -> int:
         return cmd_run(cfg, args)
     if args.cmd == "pkg":
         return cmd_pkg(cfg, args)
+    if args.cmd == "chip":
+        return cmd_chip(cfg, args)
     if args.cmd == "provider":
         return cmd_provider(cfg, args)
     if args.cmd == "lock":
@@ -459,7 +495,9 @@ def cmd_list(cfg: Config, args) -> int:
               "或 `elab pkg search` 浏览社区市场）")
     print("chips:")
     for c in data["chips"]:
-        print(f"  {c['ref']:<26} cpu={c['cpu']:<12} fpu={c['fpu']:<6} {c['part']}")
+        cpu = str(c.get("cpu") or "-")
+        fpu = str(c.get("fpu") or "-")
+        print(f"  {c['ref']:<26} cpu={cpu:<12} fpu={fpu:<6} {c['part']}")
     print("projects:")
     for p in data["projects"]:
         tgt = ""
@@ -618,7 +656,10 @@ def _provider_build(cfg: Config, name: str, args) -> dict | None:
         if not args.json:
             print(run_mod.render_preview(pv))
         return {"project": name, "via": "provider",
-                "build_tool": tc.provider.name, "status": "dry-run"}
+                "build_tool": tc.provider.name, "status": "dry-run",
+                "executable": pv.get("executable", True),
+                "blockers": pv.get("blockers") or [],
+                "plan": pv.get("plan") or []}
 
     res = run_mod.run(cfg, name, steps=["build"], clean=args.clean,
                       jobs=args.jobs, verbose=args.verbose,
@@ -630,8 +671,12 @@ def _provider_build(cfg: Config, name: str, args) -> dict | None:
 
 
 def cmd_build(cfg: Config, args) -> int:
+    def _fixture(name: str) -> bool:
+        root = str((cfg.projects.get(name) or {}).get("root") or "").replace("\\", "/")
+        return "/fixtures/" in f"/{root.lstrip('/')}/" or root.startswith("fixtures/")
+
     if args.all:
-        names = list(cfg.projects)
+        names = [n for n in cfg.projects if not _fixture(n)]
     elif args.project:
         names = [args.project]
     else:
@@ -639,52 +684,84 @@ def cmd_build(cfg: Config, args) -> int:
         print(f"[kharon] 用法：elab build -p NAME 或 --all\n       可选项目：{known}", file=sys.stderr)
         return 2
 
+    # --all 对多 target 产品自动展开；显式 --target 时只构建该 target。
+    jobs: list[tuple[str, str]] = []
+    explicit_tgt = getattr(args, "target", None) or ""
+    for name in names:
+        if explicit_tgt:
+            jobs.append((name, explicit_tgt))
+            continue
+        try:
+            raw = cfg.projects[name]
+            tids = [str(t.get("id") or "") for t in cfg.targets_of(raw)
+                    if str(t.get("id") or "").strip()]
+        except ElabError:
+            tids = []
+        if args.all and len(tids) > 1:
+            jobs.extend((name, tid) for tid in tids)
+        else:
+            jobs.append((name, ""))
+
     results = []
     silent = (lambda *a, **k: None) if args.json else print
     seen: set = set()          # ★ C1：同批去重（--all 时 boot 只构建一次）
-    for name in names:
+    for name, tgt in jobs:
         # ★ 多 target 产品必须在**所有** plan/provider 解析之前选定 target：
         #   provider 的 `${chip.target}` 与 target 级 `build.work_dir` 都依赖它。
         #   之前 `build --target` 只进了 argparse、没进 Config，导致：
         #     - work_dir 字面量 `${target}` 落进磁盘路径
         #     - `${chip.target}` 解析为空，west 命令里连 `-b` 都没有
         #   这是 2026-11-20 跑 f411_dac_adc 实测踩到的。
-        tgt = getattr(args, "target", None)
         if tgt:
             cfg.select_target(name, tgt)
-        # ★ 先问 provider：绑了 provider 的工程，build 的归属就是它，不再由 plan.py 猜
-        prov = _provider_build(cfg, name, args)
-        if prov is not None:
-            results.append(prov)
-            continue
+        try:
+            # ★ 先问 provider：绑了 provider 的工程，build 的归属就是它，不再由 plan.py 猜
+            prov = _provider_build(cfg, name, args)
+            if prov is not None:
+                if tgt:
+                    prov.setdefault("target", tgt)
+                results.append(prov)
+                continue
 
-        plan = plan_for(cfg, name)
-        res, boot_res = builder.build_with_boot(
-            plan,
-            seen=seen,
-            clean=args.clean,
-            jobs=args.jobs,
-            verbose=args.verbose,
-            dry_run=args.dry_run,
-            skip_guard=args.no_guard,
-            log=silent,
-        )
-        results.append(res)
-        if boot_res is not None:
-            results.append(boot_res)     # boot 结果独立进报告（CI 收集产物）
-        if not args.json:
-            if args.dry_run:
-                print(f"[kharon] 计划 {name}:")
-                print("  " + plan.shell_preview())
-            else:
-                print(builder.render_summary(res))
-                if boot_res is not None:
-                    print("[kharon] ── C1 级联 boot ──")
-                    print(builder.render_summary(boot_res))
+            plan = plan_for(cfg, name)
+            res, boot_res = builder.build_with_boot(
+                plan,
+                seen=seen,
+                clean=args.clean,
+                jobs=args.jobs,
+                verbose=args.verbose,
+                dry_run=args.dry_run,
+                skip_guard=args.no_guard,
+                log=silent,
+            )
+            results.append(res)
+            if tgt:
+                res.setdefault("target", tgt)
+            if boot_res is not None:
+                results.append(boot_res)     # boot 结果独立进报告（CI 收集产物）
+            if not args.json:
+                if args.dry_run:
+                    print(f"[kharon] 计划 {name}:")
+                    print("  " + plan.shell_preview())
+                else:
+                    print(builder.render_summary(res))
+                    if boot_res is not None:
+                        print("[kharon] ── C1 级联 boot ──")
+                        print(builder.render_summary(boot_res))
+        except ElabError as exc:
+            # ★ --all 是“尽量构建全部真实工程”：单个测试夹具 / 未装芯片包
+            #   不能把整批中止。显式 -p 仍然原样报错。
+            if not args.all:
+                print(f"[kharon] 错误：{exc}", file=sys.stderr)
+                return 1
+            results.append({"project": name, "status": "skipped", "error": str(exc)})
+            if not args.json:
+                print(f"[kharon] — 跳过 {name}：{exc}")
 
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
-    return 0 if all(r["status"] in ("ok", "dry-run") for r in results) else 1
+    bad = [r for r in results if r.get("status") == "failed"]
+    return 1 if bad else 0
 
 
 # ── flash / debug ─────────────────────────────────────────────────
@@ -740,6 +817,10 @@ def cmd_monitor(cfg: Config, args) -> int:
         chosen, why, _ = serialport_mod.select_port("auto", ports)
         print(f"[monitor] auto → {chosen or '(无)'}：{why}")
         return 0 if caps["available"] else 2
+
+    if not args.project:
+        print("[kharon] 错误：monitor 需要 -p/--project（--caps 除外）", file=sys.stderr)
+        return 2
 
     silent = (lambda *a, **k: None) if args.json else print
     v = monitor_mod.run(cfg, args.project, port=args.port or "",
@@ -993,7 +1074,7 @@ def cmd_run(cfg: Config, args) -> int:
                                      clean=args.clean, jobs=args.jobs)
                 pv["target"] = tid
                 out.append(pv)
-                codes.append(0)
+                codes.append(2 if (args.strict and not pv.get("executable", True)) else 0)
                 if not args.json:
                     print()
                     print(run_mod.render_preview(pv))
@@ -1028,7 +1109,7 @@ def cmd_run(cfg: Config, args) -> int:
         else:
             print()
             print(run_mod.render_preview(pv))
-        return 0
+        return 2 if (args.strict and not pv.get("executable", True)) else 0
 
     res = run_mod.run(
         cfg, args.project,
@@ -1278,6 +1359,104 @@ def cmd_pkg(cfg: Config, args) -> int:
 
 
 # ── provider：列表 / 搜索 / 安装 / 卸载 ───────────────────────────
+def cmd_chip(cfg: Config, args) -> int:
+    log = silent(args)
+    if args.chip_cmd == "scan":
+        data = ensure_mod.scan(cfg)
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            c = data["counts"]
+            print(f"[chip] 共 {c['total']} 个 board：已有描述 {c['existing']}，"
+                  f"可自动生成 {c['generatable']}，需人工 {c['manual']}")
+            print("\n可自动生成：")
+            for it in data["generatable"][:40]:
+                print(f"  {it['board']:<28} target={it['target']:<38} runner={it['runner']}")
+            if len(data["generatable"]) > 40:
+                print(f"  ... 还有 {len(data['generatable']) - 40} 个")
+            print("\n需人工：")
+            for it in data["manual"][:20]:
+                print(f"  {it['board']:<28} {it['reason']}")
+            if len(data["manual"]) > 20:
+                print(f"  ... 还有 {len(data['manual']) - 20} 个")
+        return 0
+
+    if args.plan and args.apply:
+        raise ElabError("--plan 与 --apply 只能选一个")
+    do_apply = bool(args.apply)
+
+    if args.all_boards:
+        if do_apply and not args.force:
+            raise ElabError(
+                "批量写数百个 board 描述属于大范围变更：--all-boards --apply 需再加 --force")
+        data = ensure_mod.scan(cfg)
+        if not do_apply:
+            if args.json:
+                print(json.dumps(data, ensure_ascii=False, indent=2))
+            else:
+                c = data["counts"]
+                print(f"[chip] 共 {c['total']} 个 board：已有描述 {c['existing']}，"
+                      f"可自动生成 {c['generatable']}，需人工 {c['manual']}")
+                print("  --apply 会为「可自动生成」的 board 逐个写 overlay 芯片描述"
+                      "（未给 --app，不登记产品）")
+            return 0
+        done, failed = [], []
+        for it in data["generatable"]:
+            try:
+                r = ensure_mod.apply(cfg, board=it["board"], force=args.force,
+                                     install_tools=args.install_tools, log=log)
+                (done if not r["blockers"] else failed).append(
+                    {"board": it["board"], "blockers": r["blockers"],
+                     "actions": r["actions"]})
+            except Exception as exc:                   # noqa: BLE001
+                failed.append({"board": it["board"], "error": str(exc)})
+        out = {"applied": len(done), "failed": failed, "written": done}
+        if args.json:
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+        else:
+            print(f"[chip] 批量生成完成：{len(done)} 个成功，{len(failed)} 个失败")
+            for item in failed:
+                print(f"  ✗ {item['board']}: {item.get('error') or '; '.join(item['blockers'])}")
+        return 2 if (args.strict and failed) else 0
+
+    if not args.board:
+        raise ElabError("缺少 board；或用 --all-boards 扫描全部 board")
+    fn = ensure_mod.apply if do_apply else ensure_mod.plan
+    kwargs = dict(board=args.board, app=args.app or "", product=args.product or "",
+                  probe=args.probe or "", force=bool(args.force))
+    if do_apply:
+        kwargs["install_tools"] = bool(args.install_tools)
+    data = fn(cfg, log=log, **kwargs) if do_apply else fn(cfg, **kwargs)
+
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        b = data["board"]
+        print(f"[chip] board={b['name']}  target={b['target']}  arch={b['arch']}  "
+              f"runner={b['runners']}")
+        c = data["chip"]
+        print(f"[chip] 芯片描述：{c['status']}  pack={c['pack']}  -> {c['path']}")
+        p = data["product"]
+        print(f"[chip] 产品：{p['status']}  {p['name']}  -> {p['path']}")
+        e = data["environment"]
+        print(f"[env] west={e['west_python'] or '(无)'}  "
+              f"sdk={'ok' if e['sdk']['ok'] else 'missing'}  "
+              f"openocd={'ok' if e['openocd']['ok'] else 'missing'}  "
+              f"modules={e['modules']['total']}（缺 {len(e['modules']['missing'])}）")
+        for a in data.get("actions") or []:
+            print(f"  [{a.get('status')}] {a.get('kind')}  "
+                  f"{a.get('path') or a.get('command') or ''} {a.get('reason') or ''}".rstrip())
+        for p_ in data.get("pending") or []:
+            print(f"  [pending] {p_['kind']}  {p_.get('command') or ''}")
+        for bl in data.get("blockers") or []:
+            print(f"  [blocker] {bl}")
+        print(f"[chip] can_write={data['can_write']}  env_ready={data['env_ready']}  "
+              f"executable={data['executable']}")
+    if args.strict and not data["executable"]:
+        return 2
+    return 0
+
+
 def cmd_provider(cfg: Config, args) -> int:
     cmd = args.provider_cmd
     if cmd == "list":
@@ -1286,6 +1465,8 @@ def cmd_provider(cfg: Config, args) -> int:
             print(json.dumps(st, ensure_ascii=False, indent=2))
             return 0
         print(f"[kharon] provider 发现根：{', '.join(st['roots'])}")
+        print("  [installed] = 已复制到 providers/installed；"
+              " [source] = 仅存在于官方/源目录，仍可直接使用")
         if not st["installed"]:
             print("  (未安装任何 provider；用 elab provider search / install)")
         for p in st["installed"]:
@@ -1404,6 +1585,7 @@ def cmd_adapt(cfg: Config, args) -> int:
     res = adapt_mod.run(cfg, path=args.path, name=args.name or "",
                         write_it=args.write, check=args.check,
                         force=args.force, use_provider=not args.no_provider,
+                        chip=args.chip or "", board=args.board or "",
                         log=silent)
 
     if args.json:

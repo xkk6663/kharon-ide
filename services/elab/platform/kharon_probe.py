@@ -39,6 +39,31 @@ def _rel_or_abs(cfg: Config, p: Path) -> str:
         return to_fwd(p.resolve())
 
 
+def _path_expr(cfg: Config, p: Path) -> str:
+    """路径 → 可写进 projects yaml 的表达式。
+
+    ★ 不能无条件拼 ``${ELAB_ROOT}/``：工作区外的绝对路径会变成
+      ``${ELAB_ROOT}/C:/...``（D8）。优先级：
+        1. ZEPHYR_ROOT 下 → ``${ZEPHYR_ROOT}/...``
+        2. ELAB_ROOT 下   → ``${ELAB_ROOT}/...``
+        3. 其它           → 原样绝对路径（正斜杠）
+    """
+    abs_p = p.resolve()
+    roots = [
+        ("ZEPHYR_ROOT", getattr(cfg, "zephyr_root", "") or ""),
+        ("ELAB_ROOT", getattr(cfg, "root", "") or ""),
+    ]
+    for var, root in roots:
+        if not root:
+            continue
+        try:
+            rel = abs_p.relative_to(Path(root).resolve())
+        except ValueError:
+            continue
+        return f"${{{var}}}/{to_fwd(rel)}"
+    return to_fwd(abs_p)
+
+
 def _west_top(app: Path) -> Path | None:
     """向上找 ``.west/config``（west 工作区根）；没有返回 None。"""
     for anc in (app, *app.parents):
@@ -94,7 +119,9 @@ def probe(cfg: Config, app, *, chip: str = "", board: str = "",
     """识别一个 Zephyr app，返回结论（可 JSON 化），不做任何写操作。"""
     app_p = Path(app)
     if not app_p.is_absolute():
-        app_p = Path(cfg.root) / app_p
+        # 相对路径优先按 Zephyr 工作区解释（zephyr/samples/...），其次 IDE 根。
+        cand = [Path(cfg.zephyr_root) / app_p, Path(cfg.root) / app_p]
+        app_p = next((p for p in cand if p.is_dir()), cand[1])
     app_p = app_p.resolve()
     if not app_p.is_dir():
         raise ElabError(f"目录不存在：{app_p}")
@@ -165,10 +192,13 @@ def probe(cfg: Config, app, *, chip: str = "", board: str = "",
 
     if work_dir:
         work = Path(work_dir)
-        work = work if work.is_absolute() else Path(cfg.root) / work
+        if not work.is_absolute():
+            base = Path(west or getattr(cfg, "zephyr_root", "") or cfg.root)
+            work = base / work
     else:
         family = app_p.parent.name
-        work = Path(cfg.root) / "build" / family / proj_name / "default"
+        base = Path(west or getattr(cfg, "zephyr_root", "") or cfg.root)
+        work = base / "build" / family / proj_name / "default"
 
     chip_data = (cfg.all_chips.get(chip_id) or {}) if chip_id else {}
     dbg = chip_data.get("debug") or {}
@@ -181,13 +211,15 @@ def probe(cfg: Config, app, *, chip: str = "", board: str = "",
     return {
         "app": to_fwd(app_p),
         "root": _rel_or_abs(cfg, app_p),
+        "root_expr": _path_expr(cfg, app_p),
         "name": proj_name,
         "chip": chip_id,
-        "pack": "zephyr/framework",
+        "pack": str(chip_data.get("_pack") or "zephyr/framework"),
         "board": stems[0] if len(stems) == 1 else (board or ""),
         "boards": stems,
         "west_top": to_fwd(west) if west else "",
         "work_dir": _rel_or_abs(cfg, work),
+        "work_dir_expr": _path_expr(cfg, work),
         "probe": probe_kind,
         "facts": facts,
         "ambiguities": ambiguities,
@@ -209,7 +241,7 @@ def render_yaml(p: dict) -> str:
     lines += [
         "",
         f"name: {p['name']}",
-        f"root: ${{ELAB_ROOT}}/{p['root']}",
+        f"root: {p.get('root_expr') or p['root']}",
         f"pack: {p['pack']}",
         f"chip: {p['chip']}",
         "archetype: zephyr",
@@ -218,7 +250,7 @@ def render_yaml(p: dict) -> str:
         "build:",
         "  kind: cmake",
         "  source: ${root}/CMakeLists.txt",
-        f"  work_dir: ${{ELAB_ROOT}}/{p['work_dir']}",
+        f"  work_dir: {p.get('work_dir_expr') or p['work_dir']}",
         "",
         "artifacts:",
         "  elf: ${work_dir}/zephyr/zephyr.elf",

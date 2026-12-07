@@ -1,0 +1,577 @@
+"""Kharon MCP —— 面向 agent 的 6 个意图级工具（stdio）。
+
+设计约束（与 `docs/IDE功能核查` 的结论一致）：
+  * **不重写执行逻辑**：所有动作都走已存在的 cockpit HTTP API；
+  * **不复制 daemon**：MCP 进程只是客户端，默认复用/拉起 8334 的 cockpit；
+  * **不做 29 个叶子命令的 1:1 映射**：只暴露 status/projects/plan/run/
+    run_status/cancel 六个意图；
+  * **错误统一成 envelope**：agent 不需要解析 CLI 的纯文本 stderr。
+
+启动：
+    kharon mcp
+    python -m kharon_mcp.server --url http://127.0.0.1:8334
+
+MCP 传输：stdio，一行一个 JSON-RPC 2.0 消息（MCP 标准）。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+SERVER_NAME = "kharon"
+SERVER_VERSION = "0.1.0"
+DEFAULT_URL = "http://127.0.0.1:8334"
+PROTOCOL_VERSION = "2025-06-18"
+
+
+class CockpitError(RuntimeError):
+    def __init__(self, message: str, status: int = 0, body: Any = None):
+        super().__init__(message)
+        self.status = status
+        self.body = body
+
+
+class CockpitClient:
+    """cockpit HTTP API 的最小客户端（stdlib，无第三方依赖）。"""
+
+    def __init__(self, url: str = DEFAULT_URL, *, autostart: bool = True,
+                 root: str | None = None):
+        self.url = url.rstrip("/")
+        self.autostart = autostart
+        self.root = Path(root).resolve() if root else _ide_root()
+        self._started = False
+
+    # ── HTTP ──────────────────────────────────────────────────────
+    def _request(self, method: str, path: str, body: dict | None = None,
+                 *, timeout: float = 30.0) -> Any:
+        data = None
+        headers = {"Accept": "application/json"}
+        if body is not None:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            headers["Content-Type"] = "application/json; charset=utf-8"
+        req = urllib.request.Request(self.url + path, data=data,
+                                     headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                if not raw:
+                    return {}
+                try:
+                    return json.loads(raw.decode("utf-8"))
+                except json.JSONDecodeError:
+                    return {"text": raw.decode("utf-8", "replace")}
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", "replace")
+            try:
+                payload = json.loads(raw)
+            except json.JSONDecodeError:
+                payload = {"error": raw}
+            msg = payload.get("error") or payload.get("message") or raw
+            raise CockpitError(str(msg), exc.code, payload) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise CockpitError(f"cockpit 不可达：{self.url}（{exc}）") from exc
+
+    def get(self, path: str, **kwargs) -> Any:
+        self.ensure()
+        return self._request("GET", path, **kwargs)
+
+    def post(self, path: str, body: dict, **kwargs) -> Any:
+        self.ensure()
+        return self._request("POST", path, body, **kwargs)
+
+    # ── 生命周期 ──────────────────────────────────────────────────
+    def ensure(self) -> None:
+        try:
+            self._request("GET", "/api/capabilities", timeout=1.5)
+            return
+        except CockpitError:
+            if not self.autostart:
+                raise
+        self._spawn()
+        deadline = time.monotonic() + 20
+        last: Exception | None = None
+        while time.monotonic() < deadline:
+            try:
+                self._request("GET", "/api/capabilities", timeout=1.5)
+                return
+            except CockpitError as exc:
+                last = exc
+                time.sleep(0.4)
+        raise CockpitError(
+            f"cockpit 自动拉起失败（{self.root}）：{last}；"
+            "请先手动运行 `kharon cockpit --port 8334`")
+
+    def _spawn(self) -> None:
+        if self._started:
+            return
+        self._started = True
+        port = urllib.parse.urlparse(self.url).port or 8334
+        env = dict(os.environ)
+        pypath = [str(self.root / "services"), str(self.root)]
+        if env.get("PYTHONPATH"):
+            pypath.append(env["PYTHONPATH"])
+        env["PYTHONPATH"] = os.pathsep.join(pypath)
+        env.setdefault("ELAB_HOST", "kharon")
+        env["ELAB_ROOT"] = str(self.root)
+        env["IDE_ROOT"] = str(self.root)
+        env.setdefault("ZEPHYR_ROOT", str(self.root.parent / "zephyr-workspace"))
+        log_path = self.root / ".work" / "mcp-cockpit.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log = log_path.open("a", encoding="utf-8")
+        kwargs: dict[str, Any] = {}
+        if os.name == "nt":
+            kwargs["creationflags"] = (
+                subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS)
+        # 用 `python -m kharon cockpit` 而不是直接 cockpit.server：
+        # 前者负责双根/环境变量/端口解析，和用户手动启动走同一条路。
+        subprocess.Popen(
+            [sys.executable, "-m", "kharon", "cockpit", "--port", str(port)],
+            cwd=str(self.root), env=env, stdout=log, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, close_fds=True, **kwargs)
+
+
+def _ide_root() -> Path:
+    env = os.environ.get("IDE_ROOT") or os.environ.get("ELAB_ROOT")
+    if env:
+        return Path(env).resolve()
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "kharon.cmd").is_file() and (parent / "services" / "elab").is_dir():
+            return parent
+    return Path.cwd().resolve()
+
+
+# ── 工具实现 ──────────────────────────────────────────────────────
+def _project_brief(p: dict) -> dict:
+    steps = p.get("steps") or {}
+    ready = [k for k, v in steps.items() if isinstance(v, dict) and v.get("ok")]
+    blocked = {k: str((v or {}).get("reason") or "")
+               for k, v in steps.items()
+               if isinstance(v, dict) and not v.get("ok")}
+    return {
+        "name": p.get("name"),
+        "chip": p.get("chip"),
+        "root": p.get("root"),
+        "archetype": p.get("archetype"),
+        "target": p.get("target"),
+        "targets": p.get("targets") or [],
+        "ready_steps": ready,
+        "blocked_steps": blocked,
+        "probe": p.get("probe"),
+    }
+
+
+def tool_status(client: CockpitClient) -> dict:
+    caps = client.get("/api/capabilities")
+    projects = client.get("/api/projects")
+    items = projects.get("projects") or []
+    return {
+        "cockpit": {
+            "url": client.url,
+            "version": (caps.get("cockpit") or {}).get("version"),
+            "dist_ready": (caps.get("cockpit") or {}).get("dist_ready"),
+            "root": caps.get("root"),
+        },
+        "python": caps.get("python"),
+        "projects": len(items),
+        "active_runs": caps.get("active_runs") or [],
+        "serial": {
+            "available": bool((caps.get("serial") or {}).get("available")),
+            "backend": (caps.get("serial") or {}).get("backend"),
+            "ports": len((caps.get("serial") or {}).get("ports") or []),
+        },
+        "packs": {
+            "active": (caps.get("packs") or {}).get("active"),
+            "installed": [p.get("name") for p in
+                          ((caps.get("packs") or {}).get("installed") or [])],
+        },
+        "steps": caps.get("steps"),
+    }
+
+
+def tool_projects(client: CockpitClient, args: dict) -> dict:
+    data = client.get("/api/projects")
+    query = str(args.get("query") or "").strip().lower()
+    archetype = str(args.get("archetype") or "").strip()
+    out = []
+    for p in data.get("projects") or []:
+        if archetype and str(p.get("archetype") or "") != archetype:
+            continue
+        if query and query not in " ".join(str(p.get(k) or "") for k in
+                                           ("name", "chip", "root", "archetype")).lower():
+            continue
+        out.append(_project_brief(p) if not args.get("detail") else p)
+    return {"count": len(out), "projects": out}
+
+
+def tool_plan(client: CockpitClient, args: dict) -> dict:
+    project = _need(args, "project")
+    q = {
+        "project": project,
+        "steps": _steps_arg(args.get("steps")),
+        "clean": "1" if args.get("clean") else "0",
+        "jobs": args.get("jobs"),
+        "target": args.get("target"),
+    }
+    query = {k: v for k, v in q.items() if v not in (None, "")}
+    pv = client.get("/api/plan?" + urllib.parse.urlencode(query))
+    blockers = pv.get("blockers")
+    if blockers is None:
+        # 兼容旧 cockpit：从 plan[].blocked 派生，避免把“有阻断”误报成可执行。
+        blockers = [{"step": e.get("step"), "note": e.get("note") or ""}
+                    for e in (pv.get("plan") or []) if e.get("blocked")]
+    # 只回 agent 真正需要的字段；完整 plan 保留 commands/effects。
+    return {
+        "project": pv.get("project"),
+        "target": pv.get("target"),
+        "steps": pv.get("steps"),
+        "executable": pv.get("executable", not bool(blockers)),
+        "blockers": blockers,
+        "warnings": pv.get("warnings") or [],
+        "provider": pv.get("provider"),
+        "plan": pv.get("plan") or [],
+    }
+
+
+def tool_run(client: CockpitClient, args: dict) -> dict:
+    project = _need(args, "project")
+    # ★ cockpit 的 spawn 不校验项目是否存在（会先返回 202，再在子进程里失败）；
+    #   agent 工具必须在 202 之前把“项目名打错”变成明确错误。
+    known = [p.get("name") for p in (client.get("/api/projects") or {}).get("projects") or []]
+    if project not in known:
+        raise CockpitError(
+            f"项目不存在：{project}；可用项目：{', '.join(str(x) for x in known)}", 404)
+    body = {
+        "project": project,
+        "target": args.get("target"),
+        "steps": _steps_list(args.get("steps")) or None,
+        "clean": bool(args.get("clean")),
+        "jobs": args.get("jobs"),
+        "actor": args.get("actor") or "agent",
+        "verbose": bool(args.get("verbose")),
+    }
+    body = {k: v for k, v in body.items() if v is not None}
+    return client.post("/api/run", body, timeout=45)
+
+
+def tool_run_status(client: CockpitClient, args: dict) -> dict:
+    run_id = str(args.get("run") or "").strip()
+    after = int(args.get("after") or 0)
+    limit = min(max(int(args.get("limit") or 200), 1), 1000)
+    active = (client.get("/api/runs/active") or {}).get("active") or []
+    if run_id:
+        ev = client.get("/api/run-events?" + urllib.parse.urlencode(
+            {"run": run_id, "from": after}))
+        events = ev.get("events") or []
+        return {
+            "run": run_id,
+            "active": next((a for a in active if a.get("run") == run_id), None),
+            "event_count": len(events),
+            "last_seq": (events[-1].get("seq") if events else after),
+            "events": events[-limit:],
+            "truncated": len(events) > limit,
+        }
+    runs = (client.get("/api/runs") or {}).get("runs") or []
+    return {"active": active, "runs": runs[:10], "run_count": len(runs)}
+
+
+def tool_cancel(client: CockpitClient, args: dict) -> dict:
+    return client.post("/api/cancel", {
+        "run": _need(args, "run"),
+        "reason": args.get("reason") or "agent 取消",
+    })
+
+
+def tool_ensure(client: CockpitClient, args: dict) -> dict:
+    board = str(args.get("board") or "").strip()
+    all_boards = args.get("all_boards") is True
+    do_apply = args.get("apply") is True
+    install_tools = args.get("install_tools") is True
+    if not board and not all_boards:
+        raise CockpitError("缺少 board；或用 all_boards=true 扫描全部 board")
+    if install_tools and not do_apply:
+        raise CockpitError("install_tools 必须与 apply=true 一起使用")
+    body = {
+        "board": board,
+        "app": args.get("app") or "",
+        "product": args.get("product") or "",
+        "probe": args.get("probe") or "",
+        "all_boards": all_boards,
+        "apply": do_apply,
+        "install_tools": install_tools,
+        "force": args.get("force") is True,
+    }
+    # 只读预览给 120s（首次枚举 board 需要跑 west list）；写盘/装工具更长。
+    timeout = 7200 if install_tools else (600 if do_apply else 120)
+    return client.post("/api/chip/ensure", body, timeout=timeout)
+
+
+def _need(args: dict, key: str) -> str:
+    value = str(args.get(key) or "").strip()
+    if not value:
+        raise CockpitError(f"缺少参数 {key}")
+    return value
+
+
+def _steps_arg(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple)):
+        return ",".join(str(x) for x in value)
+    return str(value)
+
+
+def _steps_list(value) -> list[str]:
+    """cockpit `/api/run` 的 steps 必须是数组；别把 "doctor" 当字符集。"""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return [str(x).strip() for x in value if str(x).strip()]
+    text = str(value).strip()
+    if not text:
+        return []
+    return [x.strip() for x in text.split(",") if x.strip()]
+
+
+TOOLS: list[dict] = [
+    {
+        "name": "kharon_status",
+        "description": "Kharon 是否在线、工作区/串口/活跃 run 的概览。只读。",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_projects",
+        "description": "列出/搜索 Kharon 工程，返回芯片、target、当前可执行/被阻断的步骤。只读。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "按名称/芯片/路径过滤"},
+                "archetype": {"type": "string", "description": "如 zephyr"},
+                "detail": {"type": "boolean", "description": "返回完整卡片"},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_plan",
+        "description": "只读预览：不执行任何东西，返回每步命令、effects、blockers 与 executable。先 plan 再 run。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string"},
+                "target": {"type": "string"},
+                "steps": {"description": "逗号分隔字符串或数组；缺省为 core 默认步骤",
+                          "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+                "clean": {"type": "boolean"},
+                "jobs": {"type": "integer", "minimum": 1, "maximum": 128},
+            },
+            "required": ["project"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_run",
+        "description": "起一次 Kharon 闭环（build/flash/debug/monitor）。会真实执行命令；先 kharon_plan 确认。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string"},
+                "target": {"type": "string"},
+                "steps": {"description": "逗号分隔字符串或数组",
+                          "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+                "clean": {"type": "boolean"},
+                "jobs": {"type": "integer", "minimum": 1, "maximum": 128},
+                "actor": {"type": "string", "enum": ["agent", "human"], "default": "agent"},
+                "verbose": {"type": "boolean"},
+            },
+            "required": ["project"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": True,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_run_status",
+        "description": "查活跃 run；给 run 时返回事件流快照（可按 after seq 增量读）。只读。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string"},
+                "after": {"type": "integer", "minimum": 0, "default": 0},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_cancel",
+        "description": "取消一个正在跑的 run（kill 进程树并落事件）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string"},
+                "reason": {"type": "string"},
+            },
+            "required": ["run"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": True,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_ensure",
+        "description": (
+            "从 Zephyr board 事实自动配齐芯片：查询 board、生成 chip 描述、"
+            "登记产品、预检 west/SDK/OpenOCD/模块。默认只读；apply=true 才写盘；"
+            "install_tools=true 才执行 west update / sdk install。"
+            "all_boards=true 可扫描全部 board 的三分类。"),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "board": {"type": "string",
+                          "description": "board 名或完整 target，如 nucleo_g431rb"},
+                "app": {"type": "string", "description": "Zephyr 应用目录（登记产品用）"},
+                "product": {"type": "string", "description": "产品名（默认 board 名）"},
+                "probe": {"type": "string", "description": "debug.probe（默认 dap）"},
+                "all_boards": {"type": "boolean",
+                               "description": "扫描全部 board；apply 时可批量生成"},
+                "apply": {"type": "boolean", "description": "写盘（默认 false 只读）"},
+                "install_tools": {"type": "boolean",
+                                  "description": "配合 apply，执行 west update / sdk install"},
+                "force": {"type": "boolean", "description": "覆盖无生成标记的人工文件"},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": True,
+                        "idempotentHint": True, "openWorldHint": True},
+    },
+]
+
+
+def dispatch(client: CockpitClient, name: str, args: dict) -> dict:
+    if name == "kharon_status":
+        return tool_status(client)
+    if name == "kharon_projects":
+        return tool_projects(client, args)
+    if name == "kharon_plan":
+        return tool_plan(client, args)
+    if name == "kharon_run":
+        return tool_run(client, args)
+    if name == "kharon_run_status":
+        return tool_run_status(client, args)
+    if name == "kharon_cancel":
+        return tool_cancel(client, args)
+    if name == "kharon_ensure":
+        return tool_ensure(client, args)
+    raise KeyError(name)
+
+
+# ── JSON-RPC / MCP ────────────────────────────────────────────────
+def _response(rid, result=None, error=None) -> dict:
+    out = {"jsonrpc": "2.0", "id": rid}
+    if error is not None:
+        out["error"] = error
+    else:
+        out["result"] = result
+    return out
+
+
+def handle(client: CockpitClient, msg: dict) -> dict | None:
+    method = str(msg.get("method") or "")
+    rid = msg.get("id")
+    params = msg.get("params") or {}
+    if rid is None:
+        return None                      # notification：不需要响应
+    try:
+        if method == "initialize":
+            return _response(rid, {
+                "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "instructions": ("先 kharon_plan 看 blockers/commands，再 kharon_run；"
+                                 "所有执行都走同一个 cockpit daemon。"),
+            })
+        if method == "ping":
+            return _response(rid, {})
+        if method == "tools/list":
+            return _response(rid, {"tools": TOOLS})
+        if method == "tools/call":
+            name = str(params.get("name") or "")
+            args = params.get("arguments") or {}
+            if not isinstance(args, dict):
+                return _response(rid, error={"code": -32602, "message": "arguments 必须是对象"})
+            try:
+                data = dispatch(client, name, args)
+            except KeyError:
+                return _response(rid, error={"code": -32602,
+                                             "message": f"未知工具：{name}"})
+            except CockpitError as exc:
+                return _response(rid, {
+                    "content": [{"type": "text", "text": json.dumps({
+                        "error": {"message": str(exc), "status": exc.status,
+                                  "body": exc.body},
+                    }, ensure_ascii=False, indent=2)}],
+                    "isError": True,
+                })
+            except Exception as exc:                     # noqa: BLE001
+                return _response(rid, {
+                    "content": [{"type": "text", "text": json.dumps({
+                        "error": {"message": f"{type(exc).__name__}: {exc}"},
+                    }, ensure_ascii=False, indent=2)}],
+                    "isError": True,
+                })
+            return _response(rid, {
+                "content": [{"type": "text",
+                             "text": json.dumps(data, ensure_ascii=False, indent=2)}],
+                "structuredContent": data,
+                "isError": False,
+            })
+        return _response(rid, error={"code": -32601, "message": f"未知方法：{method}"})
+    except Exception as exc:                             # noqa: BLE001
+        return _response(rid, error={"code": -32603,
+                                     "message": f"{type(exc).__name__}: {exc}"})
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Kharon MCP server（stdio）")
+    ap.add_argument("--url", default=os.environ.get("KHARON_COCKPIT_URL", DEFAULT_URL))
+    ap.add_argument("--root", default=os.environ.get("IDE_ROOT") or os.environ.get("ELAB_ROOT"))
+    ap.add_argument("--no-autostart", action="store_true",
+                    help="cockpit 未启动时不自动拉起，直接返回错误")
+    ns = ap.parse_args(argv)
+    client = CockpitClient(ns.url, autostart=not ns.no_autostart, root=ns.root)
+
+    # stdout 只允许 JSON-RPC；任何诊断都写 stderr。
+    for line in sys.stdin.buffer:
+        if not line.strip():
+            continue
+        try:
+            msg = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            print(f"[kharon-mcp] 非法 JSON：{exc}", file=sys.stderr)
+            continue
+        if not isinstance(msg, dict):
+            continue
+        reply = handle(client, msg)
+        if reply is not None:
+            sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":                               # pragma: no cover
+    raise SystemExit(main())

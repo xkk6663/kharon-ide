@@ -1,0 +1,22 @@
+# packs/official/zephyr/framework/chips/promicro_nrf52840.yaml
+#
+# nice!nano / Pro Micro nRF52840（UF2 bootloader）的板级 target。
+# 烧录走 Zephyr 的 uf2 runner：west flash 会把 UF2 产出复制到 BOOTLOADER 盘，
+# 不需要 J-Link / CMSIS-DAP。调试未声明 SWD 配置，GUI 会按不可用处理。
+
+id: promicro_nrf52840
+vendor: zephyr
+platform: framework
+part: nRF52840
+target: promicro_nrf52840/nrf52840/uf2
+core_name: Cortex-M4F
+
+serial:
+  baud: 115200
+
+debug:
+  gdb_key: gdb_zephyr_arm
+  addr2line_key: addr2line_zephyr_arm
+
+flash:
+  runner: uf2

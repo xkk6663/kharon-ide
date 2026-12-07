@@ -45,6 +45,10 @@ def handle_post(h, u, qs):
     if u.path == "/api/adapt":
         # 一键适配（M5.6）：probe 只读在前，write 显式第二段。
         return pkg_actions.adapt(h, h._body())
+    if u.path == "/api/chip/ensure":
+        # 从 Zephyr board 事实配齐芯片/产品/环境；与 CLI `kharon chip ensure`
+        # 共用同一套内核逻辑，MCP 只做 HTTP 客户端。
+        return chip_ensure(h, h._body())
     if u.path == "/api/pick-folder":
         # 原生「选择文件夹」对话框：浏览器沙箱拿不到本地绝对路径，
         # 由同机运行的内核代开系统目录选择框（适配路径的唯一入口）。
@@ -53,6 +57,83 @@ def handle_post(h, u, qs):
         # 工程接入文件的命名与移除（左侧工程轨的「⋯」菜单）。
         return project_admin(h, h._body())
     return False
+
+
+def chip_ensure(h, body: dict):
+    """``POST /api/chip/ensure`` —— board 事实 → 芯片/产品/环境。
+
+    ``apply=false`` 只读预览；``apply=true`` 才写盘。返回结构与 CLI 的
+    ``kharon chip ensure --json`` 完全一致，便于 MCP / agent 直接消费。
+    """
+    from elab.core.config import Config
+    from elab.platform import ensure as ensure_mod
+
+    board = str(body.get("board") or "").strip()
+    all_boards = body.get("all_boards") is True
+    do_apply = body.get("apply") is True
+    install_tools = body.get("install_tools") is True
+    if install_tools and not do_apply:
+        raise ElabError("install_tools 必须与 apply=true 一起使用")
+    if not board and not all_boards:
+        raise ElabError("缺少 board；或用 all_boards=true 扫描全部 board")
+
+    def _log(*_a, **_k):
+        return None
+
+    if all_boards and not do_apply:
+        return h._json(ensure_mod.scan(h.cfg))
+
+    if all_boards:
+        if not body.get("force"):
+            raise ElabError(
+                "批量写全部 board 描述属于大范围变更：all_boards + apply 需 force=true")
+        scan = ensure_mod.scan(h.cfg)
+        done, failed = [], []
+        for it in scan["generatable"]:
+            try:
+                r = ensure_mod.apply(
+                    h.cfg, board=it["board"],
+                    force=body.get("force") is True,
+                    install_tools=install_tools, log=_log)
+                (done if not r["blockers"] else failed).append(
+                    {"board": it["board"], "actions": r["actions"],
+                     "blockers": r["blockers"]})
+            except Exception as exc:                   # noqa: BLE001
+                failed.append({"board": it["board"], "error": str(exc)})
+        _reload_cfg(h)
+        return h._json({"applied": len(done), "failed": failed, "written": done})
+
+    app = str(body.get("app") or "").strip()
+    if app:
+        p = Path(app).expanduser()
+        if not p.is_absolute():
+            p = h.cfg.zephyr_root / p
+        app = str(p.resolve())
+    kwargs = dict(board=board, app=app,
+                  product=str(body.get("product") or ""),
+                  probe=str(body.get("probe") or ""),
+                  force=body.get("force") is True)
+    if do_apply:
+        data = ensure_mod.apply(h.cfg, install_tools=install_tools,
+                                log=_log, **kwargs)
+        _reload_cfg(h)
+    else:
+        data = ensure_mod.plan(h.cfg, **kwargs)
+    return h._json(data)
+
+
+def _reload_cfg(h) -> None:
+    """写盘后重载 Config，让 /api/projects 立刻看到新产品/芯片。"""
+    from elab.core.config import Config
+    try:
+        new = Config(h.cfg.root)
+    except Exception:                                  # noqa: BLE001
+        return
+    type(h).cfg = new
+    for name in ("mgr", "dbg"):
+        obj = getattr(h, name, None)
+        if obj is not None and hasattr(obj, "cfg"):
+            obj.cfg = new
 
 
 def pick_folder(h, body: dict):

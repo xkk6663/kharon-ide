@@ -716,12 +716,18 @@ def _execute(cfg: Config, step: str, project: str, *, clean: bool, jobs: int | N
       原生步骤都按 ``StepDecl`` 分派；``kind=unavailable`` 直接报错，**不回退**（D3）。
     """
     from elab.platform import provider as provider_mod
-    tc = toolchain or provider_mod.resolve(cfg, project)
+    tc = toolchain or provider_mod.resolve(cfg, project, clean=clean)
     decl = tc.steps.get(step)
 
     if decl is not None and decl.kind == "unavailable":
         raise RunError(decl.reason + (f"；{decl.hint}" if decl.hint else ""))
     if decl is not None and decl.kind == "external":
+        if clean and step == "build":
+            work = str(((cfg.resolved_project(project).get("build") or {})
+                        .get("work_dir") or ""))
+            if work and Path(work).exists():
+                sink(f"[build] --clean：删除工作目录 {to_fwd(work)}")
+                shutil.rmtree(work, ignore_errors=True)
         out = _run_decl(cfg, project, decl, sink=sink)
         if decl.provider == "project":
             # 兼容既有事件契约：项目内联委托仍带 delegated_to。
@@ -875,7 +881,7 @@ def preview(cfg: Config, project: str, *, steps=None, clean: bool = False,
         cfg.select_target(project, target)
     validate_delegation(cfg, project, steps)
     from elab.platform import provider as provider_mod
-    tc = provider_mod.resolve(cfg, project)
+    tc = provider_mod.resolve(cfg, project, clean=clean)
     _assert_steps_available(cfg, tc, project, steps)
 
     # 需要 ELF 的两步共用一个 plan；只在真用得上时才构造（plan_for 会读 YAML）
@@ -904,6 +910,11 @@ def preview(cfg: Config, project: str, *, steps=None, clean: bool = False,
                     f"steps.{step}（{label}，cwd={cwd}）"
                     if decl.provider != "project" else
                     f"委托给 tools.{decl.tool_name}（{label}，cwd={cwd}）")
+                if clean and step == "build":
+                    wd = str(((cfg.resolved_project(project).get("build") or {})
+                              .get("work_dir") or ""))
+                    if wd:
+                        entry["effects"].append(f"先删除工作目录（不可逆）：{to_fwd(wd)}")
             except (RunError, ElabError) as exc:
                 entry["blocked"] = True
                 entry["note"] = str(exc)
@@ -1024,7 +1035,15 @@ def preview(cfg: Config, project: str, *, steps=None, clean: bool = False,
         plan.append(entry)
 
     out = {"project": project, "steps": list(steps), "clean": bool(clean),
-           "jobs": jobs, "plan": plan, "warnings": warnings}
+           "jobs": jobs, "plan": plan, "warnings": warnings,
+           "target": target or (cfg.projects.get(project) or {}).get("_target_id", "")}
+    # ★ D15：exit=0 只能说明“计划生成没抛异常”，不能说明“计划可执行”。
+    #   把阻断项汇总成机器可读字段，`--strict` / MCP 用同一份判断。
+    out["blockers"] = [
+        {"step": e["step"], "note": e.get("note") or "该步骤没有可执行命令"}
+        for e in plan if e.get("blocked")
+    ]
+    out["executable"] = not out["blockers"]
     if tc.provider.source != "builtin":
         out["provider"] = {"name": tc.provider.name, "version": tc.provider.version,
                            "source": tc.provider.source, "path": tc.provider.path}
@@ -1067,6 +1086,9 @@ def render_preview(pv: dict) -> str:
     if pv.get("jobs"):
         head += f"  -j {pv['jobs']}"
     L = [head, "（只读预览：下列命令**不会**被执行）"]
+    if pv.get("blockers"):
+        L.append(f"⚠ 阻断 {len(pv['blockers'])} 步：" +
+                 "、".join(str(b.get("step")) for b in pv["blockers"]))
     p = pv.get("provider")
     if p:
         L.append(f"provider={p['name']}@{p['version']}  source={p['source']}  {p.get('path', '')}")
@@ -1109,7 +1131,7 @@ def run(cfg: Config, project: str, *, steps=None, clean: bool = False,
     steps = parse_steps(",".join(steps) if isinstance(steps, (list, tuple)) else steps)
     validate_delegation(cfg, project, steps)
     from elab.platform import provider as provider_mod
-    tc = provider_mod.resolve(cfg, project)
+    tc = provider_mod.resolve(cfg, project, clean=clean)
     _assert_steps_available(cfg, tc, project, steps)
 
     rd = Path(runs_dir) if runs_dir else runs_dir_for(cfg)

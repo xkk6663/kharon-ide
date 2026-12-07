@@ -266,7 +266,8 @@ def check_chip(rep: Report, cfg: Config, host: Host, chip: dict):
             if any(p.is_file() for p in found):
                 rep.ok(f"chip.{cid}.openocd_config", oc_cfg)
             else:
-                rep.warn(f"chip.{cid}.openocd_config", f"整份 cfg 不存在：{oc_cfg}")
+                rep.fail(f"chip.{cid}.openocd_config",
+                         f"整份 cfg 不存在：{oc_cfg}（flash/debug 不可用）")
     else:
         # ESP-IDF 芯片用 IDF 自带 OpenOCD 的脚本目录（与 ARM 那份不通）
         backend = str(dbg.get("backend") or "")
@@ -281,7 +282,8 @@ def check_chip(rep: Report, cfg: Config, host: Host, chip: dict):
             if any(p.is_file() for p in found):
                 rep.ok(f"chip.{cid}.openocd_config", oc_cfg)
             else:
-                rep.warn(f"chip.{cid}.openocd_config", f"整份 cfg 不存在：{oc_cfg}")
+                rep.fail(f"chip.{cid}.openocd_config",
+                         f"整份 cfg 不存在：{oc_cfg}（flash/debug 不可用）")
         elif scripts and Path(scripts).is_dir():
             tgt = dbg.get("openocd_target")
             if not tgt:
@@ -346,6 +348,16 @@ def check_project(rep: Report, cfg: Config, host: Host, plan: Plan):
         rep.ok(f"proj.{name}.source", src)
     else:
         rep.warn(f"proj.{name}.source", f"构建入口不存在：{src!r}")
+
+    # Zephyr 的 VERSION 是 cmake project(VERSION ...) 的数据源；BOM 会让
+    # version 解析在 configure 阶段直接失败，必须在 doctor 就暴露。
+    ver = Path(plan.source_dir) / "VERSION"
+    try:
+        if ver.is_file() and ver.read_bytes()[:3] == b"\xef\xbb\xbf":
+            rep.fail(f"proj.{name}.version_bom",
+                     f"VERSION 带 UTF-8 BOM：{ver}（去掉 BOM 后再 build）")
+    except OSError:
+        pass
 
     build_tool = _delegated("build")
     build_ext = _external("build")
@@ -861,34 +873,62 @@ def run(cfg: Config, only: str | None = None, deep: bool = False,
     rep = Report()
     host = Host(cfg)
 
-    names = [only] if only else list(cfg.projects)
+    def _fixture(name: str) -> bool:
+        root = str((cfg.projects.get(name) or {}).get("root") or "").replace("\\", "/")
+        return "/fixtures/" in f"/{root.lstrip('/')}/" or root.startswith("fixtures/")
+
+    names = [only] if only else [n for n in cfg.projects if not _fixture(n)]
     # ★ ARM 交叉工具链检查只对"内核接管工具链"的工程有意义：范围内全是
     #   provider 工程时跳过（避免 Kharon 主机上出现声明为空的假 FAIL）。
     native_needed = False
     for name in names:
         try:
             from elab.platform import provider as provider_mod
-            tc = provider_mod.resolve(cfg, name)
+            raw = cfg.projects[name]
+            targets = cfg.targets_of(raw)
+            tids = [str(t.get("id") or "") for t in targets
+                    if str(t.get("id") or "").strip()]
+            for tid in (tids or [""]):
+                if tid:
+                    cfg.select_target(name, tid)
+                tc = provider_mod.resolve(cfg, name)
+                if tc.provider.source == "builtin":
+                    native_needed = True
+                    break
+            if native_needed:
+                break
         except ElabError:
-            native_needed = True
-            break
-        if tc.provider.source == "builtin":
             native_needed = True
             break
     check_host(cfg, rep, host, native_needed=native_needed, strict_host=strict_host)
     check_host_refs(cfg, rep, strict=strict_host)
 
     for name in names:
+        # ★ 多 target 产品：体检必须逐个 target 展开。早先直接 plan_for()
+        #   会在 korvo_apps 这类产品上抛“多 target 未选择”，导致全局 doctor
+        #   在这里整体中止（D7）。
         try:
-            plan = plan_for(cfg, name)
-        except ElabError as exc:
-            rep.fail(f"proj.{name}", str(exc))
-            continue
-        check_chip(rep, cfg, host, plan.chip)
-        check_project(rep, cfg, host, plan)
-        check_drift(rep, plan)
-        if deep:
-            deep_check(rep, plan)
+            raw = cfg.projects[name]
+            targets = cfg.targets_of(raw)
+        except (KeyError, ElabError):
+            targets = []
+        target_ids = [str(t.get("id") or "") for t in targets
+                      if str(t.get("id") or "").strip()]
+        if len(target_ids) <= 1:
+            target_ids = [""]
+        for tid in target_ids:
+            try:
+                if tid:
+                    cfg.select_target(name, tid)
+                plan = plan_for(cfg, name)
+            except ElabError as exc:
+                rep.fail(f"proj.{name}" + (f".{tid}" if tid else ""), str(exc))
+                continue
+            check_chip(rep, cfg, host, plan.chip)
+            check_project(rep, cfg, host, plan)
+            check_drift(rep, plan)
+            if deep:
+                deep_check(rep, plan)
     check_toolchains(cfg, rep, names)
 
     if workspace:
