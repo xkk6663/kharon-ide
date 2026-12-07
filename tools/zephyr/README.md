@@ -22,7 +22,9 @@ pwsh -File .\tools\check-layout.ps1
 python .\tools\probe_serial.py COM11 8
 ```
 
-`bootstrap.ps1` 的四步与故障排查见 `docs\参考\环境快速搭建.md`：建 `.venv` + west → 按钉住 commit 拉 zephyr（无 blob 浅克隆）→ `west update` 只拉 6 个模块 → 把 `boards_local\` 与 `patches\zephyr\` 复原到位，末尾自检关键路径。它不编译、不烧录。
+> **历史脚本（2026-12-05）**：`bootstrap.ps1` 仍按 2026-11-19 的 t1 快照拉 6 个模块；
+> 现行入口是 `.\kharon.cmd bootstrap`（learning / `--pinned`），新工作区不要再用这个脚本起步。
+> 下面这段保留给旧环境排查。
 
 ---
 

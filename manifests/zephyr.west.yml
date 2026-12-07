@@ -17,7 +17,8 @@ zephyr:
   commit: 34e025569cbb27660b71db809627c3a7402e2111
   # 板级 module 的真相（不在 zephyr 树内另存副本）
   boards_module: zephyr_modules/elab-boards
-  # `--pinned` 通道只拉这 6 个模块（与旧仓环境自举实测一致）；
+  # 本文件是 2026-11-19 的历史快照：`--pinned` 只拉这 6 个模块；
+  # 当前工作区用 kharon-manifest/west.yml（7 个，含 hal_nordic）。
   # `learning` 通道不看这份清单，直接 `west update` 全量。
   pinned_modules:
     - hal_espressif

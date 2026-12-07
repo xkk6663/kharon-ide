@@ -1,7 +1,7 @@
 """kharon.bootstrap —— Zephyr 工作区引导（学习 / 可复现双通道）。
 
     kharon bootstrap                 # 学习通道：跟随上游 + 全量 west update（全新 clone 默认）
-    kharon bootstrap --pinned        # 复现通道：manifest 钉 commit + 6 个模块闭包
+    kharon bootstrap --pinned        # 复现通道：manifest 钉 commit + pinned_modules 闭包
     kharon bootstrap --check         # 只读体检（离线可跑；默认沿用当前工作区通道）
     kharon bootstrap --offline       # 只用本机已有目录，不联网
     kharon bootstrap --json          # 体检结果机读
@@ -11,8 +11,9 @@
 --------
 - ``learning``：跟 Zephyr 教程/官方文档一致。``west init`` 不钉分支，``west update``
   全量拉 manifest 里的所有 project。适合第一次学 Zephyr、看完整 boards/samples/drivers。
-- ``pinned``：按 ``manifests/zephyr.west.yml`` 的 zephyr commit 初始化，只 ``west update``
-  ``zephyr.pinned_modules`` 里那 6 个模块。适合 CI、回归、复现某次实验。
+- ``pinned``：按工作区清单（没有工作区时回落到 ``manifests/zephyr.west.yml`` 快照）的
+  zephyr commit 初始化，只 ``west update`` ``zephyr.pinned_modules`` 里的模块（当前工作区 7 个）。
+  适合 CI、回归、复现某次实验。
 
 两条通道只影响“拉多少、跟不跟上游”，不会改构建链。切换通道只做增量补齐，不删除
 已有模块；``west`` 是 junction 时拒绝联网更新，避免把旧仓工作区改掉。
@@ -610,7 +611,7 @@ def apply(channel: str, offline: bool) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="kharon bootstrap",
-        description="Zephyr 工作区引导（learning 全量跟随上游 / pinned 6 模块复现）")
+        description="Zephyr 工作区引导（learning 全量跟随上游 / pinned 模块闭包复现）")
     ap.add_argument("--check", action="store_true", help="只读体检（默认行为）")
     ap.add_argument("--offline", action="store_true", help="只用本机已有目录，不联网")
     ap.add_argument("--write-local", action="store_true", dest="write_local",
@@ -622,7 +623,7 @@ def main(argv=None) -> int:
         help="学习通道：跟随上游 + 全量 west update（全新 clone 默认）")
     channel_group.add_argument(
         "--pinned", action="store_true",
-        help="复现通道：manifest 钉 commit + 6 个模块闭包")
+        help="复现通道：manifest 钉 commit + pinned_modules 闭包")
     args = ap.parse_args(argv)
 
     if args.write_local:

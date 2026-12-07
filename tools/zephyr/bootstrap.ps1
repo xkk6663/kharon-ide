@@ -1,4 +1,7 @@
 #!/usr/bin/env pwsh
+# [历史脚本 · 2026-12-05] 现行入口是 .\kharon.cmd bootstrap（learning / --pinned）。
+# 本脚本仍按 2026-11-19 的 t1 快照拉 6 个模块；新工作区请不要再从它起步。
+#
 # 从零搭起这套 Zephyr 环境（clone 完这个仓库之后，一条命令补齐所有上游依赖）。
 #
 #   pwsh -File .\tools\bootstrap.ps1 -DryRun        # 只看要做什么，不联网、不改文件

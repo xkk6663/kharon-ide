@@ -248,6 +248,8 @@ def _parse_block(lines, i: int):
 # ── 公开接口 ──────────────────────────────────────────────────────
 def load(text: str):
     """解析 YAML 子集文本。"""
+    # 容忍 Windows 编辑器写出的 UTF-8 BOM：否则首行注释/键会被当成正文。
+    text = text.lstrip("\ufeff")
     lines = _tokenize(text)
     if not lines:
         return None
