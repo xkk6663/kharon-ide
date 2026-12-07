@@ -27,7 +27,7 @@ from elab import adapt as adapt_mod                      # noqa: E402
 from elab import project_admin as project_admin_mod      # noqa: E402
 from elab import flash as flash_mod                      # noqa: E402
 from elab import debugsession as dbgsess_mod           # noqa: E402
-from elab.plan import plan_for                          # noqa: E402
+from elab.plan import plan_for, resolve_openocd_config   # noqa: E402
 from elab.flow import KERNEL_PLANS, STEP_META           # noqa: E402  流程清单（唯一事实源）
 from elab import run as run_mod                      # noqa: E402
 from elab._winproc import adopt as adopt_proc        # noqa: E402
@@ -61,6 +61,24 @@ from cockpit.platform.modes import _profile_summary  # noqa: F401
 # ══════════════════════════════════════════════════════════════════
 #  数据投影：projects / capabilities
 # ══════════════════════════════════════════════════════════════════
+def _version_has_bom(root: str) -> bool:
+    """Zephyr 的 VERSION 文件带 UTF-8 BOM 时 CMake 会解析失败。"""
+    p = Path(root) / "VERSION"
+    try:
+        with p.open("rb") as f:
+            return f.read(3) == b"\xef\xbb\xbf"
+    except OSError:
+        return False
+
+
+def _openocd_cfg(cfg: Config, rel: str, *extra_roots: str) -> str:
+    """芯片 ``debug.openocd_config`` → 存在的绝对路径；不存在返回空串。"""
+    rel = str(rel or "").strip()
+    if not rel:
+        return ""
+    return resolve_openocd_config(rel, cfg.root, cfg.zephyr_root, *extra_roots)
+
+
 def project_cards(cfg: Config) -> dict:
     """工程卡片数据。
 
@@ -71,6 +89,9 @@ def project_cards(cfg: Config) -> dict:
     host = cfg.host or {}
     probes = ((host.get("probes") or {}).get("list") or {})
     caps = serialport_mod.capabilities()
+    # 串口 auto 只解析一次：GUI 的“可用”必须和 CLI monitor/flash 看到同一个事实。
+    ports, _serial_backend = serialport_mod.list_ports()
+    auto_port, auto_why, _auto_cands = serialport_mod.select_port("auto", ports)
 
     def _delegated(proj: dict, step: str) -> bool:
         """该步骤是否委托给项目声明的 tools.<name>。"""
@@ -139,25 +160,66 @@ def project_cards(cfg: Config) -> dict:
         #   交回 runner（flash.py 分流），探针无关 —— 不能因"没插 DAP"而全灰。
         flash_runner = str((chip.get("flash") or {}).get("runner") or "")
         chip_dbg = chip.get("debug") or {}
-        # ★ Zephyr 的整份 cfg（openocd_config）自带 interface+target（ESP32 内置
-        #   USB-JTAG 就是这种形态），此时“有没有外接探针”不再是必要条件 ——
-        #   与调试工作区（只看 debug_backend）保持同一套可用性口径。
-        has_openocd_cfg = bool(str(chip_dbg.get("openocd_config") or "").strip())
-        flash_needs_probe = flash_runner in ("", "openocd") and not has_openocd_cfg
+        oc_rel = str(chip_dbg.get("openocd_config") or "").strip()
+        oc_cfg = _openocd_cfg(cfg, oc_rel, str(proj.get("root") or ""), work_dir)
+        has_openocd_cfg = bool(oc_rel)
+        openocd_ready = bool(oc_cfg)
+        flash_needs_probe = flash_runner in ("", "openocd") and not openocd_ready
         if not (probe and probe in probes):
             reason = (f"未声明可用探针（debug.probe={probe or '空'}）"
                       if not probe else f"探针 {probe!r} 不在 elab.host.yaml: probes.list 中")
             # ★ 委托步骤不需要探针：烧录/校验由项目自带工具（如 esptool）执行。
             if not _delegated(proj, "flash") and flash_needs_probe:
                 avail["flash"] = {"ok": False, "reason": reason}
-            if not _delegated(proj, "debug_verify") and not has_openocd_cfg:
+            if not _delegated(proj, "debug_verify") and not openocd_ready:
                 avail["debug_verify"] = {"ok": False, "reason": reason}
+
+        # 声明了整份 cfg 但文件不存在 = 真阻断，不是“有字符串就算可用”。
+        if has_openocd_cfg and not openocd_ready:
+            reason = f"openocd cfg 不存在：{oc_rel}"
+            if not _delegated(proj, "flash"):
+                avail["flash"] = {"ok": False, "reason": reason}
+            if not _delegated(proj, "debug_verify"):
+                avail["debug_verify"] = {"ok": False, "reason": reason}
+
+        # build：源目录 / CMakeLists / VERSION 至少要是可 configure 的形态。
+        root = str(proj.get("root") or "")
+        if not root or not Path(root).is_dir():
+            avail["build"] = {"ok": False, "reason": f"工程根不存在：{root}"}
+        elif not (Path(root) / "CMakeLists.txt").is_file():
+            avail["build"] = {"ok": False, "reason": f"缺少 CMakeLists.txt：{root}"}
+        elif _version_has_bom(root):
+            avail["build"] = {
+                "ok": False,
+                "reason": "VERSION 带 UTF-8 BOM（CMake version 解析会失败）"}
+
+        # 需要 ELF 的步骤：未构建时不要显示“可用”，避免 GUI 假阳性。
+        if not built:
+            why = f"ELF 未生成：{elf or '(未声明 artifacts.elf)'}"
+            if not _delegated(proj, "flash"):
+                avail["flash"] = {"ok": False, "reason": why}
+            if not _delegated(proj, "debug_verify"):
+                avail["debug_verify"] = {"ok": False, "reason": why}
+
+        # serial.port=auto：必须唯一解析；否则 flash（需要串口的 runner）与 monitor 不可用。
+        ser = proj.get("serial") or {}
+        port_spec = str(ser.get("port") or (host.get("serial") or {}).get("default") or "auto")
+        serial_ok = port_spec.lower() != "auto" or bool(auto_port)
+        serial_why = (auto_why if port_spec.lower() == "auto" else "")
+        flash_extra = [str(a) for a in ((chip.get("flash") or {}).get("extra_args") or [])]
+        flash_needs_serial = (flash_runner in ("esp32", "esp")
+                              or any("${serial_port}" in a for a in flash_extra))
+        if flash_needs_serial and not serial_ok:
+            avail["flash"] = {"ok": False, "reason": f"serial.port=auto 不可用：{serial_why}"}
         if not has_rules:
             avail["monitor"] = {"ok": False,
                                 "reason": "未声明 monitor.close_on → 只能判 inconclusive"}
         elif not caps.get("available"):
             avail["monitor"] = {"ok": False,
                                 "reason": f"串口后端不可用（layer={caps.get('layer')}）"}
+        elif not serial_ok:
+            avail["monitor"] = {"ok": False,
+                                "reason": f"serial.port=auto 无法唯一解析：{serial_why}"}
 
         # ── 每步 kind/source/available（全部来自内核 ResolvedToolchain；只读投影）──
         steps_view: dict[str, dict] = {}
@@ -190,6 +252,14 @@ def project_cards(cfg: Config) -> dict:
                 continue
             steps_view[step] = {**avail[step], "kind": "native",
                                 "source": "elab/native", "tool": ""}
+
+        # ★ external 步骤（provider）的 ok 来自 provider 前提；这里再叠加工程级
+        #   阻断（cfg 缺件 / ELF 未构建 / serial auto 歧义 / VERSION BOM）。
+        #   GUI 只认这一份 steps_view，避免“provider 说可用、CLI 说不可用”。
+        for step, state in avail.items():
+            if not state.get("ok"):
+                steps_view[step]["ok"] = False
+                steps_view[step]["reason"] = state.get("reason", "")
 
         # ── OTA 投影（C1/C3，全部派生：chips yaml ota_layout + boot 台账文件）──
         #   ota=None = 该芯片未声明 ota_layout（普通单镜像工程，UI 不渲染 OTA 行）

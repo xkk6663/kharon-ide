@@ -331,6 +331,20 @@ export function ArchitectureWorkspace({
         || a.board_scope === create.board)
     : apps;
 
+  /**
+   * APP 默认 target：必须取“当前芯片 + 当前板级”的交集。
+   * 早先直接取 app.products[0] 会让 korvo_apps（s31/s3 双 target）默认落到 s3；
+   * 没有精确交集时退回 default，让用户在预览里显式看见。
+   */
+  const targetForApp = (appName: string): string => {
+    const hit = products
+      .flatMap((p) => p.targets)
+      .find((t) => t.app === appName
+        && t.chip === create.chip
+        && (!createChip?.target || t.board_target === createChip.target));
+    return hit?.target || "default";
+  };
+
   return (
     <div className={s.wrap}>
       <div className={s.bar}>
@@ -443,7 +457,13 @@ export function ArchitectureWorkspace({
                 <select value={create.chip}
                   onChange={(e) => {
                     const chip = chips.find((c) => c.id === e.target.value);
-                    setCreate({ ...create, chip: e.target.value, board: chip?.board || "" });
+                    setCreate({
+                      ...create,
+                      chip: e.target.value,
+                      board: chip?.board || "",
+                      app: "",
+                      target: "default",
+                    });
                     setCreatePrev("");
                   }}>
                   <option value="">选芯片</option>
@@ -470,13 +490,13 @@ export function ArchitectureWorkspace({
                 <select value={create.app}
                   disabled={!create.board}
                   onChange={(e) => {
-                    const app = createApps.find((a) => a.name === e.target.value);
+                    const appName = e.target.value;
                     setCreate({
                       ...create,
-                      app: e.target.value,
-                      /* APP 已有产品 target 时直接沿用（f411_dac_adc -> pwm_adc），
-                         省掉用户手打；没有就落 default。 */
-                      target: app?.products?.[0]?.target || "default",
+                      app: appName,
+                      /* 多 target APP 必须按当前“芯片 + 板级”交集选 target；
+                         没有精确交集就落 default。 */
+                      target: appName ? targetForApp(appName) : "default",
                     });
                     setCreatePrev("");
                   }}>
