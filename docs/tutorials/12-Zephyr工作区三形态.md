@@ -7,6 +7,10 @@
 > host 事实源：`config/host.kharon.profile.yaml` + 本机覆盖 `host.local.yaml`。
 > 双根与分层细节见 [15 · 双根与 Board / APP / Product](./15-Zephyr工作区双根与板级APP产品.md)。
 
+> **2026-12-05 复核**：拓扑已是 **`t2`（清单仓 `kharon-manifest` 独立）**；本机 `ws.modules`
+> 为 `30 / 71`，pinned 通道是 **7 个模块 + zephyr**。下文 `8 / 70` 是按 7 模块重算的示例，
+> `t1` 是 11 月的拓扑快照，保留作对照；照抄命令时以本节和 18 号文为准。
+
 > 读完你能回答：手里的 Zephyr 工程属于哪种形态、Kharon 会去哪儿构建它、
 > 没有 west 工作区时为什么还能编、以及"这块板从哪来"。
 > 前置：读完 [10 · Zephyr 模式上手](./10-Zephyr模式上手.md)（知道六步闭环与 host / provider / `runners.yaml` 三块事实源）。
@@ -109,10 +113,11 @@ $ .\kharon.cmd run -p f411_breath --steps build --dry-run   （无工作区 host
 $ .\kharon.cmd doctor --workspace -p f411_breath
 [OK  ] ws.topology      拓扑=t1（清单仓=zephyr）
 [OK  ] ws.zephyr        ZEPHYR_BASE=.../zephyr-workspace/zephyr  4.5.99
-[info] ws.modules       7 / 70 已拉取（west list 全量声明，present 才是本机有的）
+[info] ws.modules       8 / 70 已拉取（west list 全量声明，present 才是本机有的）
 ```
 
-> `7 / 70` 是 **pinned 通道**的本机实测：manifest 声明 70 项，盘上只落 6 个模块 + manifest。
+> `8 / 70` 是 **pinned 通道**的示例：manifest 声明 70 项，盘上只落 7 个模块 + zephyr。
+> 数字随清单增减，以本机 `doctor` 输出为准。
 > `learning` 通道首次 `kharon bootstrap` 会全量 `west update`，这里应接近满额；两条通道都只影响
 > “拉多少”，不影响工作区识别。
 

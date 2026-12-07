@@ -14,8 +14,8 @@
 > 双根拆分与 Board / APP / Product 分层 → [15 · 双根与板级 APP 产品](./15-Zephyr工作区双根与板级APP产品.md)
 >
 > **安装通道**：`kharon bootstrap` 全新 clone 默认 `learning`（跟随上游 + 全量），对齐
-> Zephyr 官方教程；本文所有数字来自 `pinned` 通道（manifest 钉 commit + 6 模块闭包），
-> 需要复现时加 `--pinned`。
+> Zephyr 官方教程；本文所有数字来自 `pinned` 通道（manifest 钉 commit + 模块闭包；
+> 写作时为 6 个，当前工作区 7 个），需要复现时加 `--pinned`。
 
 ---
 

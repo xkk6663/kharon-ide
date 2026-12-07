@@ -61,7 +61,9 @@
 
 ## 当前版本与环境（2026-11-19 实测）
 
-> 下表是 **pinned 通道**（`kharon bootstrap --pinned`，manifest 钉 commit + 6 模块闭包）的实测值。
+> 下表是 **pinned 通道**（`kharon bootstrap --pinned`，manifest 钉 commit + 模块闭包）在
+> 2026-11-19 快照（6 个模块）上的实测值；当前工作区已扩到 7 个（增加 `hal_nordic`），
+> 版本以本次 `kharon bootstrap` 解析到的 `west/zephyr` HEAD 和 `.kharon/bootstrap.json` 为准。
 > 全新 clone 默认走 `learning` 通道：跟随上游 + 全量 `west update`，版本以本次
 > `kharon bootstrap` 解析到的 `west/zephyr` HEAD 和 `.kharon/bootstrap.json` 为准。
 

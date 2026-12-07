@@ -78,7 +78,8 @@ provider 的 `EXTRA_ZEPHYR_MODULES` 同时挂 `elab-boards` 与 `elab-app-common
 - **learning（全新 clone 默认）**：`west init` 跟随上游，`west update` 全量；对齐 Zephyr
   官方教程，适合第一次学 Zephyr、看完整 boards / samples / drivers。
 - **pinned（`--pinned`）**：按 manifest 的 zephyr commit 初始化，只拉
-  `zephyr.pinned_modules` 的 6 个模块；适合 CI、回归、复现某次实验。
+  `zephyr.pinned_modules` 里的模块（当前工作区 7 个；仓内 2026-11-19 快照仍为 6 个）；
+  适合 CI、回归、复现某次实验。
 
 `--check` 只读体检，`--offline` 只用本机目录，`--write-local` 写 `host.local.yaml`
 的 `kharon:` 分节。当前工作区会沿用上次记录的通道；通道状态在 `.kharon/bootstrap.json`
@@ -100,7 +101,7 @@ provider 的 `EXTRA_ZEPHYR_MODULES` 同时挂 `elab-boards` 与 `elab-app-common
 ## 6. 验收基线（本仓当前）
 
 - `kharon bootstrap --check`：pinned 通道 manifest / host profile / venv / workspace /
-  `zephyr.commit` / 6 模块 / SDK / 工具链全绿；learning 通道按当前 `west list` 检查全量模块。
+  `zephyr.commit` / `pinned_modules` / SDK / 工具链全绿；learning 通道按当前 `west list` 检查全量模块。
   新 clone 首次选 learning 会缺模块，属正常，跑 `kharon bootstrap` 下载即可。
 - `kharon deps --check`：`esp32s31_function_coreboard` 板级 module 可见。
 - `kharon env --check`：5 个变量 / 5 条 PATH 前置。
@@ -112,8 +113,8 @@ provider 的 `EXTRA_ZEPHYR_MODULES` 同时挂 `elab-boards` 与 `elab-app-common
 
 - 本地已 `git init` 并完成首次提交（`628b261` + 清理提交 `21992d5`）；remote 地址与 push 待定。
 - learning 通道的 fresh clone 全量 `west update`（约 1.1G）尚未在本机实跑；本机验证复用旧仓
-  `west` / `.deps` junction，跑的是 pinned 6 模块闭包。
-- `pinned` 通道的 fresh clone 6 模块 `west update` 也待一台干净机器实测。
+  `west` / `.deps` junction，跑的是 pinned 模块闭包（2026-11-19 为 6 个，当前工作区 7 个）。
+- `pinned` 通道的 fresh clone 模块闭包 `west update` 也待一台干净机器实测。
 - `docs/design` 中 classic 时代文档保留作设计背景，文首已统一标注“历史文档（classic / DSH 时代）”。
 - CI：`.github/workflows/kharon-ci.yml` 已创建（Windows + Python 3.11，契约漂移检查 + 全量 pytest）；
   需要真机/探针的 `f411_breath` 闭环仍由 `ci/matrix.yaml` 的 self-hosted runner 承担。

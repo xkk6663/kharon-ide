@@ -471,7 +471,7 @@ targets:
    `west init` 前面。
 3. `west` 是 junction，必须移除后用 bootstrap 重建；`.deps` 若是 junction，可保留只读、
    复制或重建 venv，**不要用 `Move-Item` 搬链接**。
-4. 用 `bootstrap --pinned` 先重建 6 模块闭包；需要学习全量时再 `--learning`。
+4. 用 `bootstrap --pinned` 先重建模块闭包（当前 7 个）；需要学习全量时再 `--learning`。
 5. 移动 `zephyr_modules/elab-boards` → `kharon-boards`；
    `zephyr_modules/elab-app-common` → `elab-app-common`；
    `applications`、`manifests`、`build` → workspace。
@@ -505,7 +505,7 @@ targets:
 |---|---|---|
 | `west` / `.deps` 是 junction | 直接移动会改到旧仓 | `west` 必须移除后重建；`.deps` 可保留/复制/重建，均不 `Move-Item` |
 | `ELAB_ROOT` 引用多 | 漏改导致路径指向旧根 | 先分类清单；P1 保留兼容别名；P2 后全量 `rg` 校验 |
-| 1.1G west 全量下载 | 迁移时间长、网络失败 | P2 用 `--pinned` 6 模块；learning 全量单独验收 |
+| 1.1G west 全量下载 | 迁移时间长、网络失败 | P2 用 `--pinned` 模块闭包（当前 7 个）；learning 全量单独验收 |
 | 旧 `build` 混用 | CMake cache 指向旧板/旧路径 | 旧 `build` 不迁移；迁移后首次 `pristine` 构建 |
 | APP overlay 仍引 `applications/common` | APP 无法独立 | P3 强制归位；CI 加 `rg "../../common"` 检查 |
 | manifest 仓 URL 未就绪 | 无法 `west init -m` | P2 先本地目录；P4 等远程仓/tag 就绪再切 t2 |

@@ -128,7 +128,7 @@ copy config\host.local.yaml.example host.local.yaml    # 只填 SDK / gdb / open
 
 - [x] `kharon-manifest/west.yml`（单文件双角色：`manifest:` 给 west / `zephyr:`·`projects:` 给 kharon），`import: true` 实测解析 71 项
 - [x] `kharon-ide/patches/zephyr/0001-esp32-wifi-mbedtls-guard.patch` + `bootstrap` 幂等重放（`patches` 体检项）
-- [x] `bootstrap._pin_modules`：pinned 时把 6 个模块 checkout 回清单 revision（保住 `hal_espressif` fork），`modules.pin` 体检项
+- [x] `bootstrap._pin_modules`：pinned 时把模块 checkout 回清单 revision（保住 `hal_espressif` fork），`modules.pin` 体检项；当时 6 个，2026-11-27 起 7 个（+`hal_nordic`）
 - [x] 工作区 `.gitignore` / `.gitattributes`
 - [x] `kharon-manifest/README.md`（模型 C 的克隆-上手流程与升级 Zephyr 的唯一入口）
 

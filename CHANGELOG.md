@@ -21,6 +21,103 @@
   `docs/验收/assets/2026-12-06-workspace-tree-vendor-hierarchy/08-module-preview-all.png`
   与 `09-module-pull-failed.png`（后者为模拟失败）。
 
+### 2026-12-06 · 工作区树与设备树双视图
+
+- 新增 `/api/workspace/tree` 只读聚合：以 `zephyr-workspace` 为根，聚合 Zephyr 内核 /
+  板级真相 / 23 个产品与 target / 71 个 west 依赖 / 工具链版本 / 芯片适配包 /
+  工作区配置；产品与 target 节点携带原驾驶舱入口，不复制执行链。
+- 驾驶舱首屏改为全屏工作区树；点产品卡片进入原 `AppFrame` 驾驶舱，顶栏「工作区树」
+  原路返回。树节点支持展开/折叠、搜索、展开全部与折叠到一级。
+- 工具链环境按工具自身 `--version` 显示版本号（Zephyr SDK 1.0.1 / west 1.5.0 /
+  CMake 3.30.2 / Ninja 1.12.1 / Python 3.12.4 / OpenOCD / GCC / GDB）。
+- 芯片适配包作为独立分支：`zephyr/framework`（active）与 `zephyr/local`（overlay）；
+  展开后显示每个包的芯片数，芯片包就是树上的适配分支。
+- 项目「构建面板 → 设备树」增加「可视化树 / 当前设备树栏」双视图；可视化树按
+  `zephyr.dts` 的父子关系递归渲染节点卡片与连接线，保留搜索、属性展开与来源文件。
+- 工作区树与设备树改为纵向树：根在顶部向下生长，单一主干 + L 形肘线；首屏默认
+  全部折叠，每个分支独立展开互不影响；产品/target 长路径收进悬停事实，避免 23 个
+  产品撑满分支。设备树从并排卡片改为父卡片 + 下方缩进子层，深树只纵向滚动。
+- 实机截图归档：`docs/验收/assets/2026-12-06-workspace-tree-vertical/`；
+  初版横向树截图保留在 `docs/验收/assets/2026-12-06-workspace-tree/` 作对照。
+
+### 2026-12-06 · 工作区树改为芯片厂商层级
+
+- 工作区树从六个平级分类改为严格层级：`芯片厂商 → 系列 → 芯片型号 →
+  项目 / 环境依赖 / 工具链 / 适配包`；共享事实源收进独立的「共享工作区」根分支。
+- 厂商/系列/型号由已安装芯片描述聚合：Espressif（ESP32-S3、ESP32-S31）、
+  ST（STM32F1/F4/G4）、Nordic（nRF52）；缺芯片描述的 `demo_a / demo_b`
+  归入「未归属芯片」，不硬猜厂商。
+- 项目按 target 芯片分到对应型号下；同一产品多 target 时各芯片分支只显示本芯片
+  target，产品行仍携带原驾驶舱入口。
+- 每颗芯片按内核显示工具链（ARM / Xtensa / RISC-V，ESP 用 openocd-esp32）和
+  推断 HAL（ESP `hal_espressif`；ST `hal_stm32 + cmsis_6`；nRF `hal_nordic + cmsis_6`）。
+- 修正「未拉取」误报：`hal_xtensa` 与旧 `cmsis` 不再列为芯片必需依赖；ESP32
+  Xtensa 由树内支持 + `hal_espressif` 覆盖，Zephyr 4.5 走 `cmsis_6`。共享工作区
+  保留 `30 / 71 已拉取`，未拉取的是未使用芯片/可选组件，不等于项目依赖缺失。
+- 修正 Xtensa/RISC-V SDK 二进制路径下划线，修复 `version` 空输出重试与空 target
+  产品丢失「进入」的问题；前端新增 vendor/family/part/env/toolchain/projects
+  节点类型、字母徽标与配色，根统计改为厂商/型号/芯片/项目/依赖/工具。
+- 驾驶舱左侧工程轨同步改为厂商切换：按 `chip_info.part` 前缀分 Espressif / ST /
+  Nordic，顶部厂商 Tab 一次只显示当前厂商的芯片组与工程，选中工程不因切 Tab 改变；
+  跨厂商选中时给出提示，芯片组标题不再被板级路径压扁。
+- 截图归档：`docs/验收/assets/2026-12-06-workspace-tree-vendor-hierarchy/`；
+  验收文档同步更新第 7 节，并新增第 8 节记录工程轨厂商切换。
+
+### 2026-12-05 · IDE 打磨与 MCP 接入
+
+- 收掉 D1–D3：4 个 `VERSION` 去 UTF-8 BOM；ESP32-S31 改为 RISC-V 调试链
+  （`gdb_zephyr_riscv` / `addr2line_zephyr_riscv`，OpenOCD 仍走 `openocd-esp32`）；
+  新增 Blackpill F411CE 的 CMSIS-DAP `support/openocd.cfg`。
+- 收掉 D11：新增 `nucleo_g431rb`（CMSIS-DAP + OpenOCD）与 `promicro_nrf52840`
+  （UF2）两个 board-as-chip 描述，并登记 `f411_rtt`、`ct117e_board_test`、
+  `ct117e_can_node`、`kharon_probe`、`sysmon_bridge`；工程数 15 → 20，target 17 → 22。
+- 修 `kharon list` 对 `cpu/fpu=None` 的格式化崩溃；`doctor` 全局按 target 展开并跳过
+  `fixtures/`；`build --all` 自动展开多 target、坏工程跳过汇总；`adapt` 不再生成
+  `${ELAB_ROOT}/C:/...`；`--clean` 的预览/实跑统一走全量 configure。
+- GUI 可用性改为“文件存在 + ELF + 串口唯一解析 + VERSION BOM”判定，修 F411/S3/S31
+  的假阳性；新建工程多 target 默认值按“当前芯片 + 板级”交集选择；窄屏顶栏补工程
+  管理入口。
+- `run --dry-run` 新增 `executable` / `blockers`，`--strict` 下有阻断返回 2；
+  `monitor --caps` 不再强制 `-p`；`build --json --dry-run` 返回每一步 plan。
+- 新增 stdio MCP 薄适配层：`kharon mcp` / `kharon-mcp.cmd`，6 个意图级工具
+  `kharon_status/projects/plan/run/run_status/cancel`，默认复用/拉起 8334 cockpit，
+  不复制执行链；文档见 `docs/agent/MCP.md`。
+- 更新 `zephyr/framework` 的已安装哈希记录：S31 芯片 YAML 改为 RISC-V 后内容哈希变化，
+  `kharon pkg verify zephyr/framework --json` 重新返回 `ok=true`、exit 0。
+- `provider list` 增加 `[installed]` / `[source]` 说明，消除与 `setup` 的 installed 术语歧义。
+
+### 2026-12-05 · chip ensure（board 事实 → 芯片/环境一条命令）
+
+- 新增 `services/elab/platform/ensure.py`：从 `board.yml` / `<board>.yaml` /
+  `board.cmake` 读取 target、SoC、arch、runner，生成 overlay 芯片描述、OpenOCD
+  cfg 与产品 yaml；`plan` 只读，`apply` 才写。
+- 新增 `kharon chip ensure <board> [--app ...] [--apply] [--install-tools]` 与
+  `kharon chip scan`；`--all-boards` 分「已有描述 / 可自动生成 / 需人工」三类，
+  批量写盘必须再加 `--force`。
+- 自动生成的芯片落在 `packs/installed/zephyr/local`（manifest `overlay: true`）；
+  `Config.chips` 始终叠加 overlay 包，不污染 `zephyr/framework` 内容哈希，也
+  不改变 `active.json` 的一次只启用一套语义。
+- `--install-tools` 只对 board 真正需要的模块执行 `west update <module>`，并可
+  执行 `west sdk install -t <toolchain>`；缺 OpenOCD / west 仍按事实报 blocker。
+- MCP 新增 `kharon_ensure`（第 7 个工具），走 `POST /api/chip/ensure`，与 CLI
+  共用同一内核；新增 6 个 ensure 单元测试 + 2 个 MCP 契约测试。
+- `board.yml` 读取增加容错：Zephyr 中 `socs:` 下两空格列表的写法不再被静默跳过，
+  `chip scan` 的 board 级口径从 557 修正为 1078。
+- 修 `kharon adapt --board/--chip`：`kharon_probe` 相对路径按 Zephyr 工作区解析，
+  产品包名从芯片 `_pack` 派生，不再硬编码 `zephyr/framework`。
+- 实测：`nucleo_f411re` 自动生成 chip + OpenOCD cfg + 产品；`kharon build
+  -p nucleo_f411re --dry-run --json` 返回 `executable=true`，`doctor` 全绿。
+  `chip scan` 当前为已有 6 / 可生成 700 / 需人工 372 / 合计 1078。
+
+### 2026-12-05 · 引导与文档校准
+
+- `_yaml.load` 容忍 UTF-8 BOM：修复 `west.yml` 带 BOM 时 `kharon bootstrap --check`
+  把首行注释当正文、直接报“解析提前结束”的问题。
+- `bootstrap --pinned` 的模块数口径改为“当前工作区 7 个（含 `hal_nordic`）；
+  仓内 `manifests/zephyr.west.yml` 仍是 2026-11-19 的 6 模块快照”，避免把快照当现行清单。
+- 重写仓库 README：增加驾驶舱截图、能力地图、10 分钟跑通、CLI 速查与四层事实源；
+  教程 12 标注当前 `t2` 拓扑与 `30 / 71` 模块的复核结果。
+
 ### 2026-11-19 · 产品线拆分（kharon-ide）
 
 - 从 `dsh-elab-flow` 拆出 Zephyr 专属仓：移除 DSH 插件、`elab.cmd`、classic 芯片包、
