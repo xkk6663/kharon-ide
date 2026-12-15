@@ -13,7 +13,7 @@
 ![Windows 11 + pwsh 7](https://img.shields.io/badge/Windows%2011-pwsh%207-0078D4?style=flat-square)
 ![HTTP ICD + SSE](https://img.shields.io/badge/HTTP%20ICD-SSE-16A34A?style=flat-square)
 
-[它是什么](#它是什么) · [能力地图](#能力地图) · [10 分钟跑通](#10-分钟跑通) · [驾驶舱](#驾驶舱) · [CLI 速查](#cli-一页速查) · [四层事实源](#四层事实源) · [文档](#文档)
+[它是什么](#它是什么) · [功能一览](#功能一览真实截图非示意图) · [能力地图](#能力地图) · [10 分钟跑通](#10-分钟跑通) · [驾驶舱](#驾驶舱) · [CLI 速查](#cli-一页速查) · [四层事实源](#四层事实源) · [文档](#文档)
 
 </div>
 
@@ -52,6 +52,23 @@ dsh plugin --profile web add dsh-kharon-cockpit@^1.0.1
 装完重启 DSH，右栏 `开始 → 更多 → Kharon 驾驶舱`。插件随包带内核 + 默认工作区骨架，点两下
 （**环境准备** → **示例工作区**）就能开工；面板和 CLI 读的是**同一份 run**，所以“agent 说烧好了”
 和你屏幕上看到的是同一件事。插件细节见 [`packages/dsh-kharon-cockpit/README.md`](packages/dsh-kharon-cockpit/README.md)。
+
+## 功能一览（真实截图，非示意图）
+
+<p align="center">
+  <img src="packages/dsh-kharon-cockpit/docs/assets/09-workspace.png" alt="主工作树：厂商→系列→型号→项目 / west 依赖 / 工具链 / 适配包的等宽分支图" width="820">
+</p>
+
+<p align="center"><sub><b>主工作树</b>：厂商 → 系列 → 型号 → 项目 / west 依赖 / 工具链 / 适配包，等宽分支图，可收起展开与缩放；只读，不改你的工作区。</sub></p>
+
+| | |
+|---|---|
+| ![工程页：芯片、架构、构建状态、每步可用性](packages/dsh-kharon-cockpit/docs/assets/02-project.png) | ![串口页：live COM10 @ 115200 真实心跳](packages/dsh-kharon-cockpit/docs/assets/03-serial.png) |
+| **工程页**：芯片 / 架构 / 构建状态 / 每步能不能点、为什么 | **串口页**：`live` 之后是真实活动会话，心跳逐行可回看 |
+| ![设备树页：92 节点带 dtsi 来源](packages/dsh-kharon-cockpit/docs/assets/07-devicetree.png) | ![Kconfig 页：675/1119 已启用](packages/dsh-kharon-cockpit/docs/assets/08-kconfig.png) |
+| **设备树**：读本次构建的 `zephyr.dts`，带 dtsi 来源行 | **Kconfig**：675 / 1119 已启用，只看启用的那一份 |
+| ![接入页：型号→候选板→一键接入](packages/dsh-kharon-cockpit/docs/assets/11-chip-onboard.png) | ![调试页：断点、变量、寄存器、内存](packages/dsh-kharon-cockpit/docs/assets/04-debug.png) |
+| **芯片接入**：输入型号 → 候选板 → 一键接入（自动生成适配包） | **调试**：断点 / 单步 / 变量 / 寄存器 / 内存 / 反汇编 |
 
 ## 一张图看清边界
 
