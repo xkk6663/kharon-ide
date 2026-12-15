@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="aa" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#37474f"/>
+    </marker>
+    <marker id="ag" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#2e7d32"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="960" height="500" fill="#fbfcfd"/>
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#1a237e">图 18　A/B 双槽升级：为什么擦错一页就会"变砖"</text>
+  <text x="24" y="56" font-size="13" fill="#546e7a">G431RB：128 KB Flash = 64 页 × 2 KB；运行镜像在槽 A（0x08000000），新镜像写槽 B（0x08018000）</text>
+
+  <!-- flash map -->
+  <rect x="26" y="84" width="908" height="104" rx="6" fill="#eceff1" stroke="#90a4ae"/>
+  <rect x="26" y="84" width="120" height="104" fill="#cfd8dc" stroke="#90a4ae"/>
+  <text x="86" y="128" font-size="12" text-anchor="middle" fill="#37474f">向量表</text>
+  <text x="86" y="146" font-size="11" text-anchor="middle" fill="#546e7a">0x08000000</text>
+
+  <rect x="146" y="84" width="300" height="104" fill="#c8e6c9" stroke="#2e7d32"/>
+  <text x="296" y="124" font-size="13" text-anchor="middle" fill="#1b5e20" font-weight="700">槽 A：正在运行的固件</text>
+  <text x="296" y="146" font-size="11.5" text-anchor="middle" fill="#2e7d32">image 尾 ≈ 0x08013FFF（82,232 B）</text>
+  <text x="296" y="166" font-size="11.5" text-anchor="middle" fill="#2e7d32">擦掉它 = 板子停在 PC=0xFFFFFFFE</text>
+
+  <rect x="446" y="84" width="120" height="104" fill="#fff9c4" stroke="#f9a825"/>
+  <text x="506" y="128" font-size="11.5" text-anchor="middle" fill="#e65100">保留 / 余量</text>
+  <text x="506" y="146" font-size="11" text-anchor="middle" fill="#f57f17">8 页 ≈ 16 KB</text>
+
+  <rect x="566" y="84" width="240" height="104" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="686" y="120" font-size="13" text-anchor="middle" fill="#0d47a1" font-weight="700">槽 B：升级目标</text>
+  <text x="686" y="140" font-size="11.5" text-anchor="middle" fill="#1565c0">0x08018000 起，32 KB（16 页）</text>
+  <text x="686" y="158" font-size="11.5" text-anchor="middle" fill="#1565c0">头 32 B：magic "BCMB" + len + crc32</text>
+  <text x="686" y="176" font-size="11" text-anchor="middle" fill="#1976d2">数据区 0x08018020，最大 0x7FE0</text>
+
+  <rect x="806" y="84" width="128" height="104" fill="#eceff1" stroke="#90a4ae"/>
+  <text x="870" y="140" font-size="11.5" text-anchor="middle" fill="#546e7a">参数 / 校准区</text>
+
+  <!-- bug -->
+  <rect x="26" y="208" width="440" height="150" rx="8" fill="#ffebee" stroke="#c62828" stroke-width="1.5"/>
+  <text x="246" y="232" font-size="14" font-weight="700" fill="#b71c1c" text-anchor="middle">✗ 错法：页号按"槽内相对地址"算</text>
+  <text x="44" y="256" font-size="12" fill="#b71c1c">page = (addr − 槽B基址) / 2048</text>
+  <text x="44" y="278" font-size="12" fill="#b71c1c">→ 槽 B 首页算出 page = 0</text>
+  <text x="44" y="300" font-size="12" fill="#b71c1c">→ FLASH_CR.PNB=0 → 擦掉 0x08000000 那一页</text>
+  <text x="44" y="326" font-size="12" fill="#b71c1c">→ 现场：mdw 0x08000000 = ffffffff、</text>
+  <text x="44" y="344" font-size="12" fill="#b71c1c">   PC=0xFFFFFFFE、HFSR=0x40000000</text>
+
+  <!-- fix -->
+  <rect x="494" y="208" width="440" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="714" y="232" font-size="14" font-weight="700" fill="#1b5e20" text-anchor="middle">✓ 正法：页号按"全片绝对地址"算</text>
+  <text x="512" y="256" font-size="12" fill="#1b5e20">#define FL_MEM_BASE 0x08000000UL</text>
+  <text x="512" y="278" font-size="12" fill="#1b5e20">page = (addr − FL_MEM_BASE) / 2048</text>
+  <text x="512" y="300" font-size="12" fill="#1b5e20">→ 槽 B 首页 = 48（第 48..63 页）</text>
+  <text x="512" y="326" font-size="12" fill="#1b5e20">→ 擦完回读 blank=1，槽 A 完好</text>
+  <text x="512" y="344" font-size="12" fill="#1b5e20">→ 实测：erase 16 页 OK，程序/回读/CRC 全过</text>
+
+  <!-- flow -->
+  <text x="26" y="392" font-size="14.5" font-weight="700" fill="#1a237e">升级握手（全部在回环下实跑过）</text>
+  <g font-size="12">
+    <rect x="26" y="404" width="150" height="46" rx="6" fill="#fff" stroke="#1565c0"/>
+    <text x="101" y="424" font-size="12" text-anchor="middle" fill="#0d47a1">0x10 02 编程会话</text>
+    <text x="101" y="440" font-size="10.5" text-anchor="middle" fill="#1976d2">否则后续 7F xx 7F</text>
+
+    <rect x="200" y="404" width="150" height="46" rx="6" fill="#fff" stroke="#1565c0"/>
+    <text x="275" y="424" font-size="12" text-anchor="middle" fill="#0d47a1">0x27 解锁</text>
+    <text x="275" y="440" font-size="10.5" text-anchor="middle" fill="#1976d2">否则 7F 34 33</text>
+
+    <rect x="374" y="404" width="150" height="46" rx="6" fill="#fff" stroke="#1565c0"/>
+    <text x="449" y="424" font-size="12" text-anchor="middle" fill="#0d47a1">0x31 FF00 擦除</text>
+    <text x="449" y="440" font-size="10.5" text-anchor="middle" fill="#1976d2">16 页 / blank=1</text>
+
+    <rect x="548" y="404" width="150" height="46" rx="6" fill="#fff" stroke="#1565c0"/>
+    <text x="623" y="424" font-size="12" text-anchor="middle" fill="#0d47a1">0x34 请求下载</text>
+    <text x="623" y="440" font-size="10.5" text-anchor="middle" fill="#1976d2">回 maxNumberOfBlockLength</text>
+
+    <rect x="722" y="404" width="212" height="46" rx="6" fill="#fff" stroke="#1565c0"/>
+    <text x="828" y="424" font-size="12" text-anchor="middle" fill="#0d47a1">0x36 ×N → 0x37 退出</text>
+    <text x="828" y="440" font-size="10.5" text-anchor="middle" fill="#1976d2">BSC 错回 7F 36 24；CRC 不符回 7F 37 72</text>
+  </g>
+  <line x1="176" y1="427" x2="198" y2="427" stroke="#2e7d32" marker-end="url(#ag)"/>
+  <line x1="350" y1="427" x2="372" y2="427" stroke="#2e7d32" marker-end="url(#ag)"/>
+  <line x1="524" y1="427" x2="546" y2="427" stroke="#2e7d32" marker-end="url(#ag)"/>
+  <line x1="698" y1="427" x2="720" y2="427" stroke="#2e7d32" marker-end="url(#ag)"/>
+
+  <text x="26" y="482" font-size="11.5" fill="#78909c">实测数据：0x36 连发 8 块 × 128 B = 1024 B，耗时 793~796 ms；0x37 校验 CRC32 期望=实测=5D3DE8ED。</text>
+</svg>

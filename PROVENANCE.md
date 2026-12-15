@@ -17,7 +17,7 @@
 - `zephyr_modules/elab-boards/**`、`zephyr_modules/elab-app-common/**`：板级与公共层 module。
 - `packs/official/zephyr/**`、`providers/official/zephyr/**`：Zephyr 框架事实与工具链 provider。
 - `applications/**`、`projects/kharon/**`：freestanding 应用与工程登记。
-- `docs/tutorials/**`（Zephyr 主线）、`docs/zephyr-learn/**`、`docs/current/**`、`docs/design/**`。
+- `docs/tutorials/**`（Zephyr 主线 `zephyr/`、IDE 主线、CAN 专题 `can/`）、`docs/current/**`、`docs/design/**`。
 
 ## 裁剪 / 改写
 

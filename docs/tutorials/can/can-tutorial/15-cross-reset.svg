@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a15" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L10,3.5 z" fill="#455a64"/>
+    </marker>
+  </defs>
+  <rect width="960" height="470" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 15　跨复位用例：一条 EEPROM 里的"接力棒"</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">TC-P2-04 / P2-01 / P2-05 必须经过真正的复位才能验证，所以用 0xE0 的 scratch 字节记录"下一步该验什么"</text>
+
+  <!-- step boxes -->
+  <rect x="24" y="86" width="272" height="152" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+  <text x="40" y="110" font-size="12.5" font-weight="700" fill="#1b5e20">复位 #1　scratch = 1</text>
+  <text x="40" y="134" font-size="11" fill="#33691e">A 槽首 4 B 已被写成 0</text>
+  <text x="40" y="154" font-size="11" fill="#33691e">期望：读到 slot = B</text>
+  <text x="40" y="174" font-size="11" fill="#33691e">判据：!g_nvm_bad &amp;&amp; slot==1</text>
+  <text x="40" y="200" font-size="11" fill="#2e7d32">→ 双槽擦成 0xFF，scratch=2</text>
+  <text x="40" y="222" font-size="11.5" font-weight="700" fill="#2e7d32">TC-P2-04 PASS</text>
+
+  <line x1="296" y1="162" x2="336" y2="162" stroke="#455a64" stroke-width="1.8" marker-end="url(#a15)"/>
+
+  <rect x="340" y="86" width="280" height="152" rx="10" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.6"/>
+  <text x="356" y="110" font-size="12.5" font-weight="700" fill="#e65100">复位 #2　scratch = 2</text>
+  <text x="356" y="134" font-size="11" fill="#ef6c00">A/B 双副本都是无效 CRC</text>
+  <text x="356" y="154" font-size="11" fill="#ef6c00">期望：回落默认 + 报 NVM_CRC</text>
+  <text x="356" y="174" font-size="11" fill="#ef6c00">判据：timeout=300 / led=00 / DTC≥1</text>
+  <text x="356" y="200" font-size="11" fill="#ef6c00">→ scratch=3，并停喂 IWDG</text>
+  <text x="356" y="222" font-size="11.5" font-weight="700" fill="#ef6c00">TC-P2-01 PASS</text>
+
+  <line x1="620" y1="152" x2="660" y2="152" stroke="#455a64" stroke-width="1.8" marker-end="url(#a15)"/>
+
+  <text x="626" y="86" font-size="9.5" fill="#c62828">WDT</text>
+
+  <rect x="664" y="86" width="272" height="152" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="1.6"/>
+  <text x="680" y="110" font-size="12.5" font-weight="700" fill="#b71c1c">复位 #3　scratch = 3</text>
+  <text x="680" y="134" font-size="11" fill="#c62828">这次复位由看门狗造成</text>
+  <text x="680" y="154" font-size="11" fill="#c62828">期望：reset_cause = 1(WDT)</text>
+  <text x="680" y="174" font-size="11" fill="#c62828">且 boot_count 比上一轮 +1</text>
+  <text x="680" y="200" font-size="11" fill="#c62828">→ scratch=0xFF，回到正常启动</text>
+  <text x="680" y="222" font-size="11.5" font-weight="700" fill="#b71c1c">TC-P2-05 PASS</text>
+
+  <!-- real log -->
+  <text x="24" y="278" font-size="13.5" font-weight="700" fill="#1a237e">实板日志（COM24，2026-12-07）</text>
+  <rect x="24" y="290" width="912" height="156" rx="8" fill="#263238"/>
+  <g font-size="11" fill="#b0bec5" font-family="Consolas, Consolas, monospace">
+    <text x="40" y="314" fill="#80cbc4">*** Booting Zephyr OS build 25851fa15cdc ***</text>
+    <text x="40" y="334">[nvm] params loaded (slot B, seq 237, timeout 300 ms)</text>
+    <text x="40" y="354">[nvm] boot #17 reset_cause=2</text>
+    <text x="40" y="374" fill="#a5d6a7">[stg] TC-P2-04 PASS: A 槽已写坏, 启动读到 slot=B (timeout=300)</text>
+    <text x="40" y="394" fill="#a5d6a7">[stg] TC-P2-01 PASS: nvm_bad=1 defaults(timeout=300 led=00) dtc=4</text>
+    <text x="40" y="414" fill="#a5d6a7">[stg] TC-P2-05 PASS: reset_cause=1(1=WDT) boot=#19</text>
+    <text x="40" y="434" fill="#90caf9">[stg] cross-reset stages complete (P2-01/P2-04/P2-05)</text>
+  </g>
+
+  <text x="24" y="466" font-size="11.5" fill="#546e7a">注意 reset_cause 的差别：#17 是调试器 reset（2 = SOFTWARE），#19 才是看门狗（1 = WDT）—— 这一条如果不区分，P2-05 就是自欺欺人</text>
+</svg>

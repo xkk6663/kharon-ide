@@ -1,0 +1,38 @@
+{
+  "name": "dsh-profile-desktop",
+  "private": true,
+  "dependencies": {
+    "billion-context": "0.1.219",
+    "dsh-better-sidebar": "0.35.1",
+    "dsh-connect-workbuddy": "5.39.1",
+    "dsh-context": "0.95.0",
+    "dsh-elab-cockpit": "link:C:/Users/xiao1/Desktop/ELAB/dsh-elab-flow/packages/dsh-elab-cockpit",
+    "dsh-kharon-cockpit": "link:C:/Users/xiao1/Desktop/ELAB/kharon/packages/dsh-kharon-cockpit",
+    "dsh-live2d-mao": "1.9.1",
+    "dsh-m": "https://registry.npmjs.org/dsh-m/-/dsh-m-0.10.10.tgz",
+    "dsh-plugin-wallpaper-engine": "1.5.4",
+    "dshmarket": "1.88.2"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@deepseek-ai/dsh-desktop-host",
+        "dshmarket",
+        "dsh-elab-cockpit",
+        "dsh-live2d-mao",
+        "dsh-better-sidebar",
+        "dsh-kharon-cockpit"
+      ]
+    },
+    "desktopNextScheduleBundle": 2,
+    "desktopNextPlugins": 1,
+    "desktopNextOnboarding": {
+      "version": 1,
+      "outcome": "completed"
+    },
+    "desktopNextAgentBridgeDefault": 1,
+    "desktopNextTokensAnywhereDefault": 1
+  }
+}

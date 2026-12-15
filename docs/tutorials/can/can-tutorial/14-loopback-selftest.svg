@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a14" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L10,3.5 z" fill="#1565c0"/>
+    </marker>
+    <marker id="a14g" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L10,3.5 z" fill="#2e7d32"/>
+    </marker>
+  </defs>
+  <rect width="960" height="620" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 14　单板回环：把"PC 测试端"搬进芯片内部</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">CONFIG_APP_CAN_LOOPBACK=y → M_CAN 把发出的帧收回自己的 RX FIFO；不接收发器、不接总线、不接 PCAN</text>
+
+  <!-- outer frame: the chip -->
+  <rect x="30" y="76" width="900" height="300" rx="14" fill="#f5f7fa" stroke="#90a4ae" stroke-dasharray="7 5"/>
+  <text x="48" y="100" font-size="12" font-weight="700" fill="#607d8b">STM32G431RBT6（虚线内 = 同一颗芯片）</text>
+
+  <!-- blocks -->
+  <rect x="56" y="120" width="180" height="66" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="146" y="146" font-size="12.5" font-weight="700" fill="#0d47a1" text-anchor="middle">can_send(0x100)</text>
+  <text x="146" y="166" font-size="10.5" fill="#1565c0" text-anchor="middle">"片内虚拟对端"发命令</text>
+
+  <rect x="286" y="120" width="150" height="66" rx="8" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.5"/>
+  <text x="361" y="146" font-size="12.5" font-weight="700" fill="#e65100" text-anchor="middle">M_CAN 控制器</text>
+  <text x="361" y="166" font-size="10.5" fill="#ef6c00" text-anchor="middle">LOOPBACK 位（CCCR.TEST）</text>
+
+  <rect x="486" y="120" width="150" height="66" rx="8" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.5"/>
+  <text x="561" y="146" font-size="12.5" font-weight="700" fill="#e65100" text-anchor="middle">RX FIFO</text>
+  <text x="561" y="166" font-size="10.5" fill="#ef6c00" text-anchor="middle">无需 ACK 位</text>
+
+  <rect x="686" y="120" width="150" height="66" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="761" y="146" font-size="12.5" font-weight="700" fill="#1b5e20" text-anchor="middle">过滤器 → msgq</text>
+  <text x="761" y="166" font-size="10.5" fill="#33691e" text-anchor="middle">0x100 / 0x080 / 0x082</text>
+
+  <!-- second row -->
+  <rect x="686" y="222" width="150" height="66" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="761" y="248" font-size="12.5" font-weight="700" fill="#1b5e20" text-anchor="middle">主循环解析执行</text>
+  <text x="761" y="268" font-size="10.5" fill="#33691e" text-anchor="middle">can_cmd / 状态机 / LED</text>
+
+  <rect x="486" y="222" width="150" height="66" rx="8" fill="#ede7f6" stroke="#5e35b1" stroke-width="1.5"/>
+  <text x="561" y="248" font-size="12.5" font-weight="700" fill="#311b92" text-anchor="middle">can_send(0x081)</text>
+  <text x="561" y="268" font-size="10.5" fill="#4527a0" text-anchor="middle">回执 / 0x080 状态帧</text>
+
+  <rect x="286" y="222" width="150" height="66" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="361" y="248" font-size="12.5" font-weight="700" fill="#0d47a1" text-anchor="middle">selftest_tick()</text>
+  <text x="361" y="268" font-size="10.5" fill="#1565c0" text-anchor="middle">12 步判据 / LCD 进度</text>
+
+  <rect x="56" y="222" width="180" height="66" rx="8" fill="#eceff1" stroke="#607d8b" stroke-width="1.5"/>
+  <text x="146" y="248" font-size="12.5" font-weight="700" fill="#37474f" text-anchor="middle">EEPROM scratch 0xE0</text>
+  <text x="146" y="268" font-size="10.5" fill="#546e7a" text-anchor="middle">排队跨复位阶段</text>
+
+  <!-- arrows -->
+  <line x1="236" y1="153" x2="282" y2="153" stroke="#1565c0" stroke-width="1.6" marker-end="url(#a14)"/>
+  <line x1="436" y1="153" x2="482" y2="153" stroke="#1565c0" stroke-width="1.6" marker-end="url(#a14)"/>
+  <line x1="636" y1="153" x2="682" y2="153" stroke="#1565c0" stroke-width="1.6" marker-end="url(#a14)"/>
+  <line x1="761" y1="186" x2="761" y2="218" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#a14g)"/>
+  <line x1="686" y1="255" x2="640" y2="255" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#a14g)"/>
+  <line x1="486" y1="255" x2="440" y2="255" stroke="#1565c0" stroke-width="1.6" marker-end="url(#a14)"/>
+  <line x1="286" y1="255" x2="240" y2="255" stroke="#455a64" stroke-width="1.6" marker-end="url(#a14)"/>
+
+  <!-- feedback loop back -->
+  <path d="M561 288 L561 336 L361 336 L361 292" fill="none" stroke="#c62828" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#a14)"/>
+  <text x="372" y="356" font-size="11" fill="#c62828">回执 0x081 又被 M_CAN 收回（同一个 loopback）→ 自测回调统计 seq / result</text>
+
+  <!-- why box -->
+  <rect x="56" y="366" width="830" height="0" fill="none"/>
+  <text x="56" y="396" font-size="13" font-weight="700" fill="#1a237e">为什么这条路可信：它验证的是"软件全链路"，不是"物理层"</text>
+  <rect x="56" y="408" width="416" height="96" rx="8" fill="#e8f5e9" stroke="#2e7d32"/>
+  <text x="72" y="430" font-size="12" font-weight="700" fill="#1b5e20">能证明</text>
+  <text x="72" y="452" font-size="11" fill="#33691e">位定时 / 过滤器 / 中断 → msgq → 线程调度 /</text>
+  <text x="72" y="472" font-size="11" fill="#33691e">pack-unpack 位布局 / 命令去重 / 回执策略 /</text>
+  <text x="72" y="492" font-size="11" fill="#33691e">状态机 / DTC / NVM / 看门狗 —— 全部可复现</text>
+
+  <rect x="486" y="408" width="400" height="96" rx="8" fill="#ffebee" stroke="#c62828"/>
+  <text x="502" y="430" font-size="12" font-weight="700" fill="#b71c1c">不能证明</text>
+  <text x="502" y="452" font-size="11" fill="#c62828">收发器供电与电平兼容 / CANH-CANL 极性 /</text>
+  <text x="502" y="472" font-size="11" fill="#c62828">终端电阻 / 线束短路 / 真实总线仲裁与 ACK</text>
+  <text x="502" y="492" font-size="11" fill="#b71c1c">→ 这些必须靠"接上真总线"那一轮补，不能拿 loopback 充数</text>
+
+  <!-- case timeline -->
+  <text x="56" y="540" font-size="13" font-weight="700" fill="#1a237e">12 个运行期用例（约 18 s 跑完，LCD 上同步显示进度）</text>
+  <g font-size="10.5" fill="#37474f">
+    <rect x="56" y="552" width="900" height="26" rx="5" fill="#eceff1"/>
+    <text x="66" y="570">01 PERIOD → 02 LED_EXEC → 03 ACK_BATCH → 04 DEDUP → 05 BAD_TGT → 06 TIMEOUT → 07 RECOVER →</text>
+    <text x="66" y="596">08 KEY_EVT → 09 DTC_3 → 10 WAMP（参数写次数）→ 11 EE_RW → 12 STAGE-ARM（写坏 A 槽并排队下一阶段）</text>
+  </g>
+</svg>

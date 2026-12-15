@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a21" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#37474f"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="640" fill="#fbfcfd"/>
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#1a237e">图 21　单板自环（M_CAN loopback）的验收边界</text>
+  <text x="24" y="56" font-size="13" fill="#546e7a">自环 = 帧从 M_CAN 发出、由它自己收回 RX FIFO，不经过收发器、不经过总线。所以"协议与 ECU 内部逻辑"全可验，"多节点与物理层"全不可验。</text>
+
+  <!-- 左：已取证 -->
+  <rect x="24" y="78" width="292" height="404" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="170" y="104" font-size="15" font-weight="700" fill="#1b5e20" text-anchor="middle">① 已上板取证</text>
+  <text x="170" y="123" font-size="11" fill="#558b2f" text-anchor="middle">串口日志可指着行号念出来</text>
+  <g font-size="12.5" fill="#1b5e20">
+    <rect x="42" y="136" width="256" height="38" rx="5" fill="#fff" stroke="#a5d6a7"/>
+    <text x="52" y="160">P3 ISO-TP 全栈　20/20 × 8 周期</text>
+    <rect x="42" y="180" width="256" height="38" rx="5" fill="#fff" stroke="#a5d6a7"/>
+    <text x="52" y="198">0x11 复位 → reset_cause=2</text>
+    <text x="52" y="212" font-size="11" fill="#558b2f">软件复位语义真的生效</text>
+    <rect x="42" y="224" width="256" height="30" rx="5" fill="#fff" stroke="#a5d6a7"/>
+    <text x="52" y="244">11 个 DID 全部接真实数据源</text>
+    <rect x="42" y="260" width="256" height="46" rx="5" fill="#fff" stroke="#a5d6a7"/>
+    <text x="52" y="278">P4 Flash：擦 16 页 blank=1</text>
+    <text x="52" y="296" font-size="11" fill="#558b2f">8×1024 B 用时 793~796 ms，CRC 5D3DE8ED</text>
+    <rect x="42" y="312" width="256" height="38" rx="5" fill="#fff" stroke="#a5d6a7"/>
+    <text x="52" y="330">P5 SLEEP + RTC 唤醒</text>
+    <text x="52" y="344" font-size="11" fill="#558b2f">290~700 ms（LSI 未校准，故不设窗口）</text>
+    <rect x="42" y="356" width="256" height="38" rx="5" fill="#fff" stroke="#a5d6a7"/>
+    <text x="52" y="374">裸机 FDCAN 3/7</text>
+    <text x="52" y="388" font-size="11" fill="#558b2f">初始化/位定时/错误计数 PASS</text>
+    <rect x="42" y="400" width="256" height="30" rx="5" fill="#fff" stroke="#a5d6a7"/>
+    <text x="52" y="420">架构收口：分层映射 + 边界规矩</text>
+  </g>
+  <text x="42" y="452" font-size="11.5" fill="#2e7d32">证据：.work\p3_final.txt / p3_final2.txt / bm_run9.txt</text>
+  <text x="42" y="470" font-size="11.5" fill="#2e7d32">判定口径：一条用例 = 一条可复现的串口断言</text>
+
+  <!-- 中：待刷写 -->
+  <rect x="334" y="78" width="292" height="404" rx="8" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.5"/>
+  <text x="480" y="104" font-size="15" font-weight="700" fill="#e65100" text-anchor="middle">② 代码就绪 · 待一次刷写</text>
+  <text x="480" y="123" font-size="11" fill="#f57c00" text-anchor="middle">运行期用例 20 → 25 条</text>
+  <g font-size="12" fill="#bf360c">
+    <rect x="352" y="136" width="256" height="30" rx="5" fill="#fff" stroke="#ffcc80"/>
+    <text x="362" y="156">TC-P3-15　0x19 读 DTC 计数</text>
+    <rect x="352" y="172" width="256" height="42" rx="5" fill="#fff" stroke="#ffcc80"/>
+    <text x="362" y="190">TC-P3-16　0x14 清 DTC</text>
+    <text x="362" y="205" font-size="11" fill="#f57c00">清完 0x19 必须归零，不能只回 54</text>
+    <rect x="352" y="220" width="256" height="42" rx="5" fill="#fff" stroke="#ffcc80"/>
+    <text x="362" y="238">TC-P3-17　0x28 通信控制</text>
+    <text x="362" y="253" font-size="11" fill="#f57c00">03/00/非法子功能，且必须恢复收发</text>
+    <rect x="352" y="268" width="256" height="42" rx="5" fill="#fff" stroke="#ffcc80"/>
+    <text x="362" y="286">TC-P3-18　0x85 DTC 设置</text>
+    <text x="362" y="301" font-size="11" fill="#f57c00">02/01/非法子功能，带恢复</text>
+    <rect x="352" y="316" width="256" height="42" rx="5" fill="#fff" stroke="#ffcc80"/>
+    <text x="362" y="334">TC-P3-19　0x3E + S3</text>
+    <text x="362" y="349" font-size="11" fill="#f57c00">心跳只刷 S3，会话仍是 0x03</text>
+    <rect x="352" y="364" width="256" height="46" rx="5" fill="#fff" stroke="#ffcc80"/>
+    <text x="362" y="382">镜像已构建：83,184 B / 128 KB</text>
+    <text x="362" y="397" font-size="11" fill="#f57c00">FLASH 63.46%，RAM 20,676 B</text>
+  </g>
+  <text x="362" y="428" font-size="11.5" fill="#e65100">阻塞：强行 Stop-Process openocd</text>
+  <text x="362" y="444" font-size="11.5" fill="#e65100">→ DAPLink 固件卡死，CMD_INFO failed</text>
+  <text x="362" y="460" font-size="11.5" fill="#e65100">→ 降速/HID 后端/重启设备全无效</text>
+  <text x="362" y="476" font-size="11.5" font-weight="700" fill="#e65100">唯一前置：物理拔插一次 USB 线</text>
+
+  <!-- 右：不可验证 -->
+  <rect x="644" y="78" width="292" height="404" rx="8" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+  <text x="790" y="104" font-size="15" font-weight="700" fill="#263238" text-anchor="middle">③ 本硬件 + 自环验不了</text>
+  <text x="790" y="123" font-size="11" fill="#607d8b" text-anchor="middle">不是没做，是物理条件不在</text>
+  <g font-size="11.5" fill="#37474f">
+    <rect x="662" y="136" width="256" height="52" rx="5" fill="#fff" stroke="#b0bec5"/>
+    <text x="672" y="154" font-weight="700">多节点仲裁 / ACK / bus-off 恢复</text>
+    <text x="672" y="170" fill="#546e7a">收发器 RXD 已击穿，自环不过总线，</text>
+    <text x="672" y="183" fill="#546e7a">没有第二个节点给 ACK</text>
+    <rect x="662" y="194" width="256" height="46" rx="5" fill="#fff" stroke="#b0bec5"/>
+    <text x="672" y="212" font-weight="700">总线物理层</text>
+    <text x="672" y="228" fill="#546e7a">板上无 PHY，无示波器看差分</text>
+    <rect x="662" y="246" width="256" height="52" rx="5" fill="#fff" stroke="#b0bec5"/>
+    <text x="672" y="264" font-weight="700">升级后真跳转进新固件</text>
+    <text x="672" y="280" fill="#546e7a">无 bootloader；槽 B 仅 32 KB</text>
+    <text x="672" y="293" fill="#546e7a">装不下 80 KB+ 镜像</text>
+    <rect x="662" y="304" width="256" height="46" rx="5" fill="#fff" stroke="#b0bec5"/>
+    <text x="672" y="322" font-weight="700">STOP1/STOP2 与待机电流</text>
+    <text x="672" y="338" fill="#546e7a">需电流表与跳线改接</text>
+    <rect x="662" y="356" width="256" height="46" rx="5" fill="#fff" stroke="#b0bec5"/>
+    <text x="672" y="374" font-weight="700">精确 700 ms 唤醒</text>
+    <text x="672" y="390" fill="#546e7a">LSI 未校准，需 LSE 或校准值</text>
+    <rect x="662" y="408" width="256" height="46" rx="5" fill="#fff" stroke="#b0bec5"/>
+    <text x="672" y="426" font-weight="700">裸机回环收回 BM-03/04/05/07</text>
+    <text x="672" y="442" fill="#546e7a">根因待寄存器级探测，SWD 卡住</text>
+  </g>
+  <text x="672" y="470" font-size="11.5" fill="#455a64">补硬件即可升级为可验项</text>
+
+  <!-- 底部结论 -->
+  <rect x="24" y="500" width="912" height="62" rx="8" fill="#e8eaf6" stroke="#3949ab" stroke-width="1.5"/>
+  <text x="44" y="524" font-size="13" font-weight="700" fill="#1a237e">结论：自环把"协议栈 + ECU 内部逻辑"验到了可交付程度，把"多节点 + 物理层"留给了硬件。</text>
+  <text x="44" y="546" font-size="12" fill="#283593">剩下的不是代码问题，是块坏掉的收发器、缺一台示波器、缺一颗 LSE；这三样补齐前，边界就是这张图。</text>
+  <path d="M480,486 L480,498" stroke="#37474f" stroke-width="1.5" marker-end="url(#a21)"/>
+  <text x="480" y="600" font-size="11" fill="#90a4ae" text-anchor="middle">CT117E-M4 / STM32G431RBT6 / Zephyr · 图 21</text>
+</svg>

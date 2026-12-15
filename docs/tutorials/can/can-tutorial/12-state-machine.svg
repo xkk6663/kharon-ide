@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a12" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L10,3.5 z" fill="#455a64"/>
+    </marker>
+    <marker id="a12r" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L10,3.5 z" fill="#c62828"/>
+    </marker>
+  </defs>
+  <rect width="960" height="560" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 12　节点 4 态状态机：判定优先级与降级语义</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">每拍重算，不靠"事件驱动"——状态是 now 的函数，这样掉电、乱序、漏帧都不会把状态卡死在错的地方</text>
+
+  <!-- INIT -->
+  <rect x="392" y="80" width="176" height="62" rx="8" fill="#eceff1" stroke="#607d8b" stroke-width="1.6"/>
+  <text x="480" y="106" font-size="14" font-weight="700" fill="#37474f" text-anchor="middle">INIT (0)</text>
+  <text x="480" y="126" font-size="11" fill="#546e7a" text-anchor="middle">上电 → 首个 0x100 到达</text>
+
+  <line x1="480" y1="142" x2="480" y2="176" stroke="#455a64" stroke-width="1.5" marker-end="url(#a12)"/>
+  <text x="492" y="164" font-size="11" fill="#455a64">收到合法命令</text>
+
+  <!-- NORMAL -->
+  <rect x="392" y="180" width="176" height="70" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.8"/>
+  <text x="480" y="208" font-size="14" font-weight="700" fill="#1b5e20" text-anchor="middle">NORMAL (1)</text>
+  <text x="480" y="228" font-size="11" fill="#33691e" text-anchor="middle">FaultLevel = OK</text>
+  <text x="480" y="244" font-size="11" fill="#33691e" text-anchor="middle">err bit1 自动清零</text>
+
+  <!-- DEGRADED -->
+  <rect x="86" y="300" width="196" height="80" rx="8" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.8"/>
+  <text x="184" y="328" font-size="14" font-weight="700" fill="#e65100" text-anchor="middle">DEGRADED (2)</text>
+  <text x="184" y="348" font-size="11" fill="#ef6c00" text-anchor="middle">FaultLevel = WARN</text>
+  <text x="184" y="366" font-size="11" fill="#ef6c00" text-anchor="middle">err bit1 = 1，LED 保持现值</text>
+
+  <!-- FAULT -->
+  <rect x="660" y="300" width="200" height="80" rx="8" fill="#ffebee" stroke="#c62828" stroke-width="1.8"/>
+  <text x="760" y="328" font-size="14" font-weight="700" fill="#b71c1c" text-anchor="middle">FAULT (3)</text>
+  <text x="760" y="348" font-size="11" fill="#c62828" text-anchor="middle">FaultLevel = MAJOR</text>
+  <text x="760" y="366" font-size="11" fill="#c62828" text-anchor="middle">bus-off：只尝试恢复，不收发</text>
+
+  <!-- NORMAL -> DEGRADED -->
+  <line x1="392" y1="216" x2="286" y2="316" stroke="#455a64" stroke-width="1.5" marker-end="url(#a12)"/>
+  <text x="120" y="262" font-size="11" fill="#37474f">超时：now − last_cmd &gt; timeout_ms</text>
+  <text x="120" y="278" font-size="11" fill="#78909c">（默认 300 ms ≈ 3 个周期）</text>
+
+  <!-- DEGRADED -> NORMAL -->
+  <line x1="282" y1="330" x2="392" y2="246" stroke="#2e7d32" stroke-width="1.5" marker-end="url(#a12)"/>
+  <text x="330" y="332" font-size="11" fill="#1b5e20">收到任意合法命令 → ≤ 2 拍回到 NORMAL</text>
+
+  <!-- NORMAL -> FAULT -->
+  <line x1="568" y1="214" x2="660" y2="310" stroke="#c62828" stroke-width="1.5" marker-end="url(#a12r)"/>
+  <text x="596" y="262" font-size="11" fill="#b71c1c">can_state == BUS_OFF</text>
+
+  <!-- FAULT -> NORMAL -->
+  <line x1="700" y1="380" x2="560" y2="252" stroke="#c62828" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#a12r)"/>
+  <text x="626" y="404" font-size="11" fill="#c62828">can_recover() 成功（1 s 节流）</text>
+
+  <!-- priority box -->
+  <rect x="86" y="424" width="774" height="104" rx="8" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="102" y="448" font-size="13" font-weight="700" fill="#0d47a1">判定优先级（写在 node_state.c 里，顺序不可交换）</text>
+  <text x="102" y="474" font-size="12" fill="#1565c0">bus-off &gt; 人工强制（调试）&gt; 命令超时 &gt; 正常</text>
+  <text x="102" y="498" font-size="11.5" fill="#37474f">超时用无符号差值 (now − last_cmd)，k_uptime 回卷也安全；每个状态进/出都打一条 [state] 日志并落 DTC</text>
+  <text x="102" y="518" font-size="11.5" fill="#37474f">LED 在 DEGRADED 下"保持现值"而不是熄灭——车身件降级时，执行器应停在安全位置，不是黑屏</text>
+</svg>

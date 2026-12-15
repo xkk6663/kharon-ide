@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="580" viewBox="0 0 960 580" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a23" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#37474f"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="580" fill="#fbfcfd"/>
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#1a237e">图 23　单区启动判定的三条分支（三次复位，三份日志）</text>
+  <text x="24" y="56" font-size="13" fill="#546e7a">bootloader 不看"上次升级成没成"的口头承诺，只认 Flash 里那份带 CRC 的 meta——所以三种状态都能用串口复现。</text>
+
+  <!-- 顶部：共同入口 -->
+  <rect x="330" y="76" width="300" height="34" rx="4" fill="#e8eaf6" stroke="#3949ab" stroke-width="1.2"/>
+  <text x="480" y="98" font-size="13" text-anchor="middle" fill="#1a237e">上电复位 → bootloader 先跑</text>
+
+  <rect x="270" y="126" width="420" height="44" rx="4" fill="#ffffff" stroke="#3949ab" stroke-width="1.2"/>
+  <text x="480" y="145" font-size="12" text-anchor="middle" fill="#283593">读 meta A(0x0801F000) / B(0x0801F800)：验 magic「UPG1」+ CRC32</text>
+  <text x="480" y="162" font-size="12" text-anchor="middle" fill="#283593">两份都合法时取 seq 大者（seq 奇偶决定写哪一份）</text>
+
+  <line x1="480" y1="110" x2="480" y2="126" stroke="#37474f" stroke-width="1.4" marker-end="url(#a23)"/>
+  <!-- 三条分叉 -->
+  <path d="M400,170 L400,196 L180,196 L180,216" fill="none" stroke="#37474f" stroke-width="1.4" marker-end="url(#a23)"/>
+  <line x1="480" y1="170" x2="480" y2="216" stroke="#37474f" stroke-width="1.4" marker-end="url(#a23)"/>
+  <path d="M560,170 L560,196 L780,196 L780,216" fill="none" stroke="#37474f" stroke-width="1.4" marker-end="url(#a23)"/>
+
+  <!-- 分支① -->
+  <rect x="24" y="216" width="292" height="240" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.4"/>
+  <text x="40" y="242" font-size="14" font-weight="700" fill="#1b5e20">① 无合法 meta（load=-2）</text>
+  <text x="40" y="262" font-size="12" fill="#2e7d32">首次上电 / 升级完成被清空后</text>
+  <text x="40" y="290" font-size="11.5" font-family="Consolas, monospace" fill="#1b5e20">[bl] meta load=-2 state=0</text>
+  <text x="40" y="310" font-size="11.5" font-family="Consolas, monospace" fill="#1b5e20">[bl] jump -&gt; app @0x08008000</text>
+  <text x="40" y="330" font-size="11.5" font-family="Consolas, monospace" fill="#1b5e20">     SP=0x20004580 PC=0x0800E665</text>
+  <text x="40" y="358" font-size="12" fill="#2e7d32">跳转后应用自己跑起来：</text>
+  <text x="40" y="378" font-size="11.5" font-family="Consolas, monospace" fill="#33691e">[lcd] id=0x9325 / [nvm] boot #839</text>
+  <text x="40" y="398" font-size="11.5" font-family="Consolas, monospace" fill="#33691e">[uds] server up 0x7E0 -&gt; 0x7E8</text>
+  <text x="40" y="418" font-size="11.5" font-family="Consolas, monospace" fill="#33691e">[tick] tx=13(+13) st=2</text>
+  <text x="40" y="442" font-size="11" fill="#4e6b3f">证据 .work\sb_boot2.txt</text>
+
+  <!-- 分支② -->
+  <rect x="334" y="216" width="292" height="240" rx="6" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.4"/>
+  <text x="350" y="242" font-size="14" font-weight="700" fill="#e65100">② state=1 REQUESTED</text>
+  <text x="350" y="262" font-size="12" fill="#ef6c00">应用发 0x31 FF10 后复位（本图用手写 meta 复现）</text>
+  <text x="350" y="290" font-size="11.5" font-family="Consolas, monospace" fill="#e65100">[bl] meta load=0 state=1 reason=1</text>
+  <text x="350" y="310" font-size="11.5" font-family="Consolas, monospace" fill="#e65100">[bl] upgrade pending -&gt; stay in boot</text>
+  <text x="350" y="330" font-size="11.5" font-family="Consolas, monospace" fill="#e65100">[bl] CAN up rx=0x7E0 tx=0x7E8</text>
+  <text x="350" y="358" font-size="12" fill="#e65100">不擦应用区、不跳应用，就地变成 UDS 服务端：</text>
+  <text x="350" y="378" font-size="11.5" font-family="Consolas, monospace" fill="#bf360c">waiting for 0x10 02 -&gt; 0x27 -&gt;</text>
+  <text x="350" y="398" font-size="11.5" font-family="Consolas, monospace" fill="#bf360c">0x31 FF00 -&gt; 0x34/0x36/0x37</text>
+  <text x="350" y="424" font-size="11" fill="#8a5a2b">load=0 说明手写 meta 的 CRC/偏移/字节序全对</text>
+  <text x="350" y="442" font-size="11" fill="#4e6b3f">证据 .work\sb_pending.txt</text>
+
+  <!-- 分支③ -->
+  <rect x="644" y="216" width="292" height="240" rx="6" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.4"/>
+  <text x="660" y="242" font-size="14" font-weight="700" fill="#0d47a1">③ 把 meta 页擦掉再复位</text>
+  <text x="660" y="262" font-size="12" fill="#1565c0">meta 坏掉时的"手动回退"动作</text>
+  <text x="660" y="290" font-size="11.5" font-family="Consolas, monospace" fill="#0d47a1">reset halt</text>
+  <text x="660" y="310" font-size="11.5" font-family="Consolas, monospace" fill="#0d47a1">flash erase_address 0x0801F000 0x800</text>
+  <text x="660" y="330" font-size="11.5" font-family="Consolas, monospace" fill="#0d47a1">reset run</text>
+  <text x="660" y="358" font-size="12" fill="#1565c0">→ 立刻回到分支①：</text>
+  <text x="660" y="378" font-size="11.5" font-family="Consolas, monospace" fill="#0d47a1">[bl] meta load=-2 state=0</text>
+  <text x="660" y="398" font-size="11.5" font-family="Consolas, monospace" fill="#0d47a1">[bl] jump -&gt; app @0x08008000</text>
+  <text x="660" y="418" font-size="11.5" font-family="Consolas, monospace" fill="#0d47a1">*** CT117E-M4 BCM-lite node ***</text>
+  <text x="660" y="442" font-size="11" fill="#4e6b3f">证据 .work\sb_jump_after_clear.txt</text>
+
+  <!-- 底部结论 -->
+  <rect x="24" y="474" width="912" height="82" rx="6" fill="#f3e5f5" stroke="#6a1b9a" stroke-width="1.2"/>
+  <text x="40" y="498" font-size="13" font-weight="700" fill="#4a148c">三条分支都验过 = 状态机是"实测过的",不是"画出来好看"</text>
+  <text x="40" y="520" font-size="12" fill="#4a148c">唯一没验的一环仍在分支②里面：0x34/0x36/0x37 需要外部诊断仪把真帧送进 0x7E0；本板没有收发器，自环不能自己给自己发请求。</text>
+  <text x="40" y="540" font-size="12" fill="#4a148c">要补这一环，给 boot 加 CONFIG_BL_SELFTEST（片内自当诊断仪，写 scratch 而不是应用区）——这是本项目留下的唯一增量。</text>
+</svg>

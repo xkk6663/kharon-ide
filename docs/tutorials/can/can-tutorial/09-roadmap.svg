@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="600" viewBox="0 0 980 600" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect width="980" height="600" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 9　跑通 CAN 之后的深挖路线（按 20 周排，可压缩）</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">顺序不能颠倒：信号层不稳就做诊断，问题会混在“帧格式 / 会话 / 超时”三层里，排不动</text>
+
+  <!-- axis -->
+  <text x="24" y="82" font-size="10.5" fill="#78909c">周</text>
+  <line x1="176" y1="88" x2="176" y2="532" stroke="#cfd8dc" stroke-width="1.2"/>
+  <g font-size="10" fill="#78909c" text-anchor="middle">
+    <text x="176" y="82">0</text>
+    <text x="246" y="82">2</text>
+    <text x="317" y="82">4</text>
+    <text x="387" y="82">6</text>
+    <text x="457" y="82">8</text>
+    <text x="528" y="82">10</text>
+    <text x="598" y="82">12</text>
+    <text x="669" y="82">14</text>
+    <text x="739" y="82">16</text>
+    <text x="809" y="82">18</text>
+    <text x="880" y="82">20</text>
+  </g>
+  <g stroke="#eceff1" stroke-width="1">
+    <line x1="246" y1="88" x2="246" y2="532"/>
+    <line x1="317" y1="88" x2="317" y2="532"/>
+    <line x1="387" y1="88" x2="387" y2="532"/>
+    <line x1="457" y1="88" x2="457" y2="532"/>
+    <line x1="528" y1="88" x2="528" y2="532"/>
+    <line x1="598" y1="88" x2="598" y2="532"/>
+    <line x1="669" y1="88" x2="669" y2="532"/>
+    <line x1="739" y1="88" x2="739" y2="532"/>
+    <line x1="809" y1="88" x2="809" y2="532"/>
+  </g>
+
+  <!-- P0 -->
+  <rect x="24" y="96" width="140" height="22" rx="5" fill="#e8f5e9" stroke="#2e7d32"/>
+  <text x="94" y="111" font-size="11" font-weight="700" fill="#1b5e20" text-anchor="middle">P0 已完成</text>
+  <rect x="176" y="94" width="211" height="26" rx="5" fill="#a5d6a7" stroke="#2e7d32"/>
+  <text x="281" y="112" font-size="11" fill="#1b5e20" text-anchor="middle">CAN 链路 + 500 kbps 标定 + 文档</text>
+  <text x="176" y="136" font-size="10.5" fill="#546e7a">已证：NBTP=0x12019314、loopback 自收发、bus-off 后 1 s 恢复；只差外部收发器闭环</text>
+
+  <!-- P1 -->
+  <rect x="24" y="160" width="140" height="22" rx="5" fill="#fff8e1" stroke="#f9a825"/>
+  <text x="94" y="175" font-size="11" font-weight="700" fill="#e65100" text-anchor="middle">P1 信号层</text>
+  <rect x="387" y="158" width="70" height="26" rx="5" fill="#ffe082" stroke="#f9a825"/>
+  <text x="422" y="176" font-size="10.5" fill="#6d4c41" text-anchor="middle">2 周</text>
+  <text x="176" y="200" font-size="10.5" fill="#455a64">DBC 定义 → 信号打包/解析（字节序、符号、缩放、偏移）→ 报文超时判定 → 周期任务相位错开 → 总线负载率统计</text>
+
+  <!-- P2 -->
+  <rect x="24" y="224" width="140" height="22" rx="5" fill="#fff8e1" stroke="#f9a825"/>
+  <text x="94" y="239" font-size="11" font-weight="700" fill="#e65100" text-anchor="middle">P2 可靠性</text>
+  <rect x="457" y="222" width="71" height="26" rx="5" fill="#ffe082" stroke="#f9a825"/>
+  <text x="492" y="240" font-size="10.5" fill="#6d4c41" text-anchor="middle">2 周</text>
+  <text x="176" y="264" font-size="10.5" fill="#455a64">参数/DTC 写 M24C02（256 B，双副本轮转）；参数断电后的有效性判定；看门狗喂狗点；复位原因；通信超时用旧数据还是降级</text>
+
+  <!-- P3 -->
+  <rect x="24" y="288" width="140" height="22" rx="5" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="94" y="303" font-size="11" font-weight="700" fill="#0d47a1" text-anchor="middle">P3 诊断读取</text>
+  <rect x="528" y="286" width="106" height="26" rx="5" fill="#90caf9" stroke="#1565c0"/>
+  <text x="581" y="304" font-size="10.5" fill="#0d47a1" text-anchor="middle">3 周 · ISO-TP + UDS</text>
+  <text x="176" y="328" font-size="10.5" fill="#455a64">先只读不写：0x10 进扩展会话、0x22 读 DID、0x19 读 DTC、0x14 清故障；否定响应 0x7F 的 NRC 要能逐条解释</text>
+
+  <!-- P4 -->
+  <rect x="24" y="352" width="140" height="22" rx="5" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="94" y="367" font-size="11" font-weight="700" fill="#0d47a1" text-anchor="middle">P4 刷写</text>
+  <rect x="634" y="350" width="141" height="26" rx="5" fill="#90caf9" stroke="#1565c0"/>
+  <text x="704" y="368" font-size="10.5" fill="#0d47a1" text-anchor="middle">4 周 · Bootloader</text>
+  <text x="176" y="392" font-size="10.5" fill="#455a64">Flash 分区与擦写约束、启动跳转、CRC/签名校验、0x34/0x36/0x37；必测：传输中断、校验失败、擦写时断电</text>
+
+  <!-- P5 -->
+  <rect x="24" y="416" width="140" height="22" rx="5" fill="#f3e5f5" stroke="#7b1fa2"/>
+  <text x="94" y="431" font-size="11" font-weight="700" fill="#4a148c" text-anchor="middle">P5 休眠唤醒</text>
+  <rect x="775" y="414" width="70" height="26" rx="5" fill="#ce93d8" stroke="#7b1fa2"/>
+  <text x="810" y="432" font-size="10.5" fill="#4a148c" text-anchor="middle">2 周</text>
+  <text x="176" y="456" font-size="10.5" fill="#455a64">STOP 低功耗 + CAN 唤醒源；唤醒后时钟/外设/通信状态恢复；休眠前把关键状态落到 NVM</text>
+
+  <!-- P6 -->
+  <rect x="24" y="480" width="140" height="22" rx="5" fill="#eceff1" stroke="#546e7a"/>
+  <text x="94" y="495" font-size="11" font-weight="700" fill="#37474f" text-anchor="middle">P6 架构/业务</text>
+  <rect x="775" y="478" width="105" height="26" rx="5" fill="#b0bec5" stroke="#546e7a"/>
+  <text x="827" y="496" font-size="10.5" fill="#263238" text-anchor="middle">持续</text>
+  <text x="176" y="520" font-size="10.5" fill="#455a64">先把本工程映射到 AUTOSAR 分层（SWC/RTE/BSW/MCAL，不写代码也能做）→ 再按目标岗位选车身 / BMS / 电驱补业务</text>
+
+  <!-- gate -->
+  <rect x="24" y="540" width="932" height="46" rx="6" fill="#fff3e0" stroke="#ef6c00"/>
+  <text x="38" y="559" font-size="11" fill="#bf360c">每个阶段的“过门”标准不是“代码能跑”，而是：有测试记录、有失败复现、能讲清为什么这样设计。</text>
+  <text x="38" y="577" font-size="11" fill="#bf360c">P1/P2 必须先于 P3：否则诊断用例失败时，你分不清是信号超时、ISO-TP 流控，还是会话状态机。</text>
+</svg>

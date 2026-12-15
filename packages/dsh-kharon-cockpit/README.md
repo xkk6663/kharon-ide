@@ -357,7 +357,7 @@ t=   2 s duty= 817 us frame avg=1006 min=1004 max=1023 us late=0 frames=1972
 dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-kharon-cockpit
 ```
 
-本机 PATH 里可能没有 `dsh`；桌面版自带 CLI，隔离验证可用 `handoff/README.md` 里的验证台。**不要**在 Electron 正在使用的桌面 profile 上强行 CLI 写入。
+本机 PATH 里可能没有 `dsh`；桌面版自带 CLI，隔离验证可用 [`docs/验收/handoff/README.md`](../../docs/验收/handoff/README.md) 里的验证台。**不要**在 Electron 正在使用的桌面 profile 上强行 CLI 写入。
 
 ### 数据源与按需托管
 
@@ -542,7 +542,7 @@ cd kharon-ide
 | 真机 | F411 六步闭环：构建 / 烧录 / 断到 main / 真实串口 / 调试 API | ✅ 2026-12-15，`run r-9ff44ad2 · ok · 21.87s` |
 | 首启 | 环境准备（四行自检 + 一键补齐）→ 示例工作区（6 芯片骨架，写入前确认） | ✅ 代码 + 单测；F4 / S3 示例本机实编通过 |
 
-更多设计背景与平台契约研究见 [`docs/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md`](../../../docs/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md) 及 [`handoff/README.md`](../../../handoff/README.md)。
+更多设计背景与平台契约研究见 [`docs/design/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md`](../../docs/design/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md) 及 [`docs/验收/handoff/README.md`](../../docs/验收/handoff/README.md)。
 
 ---
 

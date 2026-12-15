@@ -74,6 +74,6 @@ kharon.cmd run -p hello_f411 --steps doctor,build,report  # 3. 跑；有板子�
 
 ## 深入
 
-[开发指南（内核 / CLI / 驾驶舱）](DEV-GUIDE.md) · [插件说明与排障](packages/dsh-kharon-cockpit/README.md) · [默认工作区骨架与开发规范](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md) · [仓库边界](ARCHITECTURE.md)
+[教程（Zephyr 101 / IDE 101 / CAN 专题）](docs/tutorials/README.md) · [开发指南（内核 / CLI / 驾驶舱）](DEV-GUIDE.md) · [插件说明与排障](packages/dsh-kharon-cockpit/README.md) · [默认工作区骨架与开发规范](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md) · [仓库边界](ARCHITECTURE.md)
 
 **许可**：MIT

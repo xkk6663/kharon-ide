@@ -1,13 +1,17 @@
 # 文档索引 · kharon-ide
 
-> 先读 [`current/`](current/README.md)：现行边界、迁移说明与 ADR。
-> 操作从 [`tutorials/00`](tutorials/00-项目全览与架构解读.md) 开始；框架学习看
-> [`zephyr-learn/`](zephyr-learn/README.md)。
+> 教程从 [`tutorials/`](tutorials/README.md) 进：两条主线（Zephyr / IDE）+ 一条实车专题（CAN）。
+> 现行边界与 ADR 看 [`current/`](current/README.md)。
 
-## tutorials/ —— 操作主线
+## tutorials/ —— 教程（统一入口）
 
 | 文档 | 内容 |
 |---|---|
+| [教程总目录](tutorials/README.md) | 三个入口、三条阅读路径、维护约定 |
+| [Zephyr 上手 101](tutorials/zephyr-101.md) | 从 0 到心跳：环境 → 编译 → 烧录 → 驱动 → 系统 → 跨芯片 → 无线 |
+| [IDE 上手 101](tutorials/ide-101.md) | 装插件 → 首启三步 → 选工程 → 六步闭环 → 面板巡览 → chip onboard |
+| [Zephyr 主线 `zephyr/`](tutorials/zephyr/README.md) | 00–28 章 + 附录 A，配 `课程同款/` `参考/` `archive/` |
+| [CT117E · CAN 专题 `can/`](tutorials/can/README.md) | 24 章上车实战 + 实板验收 / 引脚总表 / 方案 |
 | [00 项目全览与快速开始](tutorials/00-项目全览与架构解读.md) | clone → bootstrap → 编译 F411，四层事实源与目录地图 |
 | [07 串口面板使用](tutorials/07-串口面板使用.md) | 串口视图、编码/解码、帧协议 |
 | [09 协议上手_Modbus](tutorials/09-协议上手_Modbus.md) | Modbus 主站/从站入门 |
@@ -32,12 +36,13 @@
 | 文档 | 内容 |
 |---|---|
 | [2026-12-05 IDE 功能核查](验收/2026-12-05-IDE功能核查.md) | 项目发现、CLI 命令、F103/F411/S3/S31 构建烧录调试映射、驾驶舱逐项实测与缺陷清单 |
+| [handoff/](验收/handoff/README.md) | DSH 插件交接台：M1–M4 桌面真会话验收清单、自验收提示词、`check-host.mjs` |
 
 ## agent/ —— Agent 接入
 
 | 文档 | 内容 |
 |---|---|
-| [MCP 6 工具](agent/MCP.md) | stdio MCP 薄适配层、与 cockpit 的单一 daemon 关系、plan/run 调用顺序与错误契约 |
+| [MCP 工具](agent/MCP.md) | stdio MCP 薄适配层、与 cockpit 的单一 daemon 关系、plan/run 调用顺序与错误契约 |
 
 ## design/ —— 设计与约束
 
@@ -55,16 +60,7 @@
 | [技术方案_Provider工具链架构](design/技术方案_Provider工具链架构.md) | provider 是数据、执行器只认解析结果 |
 | [ICD_cockpit_events](design/ICD_cockpit_events.md) | 事件契约与 SSE |
 | [技术方案_调试面板复刻cortex-debug](design/技术方案_调试面板复刻cortex-debug.md) | 调试工作区 P0–P3 |
-
-## zephyr-learn/ —— 学习线
-
-| 文档 | 内容 |
-|---|---|
-| [README](zephyr-learn/README.md) | 四层索引、三条路线、版本表 |
-| `教程/` | S3/S31/F411/F103 框架概念与实机实验 |
-| `课程同款/` | 与课程章节对应的同款工程 |
-| `参考/` | 环境搭建、术语、官方对照 |
-| `变更记录/` | 学习线自己的变更日志 |
+| [DSH 插件 · Zephyr 驾驶舱可行性调研](design/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md) | 插件形态、客户端契约、设置页与构建链路取证 |
 
 ## assets/
 

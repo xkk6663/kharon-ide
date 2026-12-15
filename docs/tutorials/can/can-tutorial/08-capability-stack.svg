@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect width="960" height="560" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 8　车载 MCU + RTOS 能力栈：每层用什么项目物证明</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">下三层是“能干活”，上两层是“能进项目”。左边是本工程当前落点，右边是下一个要补的证据</text>
+
+  <!-- header -->
+  <text x="44" y="84" font-size="12" fill="#78909c">层级</text>
+  <text x="256" y="84" font-size="12" fill="#78909c">要练的能力（行业口径）</text>
+  <text x="672" y="84" font-size="12" fill="#78909c">本工程的落点 / 证据</text>
+
+  <!-- L5 -->
+  <rect x="36" y="96" width="196" height="80" rx="8" fill="#f3e5f5" stroke="#7b1fa2" stroke-width="1.5"/>
+  <text x="134" y="122" font-size="13.5" font-weight="700" fill="#4a148c" text-anchor="middle">L5 架构与业务</text>
+  <text x="134" y="142" font-size="11" fill="#6a1b9a" text-anchor="middle">AUTOSAR / 车身 / BMS / 电驱</text>
+  <text x="134" y="162" font-size="10.5" fill="#8e24aa" text-anchor="middle">未开始</text>
+
+  <rect x="246" y="96" width="404" height="80" rx="8" fill="#ffffff" stroke="#ce93d8"/>
+  <text x="260" y="120" font-size="12" fill="#37474f">SWC / RTE / BSW / MCAL 的分层职责；</text>
+  <text x="260" y="142" font-size="12" fill="#37474f">一个信号怎么经 COM 上总线、诊断请求怎么进 DCM、</text>
+  <text x="260" y="164" font-size="12" fill="#37474f">故障怎么由 DEM 管；选定车身/BMS/电驱补业务。</text>
+
+  <rect x="664" y="96" width="272" height="80" rx="8" fill="#fafafa" stroke="#cfd8dc"/>
+  <text x="678" y="120" font-size="11.5" fill="#546e7a">不写代码也能起步：把本工程每个模块</text>
+  <text x="678" y="140" font-size="11.5" fill="#546e7a">映射到 AUTOSAR 分层，画出对照图；</text>
+  <text x="678" y="160" font-size="11.5" fill="#546e7a">业务侧先做车身（和现有硬件最匹配）。</text>
+
+  <!-- L4 -->
+  <rect x="36" y="186" width="196" height="80" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.5"/>
+  <text x="134" y="212" font-size="13.5" font-weight="700" fill="#0d47a1" text-anchor="middle">L4 诊断与升级</text>
+  <text x="134" y="232" font-size="11" fill="#1565c0" text-anchor="middle">ISO-TP / UDS / Bootloader</text>
+  <text x="134" y="252" font-size="10.5" fill="#1976d2" text-anchor="middle">未开始</text>
+
+  <rect x="246" y="186" width="404" height="80" rx="8" fill="#ffffff" stroke="#90caf9"/>
+  <text x="260" y="210" font-size="12" fill="#37474f">ISO-TP 分段/重组/流控；UDS 的会话、DID、DTC、</text>
+  <text x="260" y="232" font-size="12" fill="#37474f">否定响应；Bootloader 的分区、擦写约束、跳转、</text>
+  <text x="260" y="254" font-size="12" fill="#37474f">镜像校验、升级状态机、断电与校验失败的恢复。</text>
+
+  <rect x="664" y="186" width="272" height="80" rx="8" fill="#fafafa" stroke="#cfd8dc"/>
+  <text x="678" y="210" font-size="11.5" fill="#546e7a">先只做“读”：0x10 / 0x22 / 0x19 / 0x14；</text>
+  <text x="678" y="230" font-size="11.5" fill="#546e7a">再上刷写：0x34 / 0x36 / 0x37 + CRC；</text>
+  <text x="678" y="250" font-size="11.5" fill="#546e7a">128 KB Flash 只够单区或紧凑双区。</text>
+
+  <!-- L3 -->
+  <rect x="36" y="276" width="196" height="80" rx="8" fill="#fff8e1" stroke="#f9a825" stroke-width="1.5"/>
+  <text x="134" y="302" font-size="13.5" font-weight="700" fill="#e65100" text-anchor="middle">L3 信号层与可靠性</text>
+  <text x="134" y="322" font-size="11" fill="#ef6c00" text-anchor="middle">DBC / 超时 / NVM / 看门狗</text>
+  <text x="134" y="342" font-size="10.5" fill="#f57c00" text-anchor="middle">下一阶段</text>
+
+  <rect x="246" y="276" width="404" height="80" rx="8" fill="#ffffff" stroke="#ffe082"/>
+  <text x="260" y="300" font-size="12" fill="#37474f">按 DBC 解析信号（字节序、符号、缩放、偏移）；</text>
+  <text x="260" y="322" font-size="12" fill="#37474f">报文超时降级、异常数据丢弃；故障记录写 NVM；</text>
+  <text x="260" y="344" font-size="12" fill="#37474f">看门狗、复位原因、参数掉电后的有效性判定。</text>
+
+  <rect x="664" y="276" width="272" height="80" rx="8" fill="#fafafa" stroke="#cfd8dc"/>
+  <text x="678" y="300" font-size="11.5" fill="#546e7a">现成资源：U2 M24C02（256 B，已验证）、</text>
+  <text x="678" y="320" font-size="11.5" fill="#546e7a">按键/LED 可做输入与执行器；SPI NOR 不可用</text>
+  <text x="678" y="340" font-size="11.5" fill="#546e7a">（V1.1 无 U9，PB12/15 给了 ADC）。</text>
+
+  <!-- L2 -->
+  <rect x="36" y="366" width="196" height="80" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.8"/>
+  <text x="134" y="392" font-size="13.5" font-weight="700" fill="#1b5e20" text-anchor="middle">L2 CAN 数据链路</text>
+  <text x="134" y="412" font-size="11" fill="#2e7d32" text-anchor="middle">仲裁 / 位定时 / 错误状态</text>
+  <text x="134" y="432" font-size="10.5" fill="#388e3c" text-anchor="middle">进行中（差外部 PHY）</text>
+
+  <rect x="246" y="366" width="404" height="80" rx="8" fill="#ffffff" stroke="#a5d6a7"/>
+  <text x="260" y="390" font-size="12" fill="#37474f">帧格式、位时序与采样点、终端与共地、TEC/REC 与</text>
+  <text x="260" y="412" font-size="12" fill="#37474f">bus-off；抓包工具；收不到时从接线→收发器→波特率</text>
+  <text x="260" y="434" font-size="12" fill="#37474f">→过滤→错误状态逐层排查。</text>
+
+  <rect x="664" y="366" width="272" height="80" rx="8" fill="#f1f8e9" stroke="#aed581"/>
+  <text x="678" y="390" font-size="11.5" fill="#33691e">已证：NBTP=0x12019314（500.000k）、</text>
+  <text x="678" y="410" font-size="11.5" fill="#33691e">loopback 自收发、bus-off 后 1 s 恢复；</text>
+  <text x="678" y="430" font-size="11.5" fill="#33691e">缺：外部收发器闭环。</text>
+
+  <!-- L1 -->
+  <rect x="36" y="456" width="196" height="80" rx="8" fill="#eceff1" stroke="#546e7a" stroke-width="1.5"/>
+  <text x="134" y="482" font-size="13.5" font-weight="700" fill="#263238" text-anchor="middle">L1 外设 + RTOS</text>
+  <text x="134" y="502" font-size="11" fill="#455a64" text-anchor="middle">GPIO / 并口 / SPI / ADC / 任务</text>
+  <text x="134" y="522" font-size="10.5" fill="#607d8b" text-anchor="middle">已完成</text>
+
+  <rect x="246" y="456" width="404" height="80" rx="8" fill="#ffffff" stroke="#cfd8dc"/>
+  <text x="260" y="480" font-size="12" fill="#37474f">能独立把外设跑起来、能拆多任务并定位优先级/</text>
+  <text x="260" y="502" font-size="12" fill="#37474f">栈/竞态问题；这是所有后续内容的地基，</text>
+  <text x="260" y="524" font-size="12" fill="#37474f">地基不稳时先补，不要直接上诊断和 AUTOSAR。</text>
+
+  <rect x="664" y="456" width="272" height="80" rx="8" fill="#fafafa" stroke="#cfd8dc"/>
+  <text x="678" y="480" font-size="11.5" fill="#546e7a">ct117e_board_test：LCD 8080、74LS573、</text>
+  <text x="678" y="500" font-size="11.5" fill="#546e7a">ADC、频率捕获、I2C、USB CDC 已验证；</text>
+  <text x="678" y="520" font-size="11.5" fill="#546e7a">SPI NOR 实板无 U9；CAN 复用前两项。</text>
+</svg>

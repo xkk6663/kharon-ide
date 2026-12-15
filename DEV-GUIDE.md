@@ -466,6 +466,9 @@ provider: zephyr/west@>=1 <2
 
 | 想做什么 | 先读 |
 |---|---|
+| **教程总入口** | [`docs/tutorials/`](docs/tutorials/README.md)：Zephyr 101 / IDE 101 / Zephyr 主线 / CAN 专题 |
+| 第一次学 Zephyr | [Zephyr 上手 101](docs/tutorials/zephyr-101.md) → [Zephyr 主线 00–28](docs/tutorials/zephyr/README.md) |
+| 第一次用这个 IDE | [IDE 上手 101](docs/tutorials/ide-101.md) |
 | 装完插件，第一次跑通 | [`packages/dsh-kharon-cockpit/README.md`](packages/dsh-kharon-cockpit/README.md)（首启两步 + 5 分钟上手 + 排障 Q1–Q9） |
 | 写自己的工程 / 接自研板 | [`zephyr-workspace-exp/README.md`](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md)（架构约束 C1–C8 + 开发规范） |
 | 第一次跑通（CLI 全量） | [00 项目全览与快速开始](docs/tutorials/00-项目全览与架构解读.md) |
@@ -476,6 +479,7 @@ provider: zephyr/west@>=1 <2
 | 调试区 | [14 Zephyr 调试区操作](docs/tutorials/14-Zephyr调试区操作.md) |
 | 双根 / 板级 / 产品 | [15 双根与 Board / APP / Product](docs/tutorials/15-Zephyr工作区双根与板级APP产品.md) |
 | 新建工程 / DAC-ADC | [16 F411 新建工程与 DAC-ADC](docs/tutorials/16-F411新建工程与DAC-ADC直连波形.md) |
+| 实车 CAN 节点 | [CT117E · CAN 上车实战](docs/tutorials/can/CT117E-CAN总线-上车实战教程.md) |
 | 现行边界与 ADR | [`docs/current/`](docs/current/README.md) |
 | 设计约束 | [`docs/design/`](docs/design/) |
 | 全部文档索引 | [`docs/README.md`](docs/README.md) |

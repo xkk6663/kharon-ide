@@ -1,0 +1,41 @@
+kharon 主机侧检查（port 8334）
+────────────────────────────────────────────────────────────
+① cockpit 探活  可达（HTTP 200，steps.onhw=["debug_verify","flash","monitor"]）
+② 进程分类
+   [other     ] pid=41136 pythonw.exe
+                "C:\Users\xiao1\AppData\Local\Programs\Python\Python312\pythonw.exe" "C:\Users\xiao1\Desktop\ELAB\kharon\zephyr-workspace\applications\nrf52\sysmon_bridge\host\
+   [other     ] pid=19040 pythonw.exe
+                C:\Users\xiao1\AppData\Local\Programs\Python\Python312\pythonw.exe -u C:\Users\xiao1\Desktop\ELAB\kharon\zephyr-workspace\applications\nrf52\sysmon_bridge\host\
+   [other     ] pid=19676 pythonw.exe
+                C:\Users\xiao1\Mao-dsh-pet\私人AI日记系统\backend\.venv\Scripts\pythonw.exe -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+   [other     ] pid=1164 pythonw.exe
+                "C:\Users\xiao1\AppData\Local\Programs\Python\Python312\pythonw.exe" -u -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+   [mcp-server] pid=24380 python-utf8.exe
+                "C:\Users\xiao1\Desktop\ELAB\kharon\.work\dsh-acceptance\python-utf8.exe"  -m kharon_mcp.server "--no-autostart" "--url" "http://127.0.0.1:8334"
+   [mcp-server] pid=21692 python.exe
+                "C:\Users\xiao1\AppData\Local\Programs\Python\Python312\python.exe" -m kharon_mcp.server "--no-autostart" "--url" "http://127.0.0.1:8334"
+   [cockpit   ] pid=18084 python-utf8.exe
+                C:\Users\xiao1\Desktop\ELAB\kharon\.work\dsh-acceptance\python-utf8.exe -u -m kharon cockpit --port 8334
+   [cockpit   ] pid=15900 python.exe
+                "C:\Users\xiao1\AppData\Local\Programs\Python\Python312\python.exe" -u -m kharon cockpit --port 8334
+   [other     ] pid=42772 python.exe
+                C:\Users\xiao1\AppData\Local\Programs\Python\Python312\python.exe -m cockpit.server --port 8334
+   [other     ] pid=8044 python.exe
+                python -u -m cockpit.server --port 0 --reload
+   [other     ] pid=35372 python.exe
+                "C:\Users\xiao1\AppData\Local\Programs\Python\Python312\python.exe" -u -m cockpit.server --port 0 --reload
+   cockpit=2  mcp-server=2  其它=7
+③ 审计日志 C:\Users\xiao1\Desktop\ELAB\kharon\kharon-ide\.work\dsh-toolface.log
+   共 8 行，尾部 5 行：
+   2026-12-15T03:44:59.905Z   mcp__kharon__kharon_projects       L0   ok
+   2026-12-15T03:45:00.703Z   mcp__kharon__kharon_matrix         L0   ok
+   2026-12-15T03:45:00.824Z   mcp__kharon__kharon_board          L0   ok
+   2026-12-15T03:45:21.363Z   mcp__kharon__kharon_status         L?   error
+   2026-12-15T03:46:19.587Z   mcp__kharon__kharon_status         L0   ok
+────────────────────────────────────────────────────────────
+判定：
+  内核可达            ✅
+  steps.onhw 是数组   ✅
+  只有一个 cockpit    ❌（2 个）
+  审计存在            ✅
+  审计不含参数        ✅

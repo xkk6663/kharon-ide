@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect x="0" y="0" width="960" height="600" fill="#fbfcfd"/>
+
+  <text x="24" y="34" font-size="18.5" font-weight="700" fill="#1a237e">图 20　STM32G4 FDCAN：消息 RAM 是固化的 72 B 元素，不是 Bosch 的 16 B</text>
+  <text x="24" y="56" font-size="12.5" fill="#546e7a">CONFIG_CAN=n，不经过 Zephyr CAN 驱动；FDCAN1 @0x40006400，消息 RAM @0x4000A400（共 0x350 B = 848 B）</text>
+
+  <text x="26" y="92" font-size="14" font-weight="700" fill="#1a237e">一、六个区的位置与大小（硬件写死，寄存器不可配）</text>
+
+  <rect x="26" y="104" width="420" height="40" fill="#c8e6c9" stroke="#2e7d32"/>
+  <text x="236" y="122" font-size="11.5" text-anchor="middle" fill="#1b5e20">标准过滤器 28 × 4 B</text>
+  <text x="236" y="137" font-size="11" text-anchor="middle" fill="#2e7d32">0x000 – 0x06F（112 B）· 只用第 0 个：掩码 0 全通过</text>
+
+  <rect x="26" y="150" width="420" height="40" fill="#e8f5e9" stroke="#66bb6a"/>
+  <text x="236" y="168" font-size="11.5" text-anchor="middle" fill="#1b5e20">扩展滤波器 8 × 8 B</text>
+  <text x="236" y="183" font-size="11" text-anchor="middle" fill="#2e7d32">0x070 – 0x0AF（64 B）· 不用</text>
+
+  <rect x="26" y="196" width="420" height="40" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="236" y="214" font-size="11.5" text-anchor="middle" fill="#0d47a1">RX FIFO0  3 × 72 B</text>
+  <text x="236" y="229" font-size="11" text-anchor="middle" fill="#1565c0">0x0B0 – 0x187（216 B）· 深度只能是 3</text>
+
+  <rect x="26" y="242" width="420" height="40" fill="#e3f2fd" stroke="#1565c0" stroke-dasharray="4 3"/>
+  <text x="236" y="260" font-size="11.5" text-anchor="middle" fill="#0d47a1">RX FIFO1  3 × 72 B</text>
+  <text x="236" y="275" font-size="11" text-anchor="middle" fill="#1565c0">0x188 – 0x25F（216 B）· 不用，别把匹配帧指过来</text>
+
+  <rect x="26" y="288" width="420" height="40" fill="#fff8e1" stroke="#f9a825"/>
+  <text x="236" y="306" font-size="11.5" text-anchor="middle" fill="#e65100">TX Event FIFO 3 × 8 B</text>
+  <text x="236" y="321" font-size="11" text-anchor="middle" fill="#ef6c00">0x260 – 0x277（24 B）· 本工程未使用</text>
+
+  <rect x="26" y="334" width="420" height="40" fill="#ede7f6" stroke="#5e35b1"/>
+  <text x="236" y="352" font-size="11.5" text-anchor="middle" fill="#311b92">TX 缓冲区 3 × 72 B</text>
+  <text x="236" y="367" font-size="11" text-anchor="middle" fill="#4527a0">0x278 – 0x34F（216 B）· 深度也只能是 3</text>
+
+  <line x1="26" y1="392" x2="446" y2="392" stroke="#37474f" stroke-width="1.2"/>
+  <text x="26" y="410" font-size="11.5" fill="#37474f">合计 0x350 B —— 正好等于闲 FDCAN 消息 RAM 总大小，"元素 72 B"由此反推最硬</text>
+
+  <text x="500" y="92" font-size="14" font-weight="700" fill="#1a237e">二、一个收发元素 = 8 B 头 + 64 B 数据域 = 72 B</text>
+
+  <rect x="500" y="104" width="48" height="96" fill="#ffe0b2" stroke="#ef6c00"/>
+  <text x="524" y="146" font-size="11" text-anchor="middle" fill="#e65100">T0</text>
+  <text x="524" y="160" font-size="11" text-anchor="middle" fill="#e65100">/R0</text>
+
+  <rect x="548" y="104" width="48" height="96" fill="#ffe0b2" stroke="#ef6c00"/>
+  <text x="572" y="146" font-size="11" text-anchor="middle" fill="#e65100">T1</text>
+  <text x="572" y="160" font-size="11" text-anchor="middle" fill="#e65100">/R1</text>
+
+  <rect x="596" y="104" width="338" height="96" fill="#e1f5fe" stroke="#0277bd"/>
+  <text x="765" y="142" font-size="12" text-anchor="middle" fill="#01579b">数据域 64 B（按 CAN FD 预留）</text>
+  <text x="765" y="162" font-size="11" text-anchor="middle" fill="#0277bd">经典帧只用前 8 B：word2 / word3</text>
+
+  <text x="500" y="222" font-size="11.5" fill="#37474f">T0/R0：ID[28:18]（标准帧 11 位）、XTD[30]、RTR[29]</text>
+  <text x="500" y="240" font-size="11.5" fill="#37474f">T1：DLC[19:16]、BRS[20]、FDF[21]；R1[31:16] 是硬件写入的接收时间戳</text>
+  <text x="500" y="258" font-size="11.5" fill="#37474f">数据：word2 = data[0..3]，word3 = data[4..7]（小端）</text>
+
+  <rect x="500" y="272" width="434" height="52" fill="#ffebee" stroke="#c62828"/>
+  <text x="514" y="292" font-size="11.5" font-weight="700" fill="#b71c1c">★ 消息 RAM 只认 32 位访问</text>
+  <text x="514" y="310" font-size="11" fill="#c62828">逐字节读/写会被静默丢弃：现象是"ID 与 DLC 都对、数据全是 0"</text>
+
+  <rect x="500" y="330" width="434" height="44" fill="#f1f8e9" stroke="#558b2f"/>
+  <text x="514" y="349" font-size="11.5" font-weight="700" fill="#33691e">实测：txel d8=00005AA5 → rxel d8=00005AA5</text>
+  <text x="514" y="366" font-size="11" fill="#558b2f">发的 A5 5A 原样收回，同帧 ID=0x123、DLC=2，时间戳 0xBF02</text>
+
+  <text x="26" y="446" font-size="14" font-weight="700" fill="#1a237e">三、7 次上板才钉死的三个 G4 专属坑（都不是硬件问题）</text>
+
+  <rect x="26" y="458" width="288" height="118" fill="#ffffff" stroke="#c62828"/>
+  <text x="40" y="478" font-size="12" font-weight="700" fill="#b71c1c">① 寄存器重映射</text>
+  <text x="40" y="497" font-size="10.8" fill="#37474f">G4 的 TXBAR 在 0x0CC，不是 0x0D0；</text>
+  <text x="40" y="513" font-size="10.8" fill="#37474f">写 0x0D0 其实是"取消发送请求"。</text>
+  <text x="40" y="529" font-size="10.8" fill="#37474f">send 立刻返回成功，但一帧都没发。</text>
+  <text x="40" y="545" font-size="10.8" fill="#6d4c41">铁证：TXBRP 恒 0、TXBTO 恒 1</text>
+  <text x="40" y="563" font-size="10.8" fill="#6d4c41">（读到的其实是 TXBCF）</text>
+
+  <rect x="322" y="458" width="288" height="118" fill="#ffffff" stroke="#ef6c00"/>
+  <text x="336" y="478" font-size="12" font-weight="700" fill="#e65100">② 这些寄存器在 G4 上不存在</text>
+  <text x="336" y="497" font-size="10.8" fill="#37474f">SIDFC / XIDFC / RXF0C / RXF1C /</text>
+  <text x="336" y="513" font-size="10.8" fill="#37474f">RXESC / TXESC / TXEFC 全都没有，</text>
+  <text x="336" y="529" font-size="10.8" fill="#37474f">写进 reserved 区、读回 0。</text>
+  <text x="336" y="545" font-size="10.8" fill="#6d4c41">Zephyr 驱动有一张显式 remap 表，</text>
+  <text x="336" y="563" font-size="10.8" fill="#6d4c41">把这些直接标成 UNSUPPORTED</text>
+
+  <rect x="618" y="458" width="316" height="118" fill="#ffffff" stroke="#1565c0"/>
+  <text x="632" y="478" font-size="12" font-weight="700" fill="#0d47a1">③ 元素 72 B + 32 位访问</text>
+  <text x="632" y="497" font-size="10.8" fill="#37474f">按 16 B 读元素 → 读到上一轮残留旧帧：</text>
+  <text x="632" y="513" font-size="10.8" fill="#37474f">id 看着像模像样，数据全错。</text>
+  <text x="632" y="529" font-size="10.8" fill="#37474f">按字节写数据域 → 根本写不进去。</text>
+  <text x="632" y="545" font-size="10.8" fill="#6d4c41">修完：BM-03/04/05/07 全 PASS，</text>
+  <text x="632" y="563" font-size="10.8" fill="#6d4c41">RESULT 7/7 PASS</text>
+</svg>

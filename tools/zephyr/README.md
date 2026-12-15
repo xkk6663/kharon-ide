@@ -43,7 +43,7 @@ python .\tools\probe_serial.py COM11 8
 
 **删构建目录别用资源管理器 / VS Code 的「删除」**：那是 shell 删除，整棵
 `build\<芯片>\<工程>\<配置>`（几十万个小文件）会进回收站，条数一多回收站自己就打不开了
-（2026-11-18 的 113 万条目 / 52 GB 就是这么来的，见 `docs\zephyr-learn\变更记录\构建产物清理-2026-11-18.md`）。
+（2026-11-18 的 113 万条目 / 52 GB 就是这么来的）。
 要回收空间用 `clean-builds.ps1`，或 `Shift+Delete`；`.vscode\settings.json` 已把 `files.enableTrash` 关掉。
 
 > 2026-11-19 实测：本机对 `Desktop\` 下的删除做了拦截，`Directory::Delete`、`cmd rd /s /q`、
