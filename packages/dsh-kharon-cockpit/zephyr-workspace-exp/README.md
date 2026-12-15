@@ -142,8 +142,8 @@ monitor:
 ## 6. 怎么验收
 
 ```powershell
-kharon.cmd projects                                  # 工作区里有哪些工程、各自 chip / 构建状态
-kharon.cmd plan -p hello_f411                        # 零副作用：每一步会跑什么命令、卡在哪
+kharon.cmd list                                          # 环境 + 芯片包 + 工作区里有哪些工程（含 chip）
+kharon.cmd run -p hello_f411 --steps doctor,build,report --dry-run   # 零副作用看命令
 kharon.cmd run -p hello_f411 --steps doctor,build,report
 kharon.cmd run -p hello_f411 --steps flash,debug_verify,monitor   # 有板子时
 ```

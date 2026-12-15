@@ -5,6 +5,19 @@
 
 ---
 
+## [1.0.1] — 2026-12-15
+
+1.0.0 发布后 10 分钟内的随包文档修正（代码无变化，骨架里的源文件与 1.0.0 逐字节相同）。
+
+### 修复
+
+- `zephyr-workspace-exp/README.md` 验收段落里两条命令名写错：`kharon.cmd projects` → `kharon.cmd list`、
+  `kharon.cmd plan -p X` → `kharon.cmd run -p X --steps … --dry-run`（CLI 从来没有 `projects` / `plan` 子命令）。
+- 骨架里删掉 `elab-app-common/.gitignore` 与 `kharon-boards/.gitignore`（`build/ *.o *.obj` 三条）：
+  npm 打包会剥掉任何 `.gitignore`，两份清单必须与包内一致；这几条在 `gitignore` 根规则里已覆盖。
+
+---
+
 ## [1.0.0] — 2026-12-15
 
 **DSH 插件 `dsh-kharon-cockpit` 首个正式版。** 一个插件，让 agent 接管任意芯片的嵌入式开发：

@@ -1,6 +1,0 @@
-build/
-*.o
-*.obj
-*.elf
-*.map
-*.bin

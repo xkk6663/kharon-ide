@@ -13,8 +13,11 @@
 /.kharon/
 
 # 构建产物
-/build/
-/build-*/
+#（`build/` 不带前导斜杠 = 任意层级都忽略：工作区根、applications/*/build、kharon-boards/build …）
+build/
+build-*/
+*.o
+*.obj
 *.log
 *.bin
 *.hex
