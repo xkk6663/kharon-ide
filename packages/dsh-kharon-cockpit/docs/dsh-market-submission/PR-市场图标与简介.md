@@ -4,8 +4,11 @@
 **改动文件**：`data/plugins/xkk6663__kharon-ide--packages-dsh-kharon-cockpit.yml`（新建）
 **来源备份**：本仓 `packages/dsh-kharon-cockpit/docs/dsh-market-submission/xkk6663__kharon-ide--packages-dsh-kharon-cockpit.yml`
 
-> **状态（2026-12-15 已提交）**：[awesome-dsh-plugin#23405](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/23405) 已开，
-> 1 个文件 +7 行，`mergeable`。门禁 `gate` 排队中，按规则不催、不动分支。
+> **状态（2026-12-16 复核）**：[awesome-dsh-plugin#23405](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/23405)
+> 仍 open，1 个文件 +7 行，门禁 `gate` **success**，`mergeable_state=clean`，无 reviewer 意见。
+> PR 描述已更新到 `1.1.2` / 13 个 MCP 工具（含 `kharon_workspace` 与工作区切换/新端口实例）。
+> 合并需要该仓写权限（本机令牌身份 `xkk6663`，对上游只有读权限，merge API 返回 404），
+> 按规则不催、不动分支，等维护者处理。
 > **本目录里的 yml 就是实际提交的那份**（短描述）；下面第 3 节曾写过一版更长的描述，已按提交版收敛。
 
 ## 改了什么
@@ -54,7 +57,7 @@ description:
 - **设备树 / Kconfig / RAM-FLASH 用量**、只读工作区树，数据来自真实构建产物
 - 写级调用走宿主审批闸（L2/L3 弹卡、L0 只读直通），证据轨留痕
 
-**没有写进去的**：任何版本号、性能数字、评测口径之外的承诺。当前版本 `1.1.1`；`1.0.1` 及之前的 tarball 里仍是**长描述**，下次发版才换成上面这两行。
+**没有写进去的**：任何版本号、性能数字、评测口径之外的承诺（PR 描述里只写"已发布到 npm 的版本号"这一事实，随发版更新）。
 
 ## 前置条件（合并顺序，别搞反）
 
