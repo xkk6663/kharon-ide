@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="kharon cockpit">
+  <!-- DSH 插件图标（与 packages/dsh-elab-cockpit/icon.svg 同一家族：暗底圆角方块 + 线条标记）。
+       底色沿用家族底色 #17202e；标记色取自本插件面板的真实令牌（src/client/theme.ts）：
+         · 三层层条 = kharon-accent 的兜底值 #185fa5（theme.ts 第 76 行）
+         · 箭头    = 暗色 ANSI blue #7fb4e8（theme.ts 第 18 行），保证「上升」在暗底上读得出来
+       造型：左下三层堆叠（宿主 → 契约 → provider，自下而上逐层收窄），
+       右侧一条直上箭头 —— 同一份事实从底层一路穿到顶层。
+       48px 下最细笔画 4.5px（层条是 5px 高的实心圆角条），没有细于 3px 的笔画。
+       ★ XML 注释不允许出现连续两个减号，所以上面写变量名时省掉了 CSS 前缀。 -->
+  <rect x="0" y="0" width="48" height="48" rx="12" fill="#17202e"/>
+  <g fill="#185fa5">
+    <rect x="6" y="30" width="22" height="5" rx="2.5"/>
+    <rect x="6" y="22" width="17" height="5" rx="2.5"/>
+    <rect x="6" y="14" width="12" height="5" rx="2.5"/>
+  </g>
+  <g fill="none" stroke="#7fb4e8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M31.5 37.5 L38.5 18.5"/>
+    <path d="M33.5 18 L38.5 13 L43.5 18"/>
+  </g>
+</svg>

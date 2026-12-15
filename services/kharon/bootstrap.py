@@ -7,6 +7,24 @@
     kharon bootstrap --json          # 体检结果机读
     kharon bootstrap --write-local   # 把检测到的 SDK 路径写入 host.local.yaml
 
+    kharon bootstrap --full          # 上面全部 + 环境包（Zephyr SDK / 工具链）下载
+    kharon bootstrap --env           # 只下载环境包（SDK + 工具链），不碰 venv/工作区
+    kharon bootstrap --sdk           # 只处理 Zephyr SDK
+    kharon bootstrap --tools         # 只处理 arm-gcc / cmake / ninja / openocd
+    kharon bootstrap --full --dry-run  # 只打印计划：不发网络请求、不写盘
+
+环境包（``--full`` / ``--env`` / ``--sdk`` / ``--tools``）
+--------------------------------------------------------
+清单在 ``services/kharon/envpacks.json``（schema 1，与 DSH 插件的 envpacks 同构），
+只记官方直链 + sha256 + 注入口径；二进制一律现下，不入库。落点
+``%USERPROFILE%\\.kharon\\env\\<packId>\\<toolId>``（``KHARON_ENV_ROOT`` 可覆盖），
+下载后流式校验 sha256（清单留空 = 首次记录 TOFU 并警告）、解压、跑一次
+``--version`` 探测，最后把路径写进 ``kharon.local.yaml``（Config 里优先级最高、
+已在 .gitignore 的本机覆盖），内核 ``elab`` 下次读 host 就吃到。
+
+7z / .exe 安装器（如 Zephyr SDK）**不硬解**：下载 + 校验 + 打印"请运行安装器"
+后标记为跳过 —— 假装成功比报错更贵。
+
 通道语义
 --------
 - ``learning``：跟 Zephyr 教程/官方文档一致。``west init`` 不钉分支，``west update``
@@ -22,10 +40,18 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import platform
+import shutil
 import subprocess
 import sys
+import unicodedata
+import urllib.parse
+import urllib.request
+import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from kharon import roots
@@ -424,11 +450,12 @@ def collect(channel: str) -> list[dict]:
     z = tools.get("zephyr") or {}
     sdk = _resolve(z.get("sdk"))
     add("zephyr.sdk", bool(sdk) and Path(sdk).is_dir(), sdk or "未声明",
-        f"{_fix(py)} --write-local  # 或设置 ZEPHYR_SDK_INSTALL_DIR")
+        f"{_fix(py)} --full  # 下载清单里的 SDK/工具链；或 --write-local 只写已有路径")
     for key in ("cmake", "ninja", "ccache"):
         path = _resolve((tools.get(key) or {}).get("path"))
         add(f"tool.{key}", bool(path) and Path(path).is_file(), path or "未声明",
-            f"{py} -m pip install {key}" if key != "ccache" else "安装 ccache 后重跑检查")
+            (f"{_fix(py)} --tools  # 或 {py} -m pip install {key}"
+             if key != "ccache" else "安装 ccache 后重跑检查"))
 
     # 7. 本地补丁（patches/zephyr/*.patch 必须全部已重放，否则构建结果与登记不符）
     pfiles = _patches()
@@ -492,6 +519,540 @@ def write_local() -> int:
     out = ROOT / "host.local.yaml"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"[kharon] 已写入 {out.relative_to(ROOT)}")
+    return 0
+
+
+# ── 环境包：Zephyr SDK / 工具链下载（--full / --env / --sdk / --tools）──────
+#
+# 为什么放在 kharon 而不是 elab 内核：下载 / 校验 / 解压是**安装器**行为，
+# 内核只读主机事实源。装完把路径写进 kharon.local.yaml（Config 里优先级最高、
+# 且已在 .gitignore 的本机覆盖），内核下次读 host 就吃到，不必改 profile。
+#
+# 清单与 DSH 插件的 envpacks/manifest.json 同构：两边共用同一批已实机校验的
+# 直链与 sha256，kharon 只是换了自己的落点根。
+
+ENVPACKS = ROOT / "services" / "kharon" / "envpacks.json"
+ENV_ROOT_ENV = "KHARON_ENV_ROOT"
+HOST_OVERLAY = ROOT / "kharon.local.yaml"
+ENV_STATE_NAME = "env-state.json"
+
+#: 环境包 ``env`` 里的变量名 → host 键（**按 Host 现有口径**，见 elab.core.config）。
+#: 刻意不做"猜键"：对不上的变量落到 host 的 ``env:`` 段 —— 宁可少一个生效点，
+#: 也不要悄悄写到内核不读的地方。
+ENV_TO_HOST_KEY = {
+    "ELAB_ARM_GCC_ROOT": ("toolchains", "arm-none-eabi", "root"),
+    "ELAB_CMAKE": ("tools", "cmake", "path"),
+    "ELAB_NINJA": ("tools", "ninja", "path"),
+    "ELAB_OPENOCD": ("tools", "openocd", "path"),
+    "ELAB_OPENOCD_SCRIPTS": ("tools", "openocd", "scripts"),
+    "ZEPHYR_SDK_INSTALL_DIR": ("tools", "zephyr", "sdk"),
+}
+
+
+class EnvPackError(RuntimeError):
+    """环境包清单 / 安装的可预期错误（用户可修复）。"""
+
+
+def _posix(path) -> str:
+    return str(path).replace("\\", "/")
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _env_root() -> Path:
+    """工具解压根：``%USERPROFILE%\\.kharon\\env``（``KHARON_ENV_ROOT`` 可覆盖，测试指向 tmp）。"""
+    raw = (os.environ.get(ENV_ROOT_ENV) or "").strip()
+    return Path(raw).expanduser() if raw else Path.home() / ".kharon" / "env"
+
+
+def _platform_key() -> str:
+    """平台键（与 DSH 那份清单同名：``win32-x64`` / ``linux-x64`` …）。"""
+    if os.name == "nt":
+        os_key = "win32"
+    elif sys.platform == "darwin":
+        os_key = "darwin"
+    else:
+        os_key = "linux"
+    machine = platform.machine().lower()
+    arch = {"amd64": "x64", "x86_64": "x64",
+            "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
+    return f"{os_key}-{arch}"
+
+
+def load_envpacks(path: Path | None = None) -> dict:
+    p = Path(path or ENVPACKS)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise EnvPackError(f"环境包清单不可用：{p}（{exc}）") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("packs"), list):
+        raise EnvPackError(f"环境包清单格式不对（缺 packs[]）：{p}")
+    return data
+
+
+def find_pack(manifest: dict, key: str = "") -> dict | None:
+    want = key or _platform_key()
+    for pack in manifest.get("packs") or []:
+        if isinstance(pack, dict) and str(pack.get("id") or "") == want:
+            return pack
+    return None
+
+
+def select_tools(pack: dict, mode: str = "all") -> list[dict]:
+    """``mode``：``all`` / ``sdk``（只 kind=sdk）/ ``tools``（其余）。"""
+    tools = [t for t in (pack.get("tools") or [])
+             if isinstance(t, dict) and t.get("id")]
+    if mode == "sdk":
+        return [t for t in tools if t.get("kind") == "sdk"]
+    if mode == "tools":
+        return [t for t in tools if t.get("kind") != "sdk"]
+    return tools
+
+
+def _env_state_path(pack_id: str) -> Path:
+    return _env_root() / pack_id / ENV_STATE_NAME
+
+
+def _read_env_state(pack_id: str) -> dict:
+    try:
+        data = json.loads(_env_state_path(pack_id).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_env_state(pack_id: str, state: dict) -> None:
+    path = _env_state_path(pack_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+
+
+def _tool_root(pack_id: str, tool_id: str) -> Path:
+    return _env_root() / pack_id / tool_id
+
+
+def _installed_record(pack_id: str, tool: dict, state: dict) -> dict | None:
+    """已装且版本 / 直链都没变才算就绪（目录在但内容不是这一版要重装）。"""
+    rec = (state.get("tools") or {}).get(str(tool.get("id")))
+    if not isinstance(rec, dict):
+        return None
+    if rec.get("version") != tool.get("version") or rec.get("sourceUrl") != tool.get("url"):
+        return None
+    target = Path(str(rec.get("root") or _tool_root(pack_id, str(tool["id"]))))
+    return rec if target.exists() else None
+
+
+def _archive_suffix(url: str) -> str:
+    suffix = Path(urllib.parse.urlparse(url).path).suffix.lower()
+    return suffix or ".zip"
+
+
+def _download_once(url: str, dest: Path, timeout: int = 60) -> tuple[bool, str, str]:
+    """流式写盘 + 边写边算 sha256（不把整个包读进内存）。
+
+    另外核一次 ``Content-Length``：连接被中途掐断时 ``read(n)`` 只会"少给"，
+    不会报错 —— 而清单里 TOFU（sha256 留空）的条目会把这种半截文件当成
+    合法产物记录下来，必须在这里挡住。
+    """
+    digest = hashlib.sha256()
+    received = 0
+    req = urllib.request.Request(url, headers={"User-Agent": "kharon-bootstrap"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp, dest.open("wb") as out:
+        expect = (resp.headers.get("Content-Length") or "").strip()
+        while True:
+            chunk = resp.read(1 << 20)
+            if not chunk:
+                break
+            received += len(chunk)
+            digest.update(chunk)
+            out.write(chunk)
+    if expect.isdigit() and int(expect) != received:
+        raise OSError(f"连接提前结束：收到 {received}/{expect} 字节")
+    return True, "", digest.hexdigest()
+
+
+def _download(url: str, dest: Path) -> tuple[bool, str, str]:
+    """下载（失败重试一次）；任何失败都删掉半成品。
+
+    为什么重试一次：代理链路上首个连接被掐断很常见（ECONNRESET / IncompleteRead），
+    重跑就好。为什么必须删半成品：留着会让下一次 sha256 校验把"坏文件"判成
+    "版本对不上"，把排查引到错误方向。
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    last: tuple[bool, str, str] = (False, "未开始", "")
+    for _ in range(2):
+        try:
+            last = _download_once(url, dest)
+        except Exception as exc:                     # noqa: BLE001 —— 网络栈异常类型跨版本不一
+            last = (False, f"{type(exc).__name__}: {exc}", "")
+        if last[0]:
+            return last
+        try:
+            dest.unlink()
+        except OSError:
+            pass
+    return last
+
+
+def _unwrap_single_dir(root: Path) -> Path:
+    """解压后若只有唯一顶层目录（上游归档惯例），逐层下探（最多 3 层）。"""
+    cur = root
+    for _ in range(3):
+        entries = list(cur.iterdir())
+        if len(entries) != 1 or not entries[0].is_dir():
+            break
+        cur = entries[0]
+    return cur
+
+
+def _extract_zip(archive: Path, dest: Path) -> Path:
+    base = dest.resolve()
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.infolist():
+            # 归档来自网络：先确认每个条目都落在 dest 内（防 ../ 跳出）
+            if not (dest / member.filename).resolve().is_relative_to(base):
+                raise EnvPackError(f"归档条目跳出了解压目录：{member.filename}")
+        zf.extractall(dest)
+    return _unwrap_single_dir(dest)
+
+
+def _probe(root: Path, probe) -> str:
+    """按清单跑一次 ``--version``；失败只返回空串（不让安装失败）。"""
+    items = [str(x) for x in (probe or []) if str(x)]
+    if not items:
+        return ""
+    exe = root / items[0]
+    if not exe.exists():
+        return ""
+    _rc, out = _run([str(exe), *items[1:]], timeout=60)
+    lines = (out or "").strip().splitlines()
+    return lines[0][:160] if lines else ""
+
+
+def _expand(value, root) -> str:
+    return str(value).replace("${root}", _posix(root))
+
+
+def _install_tool(pack_id: str, tool: dict, log=print) -> dict:
+    """下载 → 校验 → 解压 → 探测；返回一条状态记录（不抛异常，失败也给可执行提示）。"""
+    tid = str(tool["id"])
+    label = str(tool.get("label") or tid)
+    url = str(tool.get("url") or "")
+    root = _tool_root(pack_id, tid)
+    base_row = {"id": tid, "label": label, "version": str(tool.get("version") or ""),
+                "dest": _posix(root), "sourceUrl": url}
+    if not url:
+        return {**base_row, "status": "失败", "error": "清单缺 url",
+                "fix": f"在 {_posix(ENVPACKS)} 补上官方直链"}
+
+    archive = root.parent / f"{tid}{_archive_suffix(url)}"
+    part = archive.with_name(archive.name + ".part")
+    log(f"[kharon] 下载 {label} {tool.get('version', '')} → {_posix(archive)}")
+    ok, err, got = _download(url, part)
+    if not ok:
+        return {**base_row, "status": "失败", "error": f"下载失败：{err}",
+                "fix": (f"重试 kharon bootstrap --env；或手动下载 {url} "
+                        f"放到 {_posix(root.parent)}")}
+
+    want = str(tool.get("sha256") or "").strip().lower()
+    warnings: list[str] = []
+    if want and want != got:
+        part.unlink(missing_ok=True)
+        return {**base_row, "status": "失败",
+                "error": f"sha256 不匹配：期望 {want}，实际 {got}（下载文件已删除，未解压）",
+                "fix": "确认上游版本没被替换；改 envpacks.json 的 url/version 后重试"}
+    if not want:
+        warnings.append(f"{label} 清单未钉 sha256，已按首次下载记录（TOFU）：{got}；"
+                        f"核对后写回 envpacks.json 即变成硬校验")
+    os.replace(part, archive)
+
+    if tool.get("install") == "manual":
+        # 7z / .exe 安装器：标准库解不了，也不能假装解了 —— 交给人工，并留档不重复下载。
+        hint = str(tool.get("hint") or "")
+        log(f"[kharon] {label} 需要人工安装：请运行 {_posix(archive)}"
+            + (f"（{hint}）" if hint else ""))
+        return {**base_row, "status": "跳过", "manual": True,
+                "root": _posix(archive), "sha256": got, "verified": bool(want),
+                "probeVersion": "", "warnings": warnings}
+
+    log(f"[kharon] 解压 {label} → {_posix(root)}")
+    shutil.rmtree(root, ignore_errors=True)
+    try:
+        base = _extract_zip(archive, root)
+    except (OSError, zipfile.BadZipFile, EnvPackError) as exc:
+        archive.unlink(missing_ok=True)
+        shutil.rmtree(root, ignore_errors=True)
+        return {**base_row, "status": "失败", "error": f"解压失败：{exc}",
+                "fix": f"删除 {_posix(root)} 后重试；仍失败请手动解压 {url}"}
+    archive.unlink(missing_ok=True)                  # 归档不留：重装会重新下载（磁盘友好）
+
+    version_text = _probe(base, tool.get("probe") or [])
+    if tool.get("probe") and not version_text:
+        warnings.append(f"{label} 已解压但版本探测失败（{(tool.get('probe') or ['?'])[0]}）"
+                        f"—— 可能缺运行库，编译时再确认")
+    return {**base_row, "status": "新装", "root": _posix(base),
+            "sha256": got, "verified": bool(want),
+            "probeVersion": version_text, "warnings": warnings}
+
+
+def _env_from_records(pack: dict, records: dict[str, dict]) -> dict[str, str]:
+    """只把"真的解压到位"的工具映射成环境变量（manual / 失败的不注入）。"""
+    env: dict[str, str] = {}
+    for tool in pack.get("tools") or []:
+        rec = records.get(str((tool or {}).get("id")))
+        if not rec or rec.get("manual") or rec.get("status") == "失败":
+            continue
+        root = str(rec.get("root") or "")
+        if not root:
+            continue
+        for name, tpl in (tool.get("env") or {}).items():
+            env[str(name)] = _expand(tpl, root)
+    return env
+
+
+def _env_host_tree(env: dict[str, str]) -> dict:
+    """env 变量名 → host 树；对不上的变量落到 ``env:`` 段。"""
+    tree: dict = {}
+    for name, value in env.items():
+        key_path = ENV_TO_HOST_KEY.get(name)
+        if key_path is None:
+            tree.setdefault("env", {})[name] = value
+            continue
+        node = tree
+        for part in key_path[:-1]:
+            child = node.get(part)
+            if not isinstance(child, dict):
+                child = {}
+                node[part] = child
+            node = child
+        node[key_path[-1]] = value
+    return tree
+
+
+def _yaml_scalar(value) -> str:
+    s = _posix(value)
+    if s == "" or s != s.strip() or "#" in s or s.startswith(("{", "[", "-", "&", "*")):
+        return "'" + s.replace("'", "''") + "'"
+    return s
+
+
+def _dump_yaml(node: dict, indent: int = 0) -> list[str]:
+    pad = "  " * indent
+    lines: list[str] = []
+    for key, value in node.items():
+        if isinstance(value, dict):
+            if not value:
+                lines.append(f"{pad}{key}: {{}}")
+                continue
+            lines.append(f"{pad}{key}:")
+            lines += _dump_yaml(value, indent + 1)
+        else:
+            lines.append(f"{pad}{key}: {_yaml_scalar(value)}")
+    return lines
+
+
+def write_host_env(env: dict[str, str], path: Path | None = None) -> Path:
+    """把环境包的路径写进 ``kharon.local.yaml``（内核 host 视图的最高优先级覆盖）。
+
+    为什么不写 ``host.local.yaml``：那份是人工维护、带注释的（本机 SDK / 探针 /
+    串口都在里面），而仓库自带的 YAML 只有读取器 —— 整份重写会把注释与人工分组
+    一起丢掉。``Config.host`` 早已把 ``kharon.local.yaml`` 定为"bootstrap 的产物、
+    优先级最高"，写它既能让 ``elab`` 直接吃到，也不动人工文件。
+    """
+    from elab import _yaml
+    from elab.core.config import deep_merge
+
+    out = Path(path or HOST_OVERLAY)
+    old: dict = {}
+    if out.is_file():
+        try:
+            loaded = _yaml.load_file(out) or {}
+            old = loaded if isinstance(loaded, dict) else {}
+        except Exception:                            # noqa: BLE001 —— 旧文件坏了就整体重建
+            old = {}
+    tree = deep_merge(old, _env_host_tree(env))
+    lines = [
+        "# 由 `kharon bootstrap --env / --full` 生成（本机路径，.gitignore 已忽略）",
+        "# 清单：services/kharon/envpacks.json；工具解到 <KHARON_ENV_ROOT>/<packId>/<toolId>",
+        "# 只放下载来的工具；SDK 安装位置 / 探针 / 串口这些手写事实归 host.local.yaml。",
+        "# 注意：本文件优先级高于 host.local.yaml（Config 的 kharon.local.yaml 覆盖），",
+        "# 要手改或让 host.local.yaml 生效，删掉本文件（下一条 bootstrap 会重建）。",
+    ]
+    lines += _dump_yaml(tree)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
+def _cjk_width(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in text)
+
+
+def _pad(text: str, width: int) -> str:
+    return text + " " * max(0, width - _cjk_width(text))
+
+
+def print_env_table(rows: list[dict]) -> None:
+    """末尾清单：工具 / 版本 / 状态 / 落点（状态只有 已就绪|新装|跳过|失败）。"""
+    table = [("工具", "版本", "状态", "落点")]
+    for r in rows:
+        table.append((str(r.get("label") or r.get("id") or ""),
+                      str(r.get("version") or "-"),
+                      str(r.get("status") or "-"),
+                      str(r.get("root") or r.get("dest") or "-")))
+    widths = [max(_cjk_width(row[i]) for row in table) for i in range(4)]
+    for idx, row in enumerate(table):
+        print("  " + "  ".join(_pad(cell, widths[i])
+                               for i, cell in enumerate(row)).rstrip())
+        if idx == 0:
+            print("  " + "  ".join("-" * w for w in widths))
+
+
+def _row(pack_id: str, tool: dict, rec: dict | None, status: str) -> dict:
+    tid = str(tool["id"])
+    root = _tool_root(pack_id, tid)
+    return {"id": tid, "label": str(tool.get("label") or tid),
+            "version": str(tool.get("version") or ""), "url": str(tool.get("url") or ""),
+            "sha256": str(tool.get("sha256") or ""), "sizeHintMB": tool.get("sizeHintMB") or 0,
+            "dest": _posix(root), "status": status,
+            "installed": rec is not None, "needsDownload": rec is None,
+            "manual": bool(tool.get("install") == "manual"),
+            "path": list(tool.get("path") or []),
+            "root": str((rec or {}).get("root") or "")}
+
+
+def _print_plan_row(row: dict) -> None:
+    """--dry-run 的逐工具计划：id/版本/URL/落点/是否已装/是否需要下载。"""
+    print(f"  - {row['id']} {row['version']}  "
+          f"已装={'是' if row['installed'] else '否'} "
+          f"需下载={'是' if row['needsDownload'] else '否'}"
+          f"（约 {row['sizeHintMB']} MB）")
+    print(f"      url : {row['url'] or '(清单缺 url)'}")
+    print(f"      落点: {row['dest']}"
+          + ("（需人工运行安装器）" if row["manual"] else ""))
+
+
+def install_env(mode: str = "all", dry_run: bool = False,
+                log=print, quiet: bool = False, show_table: bool = True) -> dict:
+    """装环境包：已装跳过 → 下载 → sha256 → 解压 → 探测 → 写状态 + host。"""
+    manifest = load_envpacks()
+    pack = find_pack(manifest)
+    if pack is None:
+        raise EnvPackError(
+            f"清单里没有当前平台的环境包（{_platform_key()}）："
+            f"{_posix(ENVPACKS)} 只列了 "
+            f"{', '.join(str(p.get('id')) for p in manifest.get('packs') or [])}")
+    pack_id = str(pack.get("id"))
+    tools = select_tools(pack, mode or "all")
+    if not tools:
+        raise EnvPackError(f"环境包 {pack_id} 里没有 {mode} 对应的工具")
+
+    say = log if not quiet else (lambda *a, **k: None)
+    state = _read_env_state(pack_id)
+    records: dict[str, dict] = {}
+    rows: list[dict] = []
+    if dry_run and not quiet:
+        total = sum(int(t.get("sizeHintMB") or 0) for t in tools)
+        print(f"[kharon] 环境包 {pack_id} → {_posix(_env_root())}"
+              f"（{len(tools)} 个工具，全量约 {total} MB）")
+
+    for tool in tools:
+        tid = str(tool["id"])
+        prev = _installed_record(pack_id, tool, state)
+        if prev is not None:
+            records[tid] = prev
+            row = _row(pack_id, tool, prev,
+                       "跳过" if prev.get("manual") else "已就绪")
+            rows.append(row)
+            say(f"[kharon] {tool.get('label') or tid} {tool.get('version', '')} 已就绪，跳过")
+            if prev.get("manual"):
+                print(f"[kharon] {tool.get('label') or tid} 仍需人工安装：{prev.get('root')}",
+                      file=sys.stderr)
+            if dry_run and not quiet:
+                _print_plan_row(row)
+            continue
+        if dry_run:
+            row = _row(pack_id, tool, None, "需下载")
+            rows.append(row)
+            if not quiet:
+                _print_plan_row(row)
+            continue
+        rec = _install_tool(pack_id, tool, log=say)
+        records[tid] = rec
+        status = ("跳过" if rec.get("manual")
+                  else "失败" if rec.get("status") == "失败" else "新装")
+        rows.append(_row(pack_id, tool, rec, status))
+        if rec.get("status") == "失败":
+            print(f"[kharon] ✗ {rec.get('label')}: {rec.get('error')}", file=sys.stderr)
+            if rec.get("fix"):
+                print(f"[kharon]   修复：{rec['fix']}", file=sys.stderr)
+        for warn in rec.get("warnings") or []:
+            print(f"[kharon] ! {warn}", file=sys.stderr)
+        if rec.get("probeVersion"):
+            say(f"[kharon]   {rec['probeVersion']}")
+
+    env: dict[str, str] = {}
+    if not dry_run:
+        # 失败的记录不落状态（下次重试），其余的合并进 env-state.json
+        keep = {tid: rec for tid, rec in records.items() if rec.get("status") != "失败"}
+        merged = dict(state.get("tools") or {})
+        merged.update(keep)
+        _write_env_state(pack_id, {"packId": pack_id, "updatedAt": _now(),
+                                   "tools": merged})
+        env = _env_from_records(pack, keep)
+        if env:
+            written = write_host_env(env)
+            say(f"[kharon] 已写入 host 覆盖：{_posix(written)}（{len(env)} 个变量）")
+
+    if show_table:
+        print_env_table(rows)
+    return {"pack": pack_id, "dryRun": dry_run, "rows": rows, "env": env,
+            "ok": all(r["status"] != "失败" for r in rows)}
+
+
+def _env_mode(args) -> str:
+    if args.sdk:
+        return "sdk"
+    if args.tools:
+        return "tools"
+    if args.env_only or args.full:
+        return "all"
+    return ""
+
+
+def dry_run(channel: str, want_ws: bool, mode: str, as_json: bool = False) -> int:
+    """只打印计划：**不发网络请求、不写盘**（--dry-run 的全部职责）。"""
+    plan: dict = {"ok": True, "dryRun": True, "channel": channel, "env": {}}
+    if want_ws:
+        plan["workspace"] = [
+            {"step": "venv", "path": _posix(_venv_python()),
+             "ready": _venv_python().is_file()},
+            {"step": "workspace", "path": _posix(WEST),
+             "ready": _workspace_exists()},
+        ]
+    if as_json:
+        try:
+            plan["env"] = install_env(mode=mode or "all", dry_run=True,
+                                      quiet=True, show_table=False)
+        except EnvPackError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)},
+                             ensure_ascii=False, indent=2))
+            return 1
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+        return 0
+
+    print(f"[kharon] 计划（--dry-run：不发网络请求、不写任何文件）；通道={channel}")
+    for item in plan.get("workspace") or []:
+        print(f"  [{'ok' if item['ready'] else '!!'}] {item['step']:<10} {item['path']}")
+    if not mode:
+        print("  （本次只要工作区：环境包需 --full / --env / --sdk / --tools）")
+    try:
+        plan["env"] = install_env(mode=mode or "all", dry_run=True)
+    except EnvPackError as exc:
+        print(f"[kharon] {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -611,11 +1172,22 @@ def apply(channel: str, offline: bool) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         prog="kharon bootstrap",
-        description="Zephyr 工作区引导（learning 全量跟随上游 / pinned 模块闭包复现）")
+        description="Zephyr 工作区引导（learning 全量跟随上游 / pinned 模块闭包复现）"
+                    " + 环境包（Zephyr SDK / 工具链）下载")
     ap.add_argument("--check", action="store_true", help="只读体检（默认行为）")
     ap.add_argument("--offline", action="store_true", help="只用本机已有目录，不联网")
     ap.add_argument("--write-local", action="store_true", dest="write_local",
                     help="把检测到的 SDK 路径写入 host.local.yaml")
+    ap.add_argument("--full", action="store_true",
+                    help="venv + west 工作区 + 环境包（Zephyr SDK / 工具链）")
+    ap.add_argument("--env", action="store_true", dest="env_only",
+                    help="只下载环境包（SDK + 工具链），不碰 venv / 工作区")
+    ap.add_argument("--sdk", action="store_true",
+                    help="只处理 Zephyr SDK（清单里 kind=sdk 的项）")
+    ap.add_argument("--tools", action="store_true",
+                    help="只处理工具链（arm-gcc / cmake / ninja / openocd）")
+    ap.add_argument("--dry-run", action="store_true", dest="dry_run",
+                    help="只打印计划：不发网络请求、不写盘")
     ap.add_argument("--json", action="store_true", help="机读输出")
     channel_group = ap.add_mutually_exclusive_group()
     channel_group.add_argument(
@@ -632,16 +1204,59 @@ def main(argv=None) -> int:
     explicit = LEARNING if args.learning else PINNED if args.pinned else ""
     channel = _resolve_channel(explicit)
 
-    if not args.check and not args.offline:
+    mode = _env_mode(args)
+    # 工作区侧（venv / west / 体检）在默认、--full、--check 下都要走；
+    # --env / --sdk / --tools 是"只补工具链"，不该被"先拉 1.1G 上游"挡在门口。
+    do_ws = not (args.env_only or args.sdk or args.tools)
+    # --check 与 --offline 都只读：只做体检，不动盘。
+    apply_ws = do_ws and not (args.check or args.offline)
+
+    if args.dry_run:
+        return dry_run(channel, do_ws, mode, as_json=args.json)
+
+    # 环境包先装、工作区后拉：apply() 结尾的体检会用到 SDK / cmake，
+    # 先装完再体检，报出来的才是"真缺"而不是"还没下载"。
+    env_result: dict = {}
+    if mode and args.check:
+        print("[kharon] --check 只做只读体检：跳过环境包下载（去掉 --check，"
+              "或用 --dry-run 先看计划）", file=sys.stderr)
+    elif mode:
+        if args.offline:
+            print("[kharon] --offline：跳过环境包（SDK / 工具链）下载", file=sys.stderr)
+        else:
+            try:
+                env_result = install_env(mode=mode, show_table=not do_ws)
+            except EnvPackError as exc:
+                print(f"[kharon] {exc}", file=sys.stderr)
+                return 1
+
+    rc = 0
+    if apply_ws:
         rc = apply(channel, offline=False)
         if rc != 0:
+            if env_result.get("rows"):
+                print()
+                print_env_table(env_result["rows"])
             return rc
+
+    if not do_ws:
+        # 只装环境包时不做工作区体检（否则满屏"缺 venv / 缺 workspace"，与本次目的无关）
+        if args.json:
+            print(json.dumps({"ok": bool(env_result.get("ok", True)),
+                              "env": env_result}, ensure_ascii=False, indent=2))
+        return 0 if env_result.get("ok", True) else 1
+
+    if env_result.get("rows"):
+        print()
+        print_env_table(env_result["rows"])
+
     checks = collect(channel)
     if args.json:
         print(json.dumps({
             "ok": all(c["ok"] for c in checks),
             "channel": channel,
             "checks": checks,
+            "env": env_result,
         }, ensure_ascii=False, indent=2))
     else:
         print(f"[kharon] 通道：{channel}")

@@ -172,6 +172,36 @@ notepad host.local.yaml      # SDK / gdb / openocd 的本机绝对路径
 .\kharon.cmd bootstrap --pinned  # pinned：钉 manifest commit + pinned_modules 闭包
 ```
 
+### 3b. 一条命令补齐 SDK 与工具链（`--full`）
+
+新机器装完 Python 之后，环境包由 `bootstrap` 自己下载，不必手动找 SDK 安装包：
+
+```powershell
+.\kharon.cmd bootstrap --full --dry-run   # 只打印计划：版本 / 直链 / 落点 / 已装没，零网络请求
+.\kharon.cmd bootstrap --full             # 真下载：venv + west 工作区 + Zephyr SDK + 工具链
+.\kharon.cmd bootstrap --sdk              # 只处理 SDK；--tools 只处理工具链
+.\kharon.cmd bootstrap --env              # 只装环境包，不动 venv / 工作区
+```
+
+清单在 `services/kharon/envpacks.json`（官方上游直链 + sha256，与 DSH 插件的环境包同构），
+解到 `%USERPROFILE%\.kharon\env\<平台>\<工具>`（`KHARON_ENV_ROOT` 可覆盖）：
+
+| 工具 | 版本 | 体积 ≈ | 落点 |
+|---|---|---|---|
+| zephyr-sdk | 0.16.8 | 1000 MB | `zephyr-sdk/`（`.7z` 安装包，需人工运行安装器） |
+| arm-gcc | 13.3.1 | 300 MB | `arm-gcc/bin/arm-none-eabi-gcc.exe` |
+| cmake | 3.28.1 | 50 MB | `cmake/bin/cmake.exe` |
+| ninja | 1.11.1 | 1 MB | `ninja/ninja.exe` |
+| openocd | 0.12.0-3 | 30 MB | `openocd/bin/openocd.exe` + `openocd/openocd/scripts` |
+
+下载后逐个校验 sha256（清单留空 = 首次记录 TOFU 并警告）、解压、跑一次 `--version` 探测，
+最后把路径写进 `kharon.local.yaml`（已 gitignore、`Config` 里优先级最高），`elab` 直接吃到——
+`host.local.yaml` 里你手写的 SDK / 探针路径不受影响。
+
+> Zephyr SDK 是 `.7z` 安装包，**不会被硬解**：`bootstrap` 只做"下载 + 校验 + 提示"，打印
+> "请运行该安装器"并把它记成"跳过"。清单当前钉 0.16.8；工作区基线是 SDK 1.0.1，换版本改
+> `envpacks.json` 的 `version`/`url` 即可（`sha256` 留空 = 首次下载 TOFU 记录）。
+
 > 当前工作区清单 `kharon-manifest/west.yml` 钉 7 个模块（含 `hal_nordic`）；仓内
 > `manifests/zephyr.west.yml` 是 2026-11-19 的 6 模块历史快照。`bootstrap` 优先读工作区清单，
 > 没有工作区时才回落到快照。
@@ -294,6 +324,8 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 # 环境
 .\kharon.cmd where
 .\kharon.cmd bootstrap --check
+.\kharon.cmd bootstrap --full --dry-run   # 环境包计划（零网络请求）
+.\kharon.cmd bootstrap --full             # venv + 工作区 + SDK + 工具链（装到 ~/.kharon/env）
 .\kharon.cmd doctor -p f411_breath
 .\kharon.cmd doctor -p f411_breath --workspace
 
@@ -388,6 +420,7 @@ provider: zephyr/west@>=1 <2
 | `cockpit/server.py` | 驾驶舱 HTTP 面 + SSE + 串口自描述 |
 | `cockpit/web/**` | 驾驶舱前端（产物在 `dist/`） |
 | `packages/cockpit-ui-core/**` | 驾驶舱前端共用组件 |
+| `packages/dsh-kharon-cockpit/**` | DSH 右栏插件（宿主，不认识 Zephyr） |
 | `providers/official/zephyr/**` | Zephyr 工具链 provider（声明式数据） |
 | `packs/official/zephyr/**` | Zephyr 框架包 / 芯片事实 |
 | `manifests/zephyr.west.yml` | west 允许清单（zephyr commit + module revisions） |

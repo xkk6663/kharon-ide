@@ -1,0 +1,17 @@
+{
+  "name": "dsh-kharon-probe",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.mjs",
+  "exports": {
+    ".": {
+      "default": "./src/index.mjs"
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

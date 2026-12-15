@@ -1,0 +1,5 @@
+# 一次性验证探针：只读 dsh-kharon-cockpit 的工具面，写完 JSON 就退出。
+# 不注册工具、不改配置、不起进程。
+- insert:
+    - id: kharon-probe
+      name: dsh-kharon-probe

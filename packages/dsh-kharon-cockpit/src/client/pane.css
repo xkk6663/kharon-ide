@@ -1,0 +1,71 @@
+/**
+ * 右栏 pane 的容器样式（本插件自己写的 CSS，构建期打进 `lib/client.js`）。
+ *
+ * 面板根要做四件事，缺一件都会出事故：
+ *   ① `container-type: size` —— 宽度档位与 `cqw/cqh` 的基准（原生样式里已不写 vh/vw，
+ *      但保留容器语义，将来加容器查询不用再改根）。
+ *   ② `overflow: hidden` + `min-height: 0` —— 内部三行（顶栏/页签/内容）靠它不撑破宿主。
+ *   ③ `box-sizing` 只作用于面板内元素 —— 宿主的全局规则不能被我们改。
+ *   ④ 滚动条/焦点环/字体只在 `.kharon-cockpit` 里生效 —— 绝不外泄。
+ *
+ * 颜色不在这里写：全部走 `theme.ts` 注入的 `--kharon-*` 令牌。
+ */
+
+.kharon-cockpit,
+.kharon-cockpit *,
+.kharon-cockpit *::before,
+.kharon-cockpit *::after {
+  box-sizing: border-box;
+}
+
+.kharon-cockpit {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  background: var(--kharon-bg-canvas);
+  color: var(--kharon-fg-primary);
+  font-family: var(--kharon-font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.kharon-cockpit :focus-visible {
+  outline: 1px solid var(--kharon-accent);
+  outline-offset: 1px;
+}
+
+.kharon-cockpit ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.kharon-cockpit ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kharon-cockpit ::-webkit-scrollbar-thumb {
+  background: var(--kharon-border-strong);
+  border-radius: 4px;
+}
+
+.kharon-cockpit ::-webkit-scrollbar-thumb:hover {
+  background: var(--kharon-fg-dimmed);
+}
+
+.kharon-cockpit button {
+  font-family: inherit;
+}
+
+.kharon-cockpit select,
+.kharon-cockpit input {
+  font-family: inherit;
+  outline: none;
+}
+
+.kharon-cockpit ::selection {
+  background: var(--kharon-btn-bg);
+}

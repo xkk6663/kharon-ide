@@ -1,0 +1,423 @@
+/**
+ * 设置页（`settings.section`）的样式。
+ *
+ * ★ 作用域纪律：本文件是**全局 CSS**（构建期只做换行归一，不做改写），
+ *   所以每条规则都必须以 `.kharon-settings` 开头 —— 一个裸 `button` / `:root`
+ *   就会改到 DSH 宿主页面。
+ *
+ * 为什么根元素同时带 `.kharon-cockpit`：颜色令牌（`--kharon-*`）由主题构建期
+ * 作用域化到 `.kharon-cockpit[data-theme]`，设置页复用它才能「有结构也有颜色」。
+ * 这里只覆盖 pane 专属的尺寸约束（100% 高、overflow:hidden、size containment）。
+ */
+
+.kharon-settings {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  container-type: inline-size;
+  padding: 2px 2px 28px;
+  color: var(--kharon-fg-primary);
+  font: var(--kharon-fs-md)/1.55 var(--kharon-font-sans);
+  background: transparent;
+}
+
+.kharon-settings * {
+  box-sizing: border-box;
+}
+
+/* ── 卡片 / 分区 ─────────────────────────────────────────────── */
+
+.kharon-settings .ks-card {
+  border: 1px solid var(--kharon-border);
+  border-radius: var(--kharon-radius-lg);
+  background: var(--kharon-bg-raised);
+  box-shadow: var(--kharon-shadow-sm);
+  overflow: hidden;
+}
+
+.kharon-settings .ks-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--kharon-border);
+  background: var(--kharon-header-grad);
+}
+
+.kharon-settings .ks-card-title {
+  font: 650 var(--kharon-fs-sm)/1.2 var(--kharon-font-sans);
+  letter-spacing: 0.02em;
+}
+
+.kharon-settings .ks-card-sub {
+  color: var(--kharon-fg-muted);
+  font: var(--kharon-fs-xs)/1.3 var(--kharon-font-sans);
+}
+
+.kharon-settings .ks-card-body {
+  padding: 12px 14px;
+}
+
+.kharon-settings .ks-card-head .ks-spacer {
+  flex: 1 1 auto;
+}
+
+/* ── 徽标 ───────────────────────────────────────────────────── */
+
+.kharon-settings .ks-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid var(--kharon-border);
+  border-radius: 999px;
+  background: var(--kharon-bg-sunken);
+  color: var(--kharon-fg-secondary);
+  font: 600 var(--kharon-fs-xs)/1.5 var(--kharon-font-mono);
+  white-space: nowrap;
+}
+
+.kharon-settings .ks-badge[data-tone='ok'] {
+  color: var(--kharon-status-ok);
+  border-color: color-mix(in srgb, var(--kharon-status-ok) 40%, transparent);
+  background: color-mix(in srgb, var(--kharon-status-ok) 10%, transparent);
+}
+
+.kharon-settings .ks-badge[data-tone='warn'] {
+  color: var(--kharon-status-run);
+  border-color: color-mix(in srgb, var(--kharon-status-run) 40%, transparent);
+  background: color-mix(in srgb, var(--kharon-status-run) 10%, transparent);
+}
+
+.kharon-settings .ks-badge[data-tone='fail'] {
+  color: var(--kharon-status-fail);
+  border-color: color-mix(in srgb, var(--kharon-status-fail) 40%, transparent);
+  background: color-mix(in srgb, var(--kharon-status-fail) 10%, transparent);
+}
+
+.kharon-settings .ks-badge[data-tone='accent'] {
+  color: var(--kharon-accent);
+  border-color: color-mix(in srgb, var(--kharon-accent) 40%, transparent);
+  background: var(--kharon-accent-bg);
+}
+
+/* ── 统计条（工具能力页 A 区） ─────────────────────────────── */
+
+.kharon-settings .ks-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.kharon-settings .ks-stat {
+  padding: 8px 10px;
+  border: 1px solid var(--kharon-border);
+  border-radius: var(--kharon-radius);
+  background: var(--kharon-bg-sunken);
+}
+
+.kharon-settings .ks-stat-label {
+  color: var(--kharon-fg-muted);
+  font: var(--kharon-fs-xs)/1.3 var(--kharon-font-sans);
+}
+
+.kharon-settings .ks-stat-value {
+  margin-top: 2px;
+  font: 650 var(--kharon-fs-lg)/1.2 var(--kharon-font-mono);
+}
+
+.kharon-settings .ks-stat[data-tone='fail'] .ks-stat-value {
+  color: var(--kharon-status-fail);
+}
+
+.kharon-settings .ks-alert {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--kharon-status-fail) 45%, transparent);
+  border-radius: var(--kharon-radius);
+  background: color-mix(in srgb, var(--kharon-status-fail) 8%, transparent);
+  color: var(--kharon-status-fail);
+  font-size: var(--kharon-fs-xs);
+}
+
+/* ── 环境总览 ───────────────────────────────────────────────── */
+
+.kharon-settings .ks-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 14px;
+}
+
+.kharon-settings .ks-fact {
+  min-width: 0;
+}
+
+.kharon-settings .ks-fact-label {
+  color: var(--kharon-fg-muted);
+  font-size: var(--kharon-fs-xs);
+}
+
+.kharon-settings .ks-fact-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--kharon-font-mono);
+  font-size: var(--kharon-fs-sm);
+}
+
+/* ── 芯片矩阵 ───────────────────────────────────────────────── */
+
+.kharon-settings .ks-scroll {
+  overflow: auto;
+  max-height: 460px;
+}
+
+.kharon-settings table.ks-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--kharon-fs-xs);
+}
+
+.kharon-settings .ks-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--kharon-border);
+  background: var(--kharon-bg-surface);
+  color: var(--kharon-fg-muted);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.kharon-settings .ks-table td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--kharon-border);
+  vertical-align: top;
+}
+
+.kharon-settings .ks-table tbody tr {
+  cursor: pointer;
+}
+
+.kharon-settings .ks-table tbody tr:hover {
+  background: var(--kharon-bg-hover);
+}
+
+.kharon-settings .ks-table tbody tr[data-active='1'] {
+  background: var(--kharon-accent-bg);
+}
+
+.kharon-settings .ks-table td[data-tone='fail'] {
+  color: var(--kharon-status-fail);
+}
+
+.kharon-settings .ks-mono {
+  font-family: var(--kharon-font-mono);
+}
+
+.kharon-settings .ks-dim {
+  color: var(--kharon-fg-muted);
+}
+
+.kharon-settings .ks-empty {
+  padding: 18px 4px;
+  color: var(--kharon-fg-muted);
+  text-align: center;
+  font-size: var(--kharon-fs-sm);
+}
+
+/* ── 主工作区树（唯一入口） ─────────────────────────────────── */
+
+.kharon-settings .ks-tree-host {
+  height: 540px;
+  border: 1px solid var(--kharon-border);
+  border-radius: var(--kharon-radius);
+  overflow: hidden;
+  container-type: size;
+}
+
+.kharon-settings .ks-tree-note {
+  margin-top: 8px;
+  color: var(--kharon-fg-muted);
+  font-size: var(--kharon-fs-xs);
+}
+
+/* ── 工具清单（B 区） ───────────────────────────────────────── */
+
+.kharon-settings .ks-group {
+  border: 1px solid var(--kharon-border);
+  border-radius: var(--kharon-radius);
+  background: var(--kharon-bg-sunken);
+  overflow: hidden;
+}
+
+.kharon-settings .ks-group + .ks-group {
+  margin-top: 8px;
+}
+
+.kharon-settings .ks-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font: 600 var(--kharon-fs-sm)/1.3 var(--kharon-font-sans);
+  list-style: none;
+}
+
+.kharon-settings .ks-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.kharon-settings .ks-group > summary::before {
+  content: '▸';
+  color: var(--kharon-fg-muted);
+  font-size: 10px;
+}
+
+.kharon-settings .ks-group[open] > summary::before {
+  content: '▾';
+}
+
+.kharon-settings .ks-tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--kharon-border);
+}
+
+.kharon-settings .ks-tool-name {
+  flex: 0 0 auto;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 var(--kharon-fs-xs)/1.6 var(--kharon-font-mono);
+}
+
+.kharon-settings .ks-tool-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--kharon-fg-muted);
+  font-size: var(--kharon-fs-xs);
+}
+
+/* ── 动作区（D 区） ─────────────────────────────────────────── */
+
+.kharon-settings .ks-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.kharon-settings .ks-btn {
+  padding: 4px 11px;
+  border: 1px solid var(--kharon-border-strong);
+  border-radius: var(--kharon-radius-sm);
+  background: var(--kharon-bg-surface);
+  color: var(--kharon-fg-primary);
+  font: 550 var(--kharon-fs-xs)/1.5 var(--kharon-font-sans);
+  cursor: pointer;
+}
+
+.kharon-settings .ks-btn:hover:not(:disabled) {
+  background: var(--kharon-bg-hover);
+}
+
+.kharon-settings .ks-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.kharon-settings .ks-btn[data-variant='danger'] {
+  color: var(--kharon-status-fail);
+  border-color: color-mix(in srgb, var(--kharon-status-fail) 45%, transparent);
+}
+
+.kharon-settings .ks-btn[data-variant='primary'] {
+  color: var(--kharon-fg-inverse);
+  border-color: transparent;
+  background: var(--kharon-accent-grad);
+}
+
+.kharon-settings .ks-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--kharon-border);
+  border-radius: 999px;
+  background: var(--kharon-bg-surface);
+  font: var(--kharon-fs-xs)/1.6 var(--kharon-font-mono);
+  cursor: pointer;
+}
+
+.kharon-settings .ks-check input {
+  margin: 0;
+}
+
+.kharon-settings .ks-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.kharon-settings .ks-notice {
+  margin-top: 8px;
+  color: var(--kharon-fg-muted);
+  font-size: var(--kharon-fs-xs);
+}
+
+.kharon-settings .ks-notice[data-tone='fail'] {
+  color: var(--kharon-status-fail);
+}
+
+.kharon-settings .ks-notice[data-tone='ok'] {
+  color: var(--kharon-status-ok);
+}
+
+.kharon-settings .ks-audit {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px dashed var(--kharon-border);
+  border-radius: var(--kharon-radius);
+  background: var(--kharon-bg-code);
+  font: var(--kharon-fs-xs)/1.7 var(--kharon-font-mono);
+  color: var(--kharon-fg-muted);
+  max-height: 150px;
+  overflow: auto;
+}
+
+.kharon-settings .ks-audit-line {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.kharon-settings .ks-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.kharon-settings .ks-error {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--kharon-status-fail) 40%, transparent);
+  border-radius: var(--kharon-radius);
+  background: color-mix(in srgb, var(--kharon-status-fail) 8%, transparent);
+  color: var(--kharon-status-fail);
+  font-size: var(--kharon-fs-xs);
+  white-space: pre-wrap;
+}

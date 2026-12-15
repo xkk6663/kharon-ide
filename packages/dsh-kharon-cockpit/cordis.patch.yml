@@ -1,0 +1,24 @@
+# dsh-kharon-cockpit —— DSH bundle patch
+#
+# 安装：dsh plugin --profile desktop add link:<本目录绝对路径>
+#
+# 只做一件事：把本插件插入 profile 的配置树。
+#
+# config 字段（都可省略，缺省值见 src/index.mjs）：
+#   port        默认根的内核端口，缺省 8334（8334 是单例，探活失败才按需拉起）；
+#               其它 IDE 根由稳定哈希落 8340–8399，占用顺延（src/roots.mjs）
+#   idleKillSec 插件自己拉起的内核空闲多久后回收，缺省 1800
+#   ideRoot     显式指定 IDE 根。★ 会话根**优先**于它（工程由 DSH 打开的工作区决定，
+#               §3.5.2）；它只是「这台机器上一般用哪套环境」的部署级兜底
+#   bridge      false = 不接 MCP 桥（只留兜底工具），缺省 true
+#   routes      false = 不注册 /kharon/api 前缀路由，缺省 true
+#
+# ⚠ cordis id 与 npm 包名必须全小写 `dsh-kharon-cockpit`（npm 禁大写包名；
+#    id 与包名不一致会导致插件装不上）。
+
+- insert:
+    - id: dsh-kharon-cockpit
+      name: dsh-kharon-cockpit
+      config:
+        port: 8334
+        idleKillSec: 1800

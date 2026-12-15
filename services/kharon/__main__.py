@@ -16,7 +16,8 @@
 
 它不做的事（刻意）：
   * 不 ``west update``（联网、改模块状态，是人的决定）；
-  * 不装主机工具（SDK / cmake / ninja 由人装，路径写进 host.yaml）；
+  * 不装主机工具：SDK / cmake / ninja / openocd 归 ``kharon bootstrap --full``
+    （下载 + 校验 + 解压 + 写 host），这里只报缺什么、把命令说清楚；
   * 不写芯片包（memory / core 那些事实归 dts 与 Kconfig）。
 """
 
@@ -50,6 +51,7 @@ def _host_yaml() -> dict:
     自己再实现一遍文件选择 / 变量插值（否则 profile 分层对它不生效）。
     """
     from elab.config import Config, ElabError
+    from elab.core.config import Host
 
     root = _root()
     try:
@@ -76,6 +78,10 @@ def _host_yaml() -> dict:
         p = Path(s)
         return p if p.is_absolute() else (root / p)
 
+    # ★ 走 Host 的取用口而不是自己读 yaml 键：这样 ELAB_CMAKE / ELAB_NINJA /
+    #   ELAB_OPENOCD / ELAB_TOOL_* 这些覆盖才能和 run 时看到同一个值。
+    host = Host(cfg)
+    cmake = host.cmake
     return {
         "ide_root": root,
         "zephyr_root": roots.zephyr_root(),
@@ -84,7 +90,28 @@ def _host_yaml() -> dict:
         "base": res(z.get("base")),
         "sdk": res(z.get("sdk")),
         "boards_local": res(z.get("boards_local") or (root / "boards")),
+        "tools": {
+            "sdk": host.tool("zephyr", "sdk"),
+            "cmake": "" if cmake == "auto" else cmake,
+            "ninja": host.ninja,
+            "openocd": host.openocd,
+        },
     }
+
+
+def _missing_tools(h: dict) -> list[str]:
+    """host 视图里缺的 SDK / 构建工具（只读；下载归 ``kharon bootstrap --full``）。"""
+    spec = (("zephyr.sdk", h["tools"]["sdk"], True),
+            ("cmake", h["tools"]["cmake"], False),
+            ("ninja", h["tools"]["ninja"], False),
+            ("openocd", h["tools"]["openocd"], False))
+    out: list[str] = []
+    for name, value, want_dir in spec:
+        p = Path(str(value or ""))
+        ready = p.is_dir() if want_dir else p.is_file()
+        if not ready:
+            out.append(f"{name}（{value or '未配置'}）")
+    return out
 
 
 def _board_vendor(board_dir: Path) -> str:
@@ -226,6 +253,16 @@ def cmd_deps(args) -> int:
                   f"否则 `west boards` 报 defined multiple times）")
             bad += 1
 
+    # ④ SDK / 工具链：缺了就点名，并把"一条命令补齐"写清楚（**不自动跑**：联网是人的决定）
+    missing = _missing_tools(h)
+    if missing:
+        print(f"[kharon] ! 缺 SDK / 工具链：{', '.join(missing)}")
+        print("[kharon]   补齐：kharon bootstrap --full"
+              "   # 下载 + sha256 校验 + 解压 + 写 host（SDK 是安装器，需人工运行）")
+        print("[kharon]   只看计划：kharon bootstrap --full --dry-run")
+    else:
+        print("[kharon] ✓ SDK / 工具链：host 视图里都有")
+
     if bad:
         print(f"[kharon] ✗ {bad} 项未通过")
         return 1
@@ -323,7 +360,8 @@ def main(argv=None) -> int:
     if cmd in ("-h", "--help"):
         print(__doc__ or "")
         print("子命令：deps [--check] [--force] / bootstrap "
-              "[--check|--offline|--write-local|--learning|--pinned] / "
+              "[--check|--offline|--write-local|--full|--env|--sdk|--tools|"
+              "--dry-run|--learning|--pinned] / "
               "where / env [--out P] / adapt APP [--write] / "
               "cockpit [--port N] / mcp [--url URL] [--no-autostart]；其余同 `elab --help`")
         return 0

@@ -1,0 +1,68 @@
+{
+  "name": "dsh-kharon-cockpit",
+  "version": "0.1.0-rc.1",
+  "description": "Zephyr/Kharon 驾驶舱的 DSH 插件：agent 在 DSH 会话里发现工程、编译、烧录、串口与调试，人能在面板里看到同一份进度与证据（只作为 kharon cockpit 的外部消费者）",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "zephyr",
+    "kharon",
+    "firmware",
+    "embedded"
+  ],
+  "type": "module",
+  "main": "src/index.mjs",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": {
+      "default": "./src/index.mjs"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json",
+    "./icon": "./icon.svg"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.2.0-rc.1 || ^0.3.0-rc.1"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "node --check src/index.mjs && node --check src/bootstrap.mjs && node --check src/cockpit.mjs && node --check src/contracts.mjs && node --check src/allowlist.mjs && node --check src/policy.mjs && node --check src/gate.mjs && node --check src/env.mjs && node --check src/bridge.mjs && node --check src/kernel.mjs && node --check src/roots.mjs && node --check src/routes.mjs && node --check src/route-guard.mjs && node --check src/toolface.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "verify:contract": "node scripts/verify-client-contract.mjs",
+    "build": "npm run build:client && npm run verify:contract"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    },
+    "manifestVersion": 1
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",
+    "react": "^18.2.0 || ^19.3.1"
+  },
+  "files": [
+    "src",
+    "lib",
+    "docs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "screenshots.json",
+    "assets",
+    "README.md"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xkk6663/kharon-ide.git",
+    "directory": "packages/dsh-kharon-cockpit"
+  }
+}
