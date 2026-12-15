@@ -30,6 +30,7 @@ import { createBridge } from './bridge.mjs'
 import { createCockpitClient } from './cockpit.mjs'
 import { TOOL_SPECS } from './contracts.mjs'
 import { evaluateEnv } from './env.mjs'
+import { EXAMPLES_PATH, createExamplesHandler } from './examples.mjs'
 import { installGate } from './gate.mjs'
 import { createKernelHost } from './kernel.mjs'
 import { parseLevel } from './policy.mjs'
@@ -388,6 +389,50 @@ export function apply(ctx, config = {}) {
     'kharon:gate',
   )
 
+  // ── 插件本地端点：`bootstrap`（环境准备）+ `examples`（示例工作区） ──────────
+  // 两者都由宿主自己执行、**不转发内核**，也都不需要先拉起内核 —— 内核没起来时
+  // 设置页照样能看计划、看骨架。按相对路径分发（`allowlist.mjs` 的 `matchLocal` 已筛过）。
+  async function restartKernel(sessionId) {
+    const r = sessionId
+      ? resolveSessionRoot({
+        ctx,
+        sessionId,
+        configuredRoot: config.ideRoot,
+        envRoots,
+        processCwd: process.cwd(),
+      })
+      : root
+    if (!r || r.ok === false) return { ok: false, reason: (r && r.hint) || 'no-ide-root' }
+    const entry = await registry.ensure(r)
+    await entry.host.stop()
+    return { ok: true }
+  }
+
+  function createLocalHandler(scopeLogger) {
+    const handlers = {
+      bootstrap: createBootstrapHandler({ bootstrap, resolveKernel, logger: scopeLogger }),
+      [EXAMPLES_PATH]: createExamplesHandler({
+        resolveKernel,
+        restartKernel,
+        logger: scopeLogger,
+      }),
+    }
+    return async function local(req, res) {
+      const url = new URL(req.url || '/', 'http://dsh.internal')
+      const rel = url.pathname.startsWith(`${API_PREFIX}/`)
+        ? url.pathname.slice(API_PREFIX.length + 1).replace(/\/+$/, '')
+        : ''
+      const handler = handlers[rel]
+      if (!handler) {
+        res.statusCode = 404
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.end(JSON.stringify({ ok: false, code: 'unknown-local', message: `未知本地端点：${rel || '(空)'}` }))
+        return undefined
+      }
+      return handler(req, res)
+    }
+  }
+
   // 面：宿主前缀路由（webServer 到场才注册）。
   // ★ 与桥不同：路由**不依赖默认根**—— 面板按会话解析根，会话开在 kharon 工作区就能用。
   if (config.routes !== false) {
@@ -408,12 +453,9 @@ export function apply(ctx, config = {}) {
             entry.host.touch()
             return base
           },
-          // 本地端点（`/kharon/api/bootstrap`）：不转发内核，也不需要先拉起内核。
-          local: createBootstrapHandler({
-            bootstrap,
-            resolveKernel,
-            logger: scope.logger || logger,
-          }),
+          // 本地端点（`/kharon/api/bootstrap`、`/kharon/api/examples`）：
+          // 不转发内核，也不需要先拉起内核。
+          local: createLocalHandler(scope.logger || logger),
           logger: scope.logger || logger,
         })
         const reg = registerOnce(scope, scope, {

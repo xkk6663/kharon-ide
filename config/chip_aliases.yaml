@@ -1,0 +1,62 @@
+# config/chip_aliases.yaml
+#
+# 「芯片料号 → Zephyr 事实」的归一规则（**纯数据**）。
+#
+# ★ 为什么是数据而不是代码：内核不写 `if vendor == "stm32"`（AGENTS.md 硬边界 4）。
+#   厂商料号命名规则、官方板前缀优先级都是**会变的行业知识**，改一行 YAML 就该生效，
+#   而不是改内核再发版。
+#
+# ★ 内核只做通用动作：正则匹配 → 拼 SoC 前缀 → 在 board.yml 的 soc 事实里反查 →
+#   按下面的打分规则排序。任何未声明的厂商都自动退回「通用归一化」（去分隔符后
+#   与 SoC 名精确/前缀比），不需要在内核加分支。
+#
+# 注意：IDE 自带的 YAML 解析器是极简实现（流式映射 `{k: v, ...}` 可用，
+# 多行块序列可用；不支持锚点/多行标量）。正则里的反斜杠请用单引号包裹。
+
+schema_version: 1
+description: 芯片型号 → Zephyr SoC → board 候选的归一与排序规则
+
+# ── 归一化 ────────────────────────────────────────────────────────
+# 去掉这些字符后转小写，再做厂商规则匹配 / 通用比对。
+# STM32F401RET6 → stm32f401ret6 ；ESP32-S3 → esp32s3 ；RP2040 → rp2040
+normalize:
+  strip_chars: " -_/.()+"
+
+# ── 厂商料号规则 ──────────────────────────────────────────────────
+# match          : 对归一化后的字符串做 re.match
+# soc_prefix     : f-string 风格，`{0}` 是 match 的第 1 个捕获组
+# soc_suffix     : 先按「SoC 前缀 + 后缀」拼候选（stm32f407 + xx → stm32f407xx），
+#                  命中即用；全不命中时退回「所有以前缀开头的 SoC」（多候选一起排序）
+# vendor         : 只用于展示与调试，不参与匹配
+vendors:
+  - id: stmicro
+    vendor: STMicroelectronics
+    match: '^stm32([a-z]{1,2}\d{2,3})'
+    soc_prefix: 'stm32{0}'
+    soc_suffix: [xx, x]
+
+# ── board 候选打分 ───────────────────────────────────────────────
+# 每个候选都会累加命中的规则分；分数相同按名字短者优先（名字短通常=官方参考板）。
+# kind: prefix / suffix / contains
+# ★ 已适配板级包（kharon-boards/boards 或适配包 chips/）另加 +1000，见 resolve.py。
+board_rank:
+  prefixes:
+    - {match: rpi_pico, kind: prefix, score: 420}
+    - {match: nucleo_, kind: prefix, score: 400}
+    - {match: disco, kind: contains, score: 380}
+    - {match: _dk, kind: suffix, score: 360}
+    - {match: devkit, kind: contains, score: 340}
+    - {match: evk, kind: contains, score: 320}
+    - {match: fmurt, kind: contains, score: 300}
+    - {match: stm32, kind: prefix, score: 120}
+  penalties:
+    - {match: weact, kind: contains, score: -60}
+    - {match: _mini, kind: contains, score: -80}
+  # 资源加分：flash/ram 更大者更像"能跑起来的板"，但权重远小于命名规则。
+  resources:
+    flash_step_kb: 256
+    flash_score_per_step: 6
+    flash_score_max: 30
+    ram_step_kb: 64
+    ram_score_per_step: 4
+    ram_score_max: 20

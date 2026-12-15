@@ -96,7 +96,7 @@ export interface ProjectCard {
   serial?: { baud?: number, port?: string, line?: string }
   monitor?: { close_on?: number, fail_on?: number }
   derived?: { built: boolean, work_dir_exists: boolean }
-  steps?: Record<string, { ok: boolean, reason: string }>
+  steps?: Record<string, { ok: boolean, reason: string, warn?: string, judge?: boolean }>
   chip_info?: ChipInfo
   artifacts?: Record<string, string>
 }
@@ -417,6 +417,8 @@ export interface WorkspaceTreeNode {
   facts?: Fact[]
   children?: WorkspaceTreeNode[]
   project?: { name: string, target?: string }
+  /** 可执行动作：目前只有 `pull`（按需拉取模块名，或缺失 HAL 的列表）。 */
+  actions?: { pull?: string | string[] }
 }
 
 export interface WorkspaceTreeResponse {
@@ -480,3 +482,96 @@ export interface MatrixResponse {
   }>
   group: string
 }
+
+// ── /api/chip/*（芯片接入：解析 / 一键接入 / 任务进度）─────────────
+
+export interface ChipCandidate {
+  board: string
+  target: string
+  soc: string
+  vendor: string
+  arch: string
+  flash_kb: number
+  ram_kb: number
+  runner: string
+  adapted: boolean
+  score: number
+  reasons: string[]
+}
+
+export interface ChipResolveResponse {
+  model: string
+  normalized: string
+  vendor: string
+  soc: string
+  soc_candidates: string[]
+  boards: ChipCandidate[]
+  board_count: number
+  best: ChipCandidate | null
+  known: boolean
+  notes: string[]
+  suggestion?: string
+}
+
+export interface ChipCheck {
+  name: string
+  ok: boolean
+  detail: string
+}
+
+/** 按需拉取一个模块的结果（`POST /api/workspace/modules/pull`）。 */
+export interface WorkspacePullResult {
+  ok: boolean
+  already?: boolean
+  name: string
+  rc: number
+  present: boolean
+  path: string
+  output: string
+  error: string
+  duration_s: number
+  /** `west` = 清单级项目；`pinned` = import 项目按钉定 commit 取；`cache` = 已在本地。 */
+  via?: string
+}
+
+/** pkg/tools 任务快照（202 + 轮询用的通用形状）。 */
+export interface PkgJobSnapshot {
+  id: string
+  action: string
+  name: string
+  state: 'queued' | 'running' | 'ok' | 'failed'
+  stage: string
+  log: string[]
+  started_at: string
+  finished_at: string | null
+  error: string | null
+  result?: Record<string, unknown> | null
+}
+
+export interface ChipJobSnapshot {
+  id: string
+  action: string
+  name: string
+  state: 'queued' | 'running' | 'ok' | 'failed'
+  stage: string
+  log: string[]
+  started_at: string
+  finished_at: string | null
+  error: string | null
+  result: {
+    ok?: boolean
+    project?: string
+    board?: string
+    product?: string
+    scaffold?: { dir: string }
+    verify?: {
+      ok: boolean
+      checks: ChipCheck[]
+      elf: string
+      build: { status?: string, elapsed_s?: number }
+      doctor: { ok: boolean, errors: string[] }
+    }
+    next?: { run_command?: string }
+  } | null
+}
+

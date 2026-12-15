@@ -216,7 +216,7 @@ export interface ProjectCard {
   provenance: Record<string, { value: string; level: string; evidence: string }>;
   /** 派生状态位（不是新元数据，只是"文件在不在"） */
   derived: { built: boolean; work_dir_exists: boolean };
-  steps: Record<StepId, { ok: boolean; reason: string }>;
+  steps: Record<StepId, { ok: boolean; reason: string; warn?: string; judge?: boolean }>;
   /** 项目声明工具（projects/*.yaml 的 tools: 节）；通用机制，见 run.py TOOL_PREFIX */
   tools: Array<{ name: string; label: string }>;
   /** 步骤委托（派生）：steps.<step> == tool:<name> 时为 true */

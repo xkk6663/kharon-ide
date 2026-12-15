@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { WorkspaceTreeNode, WorkspaceTreeResponse } from "../api/types";
 import { api } from "../api/client";
 import s from "./WorkspaceTree.module.css";
@@ -8,11 +9,25 @@ interface Props {
   onRefresh?: () => void;
 }
 
-/** 首屏默认展开厂商层：根 → 厂商一屏可见，系列/芯片/项目按需展开。 */
-const DEFAULT_OPEN = ["vendors"];
+/**
+ * 首屏默认展开两条主干（厂商 / 共享工作区），二级以下按需展开。
+ *
+ * 布局是**分支图**：根卡片 → 树干 → 等宽分支区（每个一级分支一块，行内等分、
+ * 窄屏自动折行），区内的子节点是带竖干/横枝的紧凑行。一屏放不下时区内自己滚，
+ * 不会把整页撑长。
+ */
+const DEFAULT_OPEN = ["vendors", "shared"];
 
 type ModuleMode = "all" | "present";
 type PullState = { state: "pulling" | "ok" | "failed"; message?: string };
+
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 1.6;
+const ZOOM_STEP = 0.1;
+
+function clampZoom(v: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(v * 100) / 100));
+}
 
 function countModules(nodes: WorkspaceTreeNode[]): { total: number; present: number } {
   const find = (list: WorkspaceTreeNode[]): WorkspaceTreeNode | undefined => {
@@ -70,28 +85,38 @@ function KindGlyph({ kind }: { kind: WorkspaceTreeNode["kind"] }) {
   return <span className={s.glyph} data-kind={kind}>{text}</span>;
 }
 
-function NodeCard({
+// ── 分支行（区内递归）────────────────────────────────────────────
+
+function BranchRow({
   node,
-  open,
-  onToggle,
+  depth,
+  openSet,
+  toggle,
   onOpenProject,
   onPullModule,
-  pullState,
+  pullStates,
   pulling,
 }: {
   node: WorkspaceTreeNode;
-  open: boolean;
-  onToggle: () => void;
+  depth: number;
+  openSet: Set<string>;
+  toggle: (id: string) => void;
   onOpenProject: (name: string, target: string) => void;
   onPullModule?: (name: string) => void;
-  pullState?: PullState;
-  pulling: boolean;
+  pullStates: Record<string, PullState>;
+  pulling: string;
 }) {
+  const open = openSet.has(node.id);
   const hasChildren = node.children.length > 0;
   const isProject = Boolean(node.project);
   const missingModule = node.kind === "module" && node.status === "missing";
-  // 产品和 target 的长路径不铺在树里，避免 23 个项目把分支撑成两面墙；悬停标题看全量事实。
-  const showFacts = node.facts.length > 0 && node.kind !== "product" && node.kind !== "target";
+  // 厂商/系列/项目这些层的摘要已经写在 badge + subtitle 里，再铺 facts 会把
+  // 分支行撑成两行、看着像重复节点；压缩成「悬停看全量事实」。
+  const showFacts = node.facts.length > 0
+    && node.kind !== "product" && node.kind !== "target" && node.kind !== "module"
+    && node.kind !== "vendor" && node.kind !== "family" && node.kind !== "projects";
+  // 叶子（工具/适配包/内核）没有可展开的子节点，facts 就是它的正文，常驻显示。
+  const factsVisible = showFacts && (open || !hasChildren);
   const title = node.facts.length
     ? `${node.label}\n${node.facts.map((f) => `${f.label}: ${f.value}`).join("\n")}`
     : node.label;
@@ -100,19 +125,26 @@ function NodeCard({
       onOpenProject(node.project.name, node.project.target);
       return;
     }
-    if (hasChildren) onToggle();
+    if (hasChildren) toggle(node.id);
   };
-  const pullLabel = pullState?.state === "pulling" ? "拉取中…"
-    : pullState?.state === "failed" ? "重试" : "拉取";
+  const pullLabel = pullStates[node.label]?.state === "pulling" ? "拉取中…"
+    : pullStates[node.label]?.state === "failed" ? "重试" : "拉取";
+
   return (
-    <div className={s.node} data-kind={node.kind} data-status={node.status}
-      data-open={open ? "1" : "0"} data-project={isProject ? "1" : "0"}>
-      <div className={s.nodeHead}>
+    <div
+      className={s.row}
+      data-kind={node.kind}
+      data-status={node.status}
+      data-open={open ? "1" : "0"}
+      data-project={isProject ? "1" : "0"}
+      data-depth={depth}
+    >
+      <div className={s.rowHead}>
         {hasChildren ? (
           <button
             type="button"
             className={s.chevBtn}
-            onClick={onToggle}
+            onClick={() => toggle(node.id)}
             aria-label={open ? "折叠" : "展开"}
             title={open ? "折叠" : "展开"}
           >
@@ -121,24 +153,20 @@ function NodeCard({
         ) : (
           <span className={s.chevPlace} />
         )}
-        <button type="button" className={s.nodeMain} onClick={click} title={title}>
+        <button type="button" className={s.rowMain} onClick={click} title={title}>
           <KindGlyph kind={node.kind} />
-          <span className={s.nodeText}>
-            <span className={s.titleRow}>
-              <span className={s.label}>{node.label}</span>
-              {node.badge ? <span className={s.badge}>{node.badge}</span> : null}
-            </span>
-            {node.subtitle ? <span className={s.subtitle}>{node.subtitle}</span> : null}
-          </span>
+          <span className={s.rowLabel} title={node.label}>{node.label}</span>
+          {node.badge ? <span className={s.badge}>{node.badge}</span> : null}
+          {node.subtitle ? <span className={s.subtitle} title={node.subtitle}>{node.subtitle}</span> : null}
         </button>
         {hasChildren ? <span className={s.kids}>{node.children.length}</span> : null}
         {missingModule && onPullModule ? (
           <button
             type="button"
             className={s.pullBtn}
-            data-state={pullState?.state || "idle"}
-            disabled={pulling}
-            title={pullState?.message || `执行 west update ${node.label}`}
+            data-state={pullStates[node.label]?.state || "idle"}
+            disabled={Boolean(pulling)}
+            title={pullStates[node.label]?.message || `按需拉取 ${node.label}（不跑全量 west update）`}
             onClick={() => onPullModule(node.label)}
           >
             {pullLabel}
@@ -155,12 +183,20 @@ function NodeCard({
           </button>
         ) : null}
       </div>
-      {pullState && missingModule && pullState.state !== "pulling" ? (
-        <div className={s.pullMsg} data-tone={pullState.state === "ok" ? "ok" : "fail"}>
-          {pullState.state === "ok" ? "已拉取，正在刷新树…" : `拉取失败：${pullState.message || "未知错误"}`}
+      {pullStates[node.label] && missingModule && pullStates[node.label].state !== "pulling" ? (
+        <div className={s.pullMsg} data-tone={pullStates[node.label].state === "ok" ? "ok" : "fail"}>
+          {pullStates[node.label].state === "ok"
+            ? "已拉取，正在刷新树…"
+            : `拉取失败：${pullStates[node.label].message || "未知错误"}`}
         </div>
       ) : null}
-      {showFacts ? (
+      {factsVisible && !hasChildren ? (
+        // 叶子（工具/适配包/内核）：facts 压成一行，超长省略，悬停看全量。
+        <div className={s.factsInline} title={node.facts.map((f) => `${f.label}: ${f.value}`).join("\n")}>
+          {node.facts.map((f) => `${f.label} ${f.value}`).join(" · ")}
+        </div>
+      ) : null}
+      {factsVisible && hasChildren ? (
         <div className={s.facts}>
           {node.facts.map((f) => (
             <div className={s.fact} key={f.label}>
@@ -170,45 +206,13 @@ function NodeCard({
           ))}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function TreeBranch({
-  node,
-  openSet,
-  toggle,
-  onOpenProject,
-  onPullModule,
-  pullStates,
-  pulling,
-}: {
-  node: WorkspaceTreeNode;
-  openSet: Set<string>;
-  toggle: (id: string) => void;
-  onOpenProject: (name: string, target: string) => void;
-  onPullModule: (name: string) => void;
-  pullStates: Record<string, PullState>;
-  pulling: string;
-}) {
-  const open = openSet.has(node.id);
-  return (
-    <div className={s.branch} data-kind={node.kind}>
-      <NodeCard
-        node={node}
-        open={open}
-        onToggle={() => toggle(node.id)}
-        onOpenProject={onOpenProject}
-        onPullModule={onPullModule}
-        pullState={pullStates[node.label]}
-        pulling={Boolean(pulling)}
-      />
-      {open && node.children.length > 0 ? (
-        <div className={s.children}>
+      {open && hasChildren ? (
+        <div className={s.kidRows}>
           {node.children.map((child) => (
-            <TreeBranch
+            <BranchRow
               key={child.id}
               node={child}
+              depth={depth + 1}
               openSet={openSet}
               toggle={toggle}
               onOpenProject={onOpenProject}
@@ -223,6 +227,41 @@ function TreeBranch({
   );
 }
 
+// ── 分支区（一级分支 = 一个等宽区域）──────────────────────────────
+
+function Lane({
+  node,
+  open,
+  onToggle,
+  children,
+}: {
+  node: WorkspaceTreeNode;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className={s.lane} data-kind={node.kind} data-open={open ? "1" : "0"}>
+      <header
+        className={s.laneHead}
+        onClick={onToggle}
+        title={open ? "折叠这条分支" : "展开这条分支"}
+        role="button"
+        aria-expanded={open}
+      >
+        <span className={s.laneMark} data-status={node.status} />
+        <span className={s.laneLabel}>{node.label}</span>
+        {node.badge ? <span className={s.laneBadge}>{node.badge}</span> : null}
+        <span className={s.laneSpacer} />
+        <span className={s.laneCount}>{node.children.length} 支</span>
+        <span className={s.laneChev} data-open={open ? "1" : "0"} />
+      </header>
+      {node.subtitle ? <div className={s.laneSub} title={node.subtitle}>{node.subtitle}</div> : null}
+      {open ? <div className={s.laneBody}>{children}</div> : null}
+    </section>
+  );
+}
+
 export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
   const [data, setData] = useState<WorkspaceTreeResponse | null>(null);
   const [error, setError] = useState("");
@@ -232,6 +271,21 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
   const [moduleMode, setModuleMode] = useState<ModuleMode>("all");
   const [pullStates, setPullStates] = useState<Record<string, PullState>>({});
   const [pulling, setPulling] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const viewportRef = useRef<HTMLElement | null>(null);
+  const seeded = useRef(false);
+
+  // 首次拿到数据时把分支区下的第一层也展开：一屏就能看到「厂商 → 系列」与
+  // 「共享工作区 → 内核/依赖/工具链/适配包」这些支线，而不是只有两个光杆标题。
+  useEffect(() => {
+    if (!data || seeded.current) return;
+    seeded.current = true;
+    const ids = new Set(DEFAULT_OPEN);
+    data.tree.forEach((n) => n.children.forEach((c) => {
+      if (c.children.length) ids.add(c.id);
+    }));
+    setOpenSet(ids);
+  }, [data]);
 
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
@@ -294,7 +348,8 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
     setOpenSet(new Set(ids));
   };
 
-  const collapseAll = () => setOpenSet(new Set());
+  // 「折叠到一级」= 只留两条主干（分支区本身）展开，二级以下全收。
+  const collapseAll = () => setOpenSet(new Set(DEFAULT_OPEN));
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -312,6 +367,34 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
     return base.map(hit).filter((x): x is WorkspaceTreeNode => Boolean(x));
   }, [data, query, moduleMode]);
 
+  /** 适应一屏：按视口与内容的实际尺寸算缩放，不猜固定比例。 */
+  const fit = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    setZoom(1);
+    requestAnimationFrame(() => {
+      const needW = Math.max(1, vp.scrollWidth);
+      const needH = Math.max(1, vp.scrollHeight);
+      const z = Math.min(vp.clientWidth / needW, vp.clientHeight / needH);
+      setZoom(clampZoom(z));
+    });
+  }, []);
+
+  // Ctrl + 滚轮缩放（不拦截普通滚轮：区内滚动还要用）。
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom((z) => clampZoom(z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const effectiveOpen = query ? new Set(collectIds(filtered)) : openSet;
+
   return (
     <div className={s.page}>
       <header className={s.header}>
@@ -319,7 +402,7 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
           <div className={s.brandMark}>K</div>
           <div>
             <div className={s.eyebrow}>KHARON · WORKSPACE TREE</div>
-            <h1 className={s.title}>工作区树</h1>
+            <h1 className={s.title}>主工作区树</h1>
           </div>
         </div>
         <div className={s.headerRight}>
@@ -351,6 +434,30 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
               spellCheck={false}
             />
           </label>
+          <div className={s.zoomGroup} role="group" aria-label="缩放">
+            <button
+              type="button"
+              className={s.zoomBtn}
+              onClick={() => setZoom((z) => clampZoom(z - ZOOM_STEP))}
+              title="缩小（Ctrl + 滚轮）"
+              disabled={zoom <= ZOOM_MIN}
+            >
+              −
+            </button>
+            <span className={s.zoomVal}>{Math.round(zoom * 100)}%</span>
+            <button
+              type="button"
+              className={s.zoomBtn}
+              onClick={() => setZoom((z) => clampZoom(z + ZOOM_STEP))}
+              title="放大（Ctrl + 滚轮）"
+              disabled={zoom >= ZOOM_MAX}
+            >
+              +
+            </button>
+            <button type="button" className={s.zoomFit} onClick={fit} title="按内容缩放，一屏看全">
+              适应
+            </button>
+          </div>
           <button type="button" className={s.toolBtn} onClick={expandAll}>展开全部</button>
           <button type="button" className={s.toolBtn} onClick={collapseAll}>折叠到一级</button>
           <button
@@ -364,7 +471,7 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
         </div>
       </header>
 
-      <main className={s.viewport}>
+      <main className={s.viewport} ref={viewportRef}>
         {error ? (
           <div className={s.state}>
             <div className={s.stateTitle}>工作区树读取失败</div>
@@ -377,7 +484,7 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
             <div className={s.stateBody}>内核版本、板级、产品 target、west 依赖与工具链版本</div>
           </div>
         ) : (
-          <div className={s.canvas}>
+          <div className={s.canvas} style={{ zoom }}>
             <div className={s.rootNode}>
               <div className={s.rootMain}>
                 <div className={s.rootIcon}>K</div>
@@ -401,31 +508,42 @@ export function WorkspaceTree({ onOpenProject, onRefresh }: Props) {
                 <span className={s.rootIde}>IDE {data?.root.ide_root}</span>
               </div>
             </div>
-            <div className={s.rootChildren}>
-              {filtered.length === 0 ? (
-                <div className={s.noHit}>没有匹配 “{query}” 的节点</div>
-              ) : (
-                filtered.map((node) => (
-                  <TreeBranch
+
+            {filtered.length === 0 ? (
+              <div className={s.noHit}>没有匹配 “{query}” 的节点</div>
+            ) : (
+              <div className={s.lanes} data-cols={filtered.length}>
+                {filtered.map((node) => (
+                  <Lane
                     key={node.id}
                     node={node}
-                    openSet={query ? new Set(collectIds(filtered)) : openSet}
-                    toggle={toggle}
-                    onOpenProject={onOpenProject}
-                    onPullModule={(name) => { void pullModule(name); }}
-                    pullStates={pullStates}
-                    pulling={pulling}
-                  />
-                ))
-              )}
-            </div>
+                    open={effectiveOpen.has(node.id)}
+                    onToggle={() => toggle(node.id)}
+                  >
+                    {node.children.map((child) => (
+                      <BranchRow
+                        key={child.id}
+                        node={child}
+                        depth={1}
+                        openSet={effectiveOpen}
+                        toggle={toggle}
+                        onOpenProject={onOpenProject}
+                        onPullModule={(name) => { void pullModule(name); }}
+                        pullStates={pullStates}
+                        pulling={pulling}
+                      />
+                    ))}
+                  </Lane>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </main>
 
       <footer className={s.footer}>
-        <span>纵向树 · 厂商 → 系列 → 芯片型号 → 项目 / 环境 / 工具链 / 适配包</span>
-        <span className={s.footerDim}>点芯片看该芯片的事实，点项目行进入原驾驶舱 · 数据 /api/workspace/tree</span>
+        <span>分支图 · 一级分支等宽并排，区内是纵向支线；点分支头折叠/展开，Ctrl + 滚轮缩放</span>
+        <span className={s.footerDim}>点工程行进入原驾驶舱 · 数据 /api/workspace/tree</span>
       </footer>
     </div>
   );

@@ -1,0 +1,48 @@
+# kharon-manifest/products/kharon/hello_f411.yaml
+#
+# 示例工程：STM32F411（Black Pill）+ DAP-Link。
+# 只做三件事：能编、能烧、串口每秒有一行心跳 —— 用来验证整条闭环通不通。
+
+name: hello_f411
+root: ${ZEPHYR_ROOT}/applications/stm32f4/hello_f411
+pack: zephyr/framework
+chip: blackpill_f411ce
+archetype: zephyr
+provider: zephyr/west@>=1 <2
+
+build:
+  kind: cmake
+  source: ${root}/CMakeLists.txt
+  work_dir: ${ZEPHYR_ROOT}/build/examples/hello_f411/default
+
+artifacts:
+  elf: ${work_dir}/zephyr/zephyr.elf
+  bin: ${work_dir}/zephyr/zephyr.bin
+  hex: ${work_dir}/zephyr/zephyr.hex
+  map: ${work_dir}/zephyr/zephyr.map
+
+debug:
+  # 板上物理探针：DAP-Link（CMSIS-DAP/HID + CDC 串口）；openocd 配置由芯片包提供
+  probe: dap
+
+serial:
+  # auto：自动挑口（优先板载 DAP-Link CDC），换机器不用改
+  port: auto
+  baud: 115200
+  reconnect: { enabled: true, min_ms: 200, max_ms: 5000, max_attempts: 0 }
+
+monitor:
+  # ★ 闭环判据：只有主循环真的在跑，才会打出这一行
+  close_on:
+    - { kind: regex, pattern: "t=[ ]*[0-9]+ s hello_f411" }
+  fail_on:
+    - { kind: regex, pattern: "FATAL ERROR|ASSERTION FAIL|Unhandled kernel exception" }
+  idle_timeout_s: 30
+
+step_labels:
+  doctor: 工具链探活
+  build: 编译（west build）
+  report: 用量报告（ram/rom）
+  flash: 烧录（openocd + DAP-Link）
+  debug_verify: 断到 main
+  monitor: 串口闭环（心跳）

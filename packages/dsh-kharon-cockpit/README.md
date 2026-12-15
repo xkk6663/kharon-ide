@@ -1,5 +1,10 @@
 # dsh-kharon-cockpit
 
+**一个插件，让 agent 接管任意芯片的嵌入式开发。**
+
+agent 时代的 Zephyr 开发插件 —— 自然语言开发嵌入式硬件，一句话完成任意芯片的环境与工程配置。
+装完插件、点两下「一键准备 → 写入示例」，右栏里就有 6 颗芯片的工程能编、能烧、串口有心跳。
+
 **在 DeepSeek Harness（DSH）的右栏，开一把 Zephyr / Kharon 驾驶舱。** 选工程、看步骤可用性、预览命令、编译、烧录、盯串口、断点调试——一处完成。
 
 它是一块 DSH 插件：agent 在会话里调 `mcp__kharon__kharon_*` 工具干活，你在右侧面板看得见、点得动，两边共享同一个 Kharon 内核、同一份 run 和同一份证据。
@@ -15,6 +20,16 @@
 >
 > 插件离线单测 **141/141 通过**；更细的验收数据见 [实机验收记录](#-实机验收记录2026-12-15)。
 
+<p>
+  <a href="https://www.npmjs.com/package/dsh-kharon-cockpit"><img src="https://img.shields.io/npm/v/dsh-kharon-cockpit?label=npm&color=2f6fed" alt="npm version"></a>
+  <img src="https://img.shields.io/badge/license-MIT-3a7d44" alt="MIT">
+  <img src="https://img.shields.io/badge/node-%E2%89%A520-339933" alt="node >=20">
+  <img src="https://img.shields.io/badge/DSH-0.2%20%7C%200.3-5b5bd6" alt="DSH 0.2 / 0.3">
+  <img src="https://img.shields.io/badge/unit%20tests-141%20passed-2ea043" alt="unit tests 141">
+  <img src="https://img.shields.io/badge/hardware-STM32F411CE%20%2B%20DAP--Link-blue" alt="hardware verified">
+  <img src="https://img.shields.io/badge/examples-6%20chips-orange" alt="6 chip examples">
+</p>
+
 ---
 
 ## 面板长什么样（真实 DSH 宿主截图）
@@ -22,12 +37,12 @@
 下面四张全部取自 **DSH 桌面版右栏里的真实面板**（深色主题，2026-12-15，STM32F411CE + DAP-Link、串口 `COM10`），
 图片走绝对地址，DSH 内、npm 包页与插件市场都能直接渲染。
 
-### 工程自动发现：一个工作区的工程全在，步骤可用性带原因
+### 工程自动发现：一个工作区的工程全在，每行都是同一份摘要
 
 **这张图在证明：面板不用手填任何路径** —— 工作区开在哪，`工程` 页就把里面的工程连同芯片、架构、`已构建 / 未构建`、`步骤 5/7` 一起列出来；
-当前拿不到的步骤直接灰掉（例如未构建时 `flash / debug_verify` 不可用），不用点一次才知道不行。
+每行格式统一（不再对选中项额外展开步骤条），点任意一行切到它，再到「运行」页看每一步能不能用、为什么不能用。
 
-<img src="https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kharon-cockpit/docs/assets/02-project.png" width="330" alt="工程页：芯片、架构、构建状态与步骤可用性">
+<img src="https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kharon-cockpit/docs/assets/02-project.png" width="330" alt="工程页：芯片、架构、构建状态与步骤摘要">
 
 ### 结构视图：设备树 / Kconfig / 用量读的是本次构建产物
 
@@ -45,10 +60,18 @@
 
 ### 工作区只读树：芯片 / 依赖 / 工具链的事实源
 
-**这张图在证明：面板把「这套环境到底有什么」摆出来了** —— 3 厂商 7 型号、`30 / 71 已拉取` 的 west 依赖、8 项工具链版本、适配包总览；
+**这张图在证明：面板把「这套环境到底有什么」摆出来了** —— 4 厂商 9 型号、`就位 31 / 缺 40` 的 west 依赖、8 项工具链版本、适配包总览；
+树干 + 等宽分支区，一屏看全所有支线：点分区标题收起/展开整条支线，`− / 100% / + / 适应` 缩放，窄栏自动单列。
 这一页是只读投影，拉模块等写动作只挂在设置页的「Kharon 开发环境」里。
 
-<img src="https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kharon-cockpit/docs/assets/09-workspace.png" width="330" alt="工作区页：厂商/系列/芯片、依赖、工具链、适配包">
+<img src="https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kharon-cockpit/docs/assets/09-workspace.png" width="330" alt="工作区页：等宽分支图（厂商→系列→型号、west 依赖、工具链、适配包），带收起展开与缩放">
+
+### 芯片接入：输入型号 → 候选板 → 一键接入
+
+**这张图在证明：新芯片不用手写板级文件** —— 输入 `esp32s3` 就解析出 42 个候选板，命中 `esp32s3_devkitc`（`已适配`，可直接复用）；
+没适配的打「已适配/未适配」标记，勾上「缺环境就拉 / 构建并断言」后一键接入：拉模块、装 SDK、写适配包、跑一次构建验证。
+
+<img src="https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kharon-cockpit/docs/assets/11-chip-onboard.png" width="330" alt="接入页：esp32s3 解析出 42 个候选板，命中 devkitc 并标记已适配，底部一键接入">
 
 ## 安装
 
@@ -83,9 +106,18 @@ dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-k
 > 运行还需要本机有一套 kharon 环境（`kharon-ide/` + 工作区）。面板探活 `http://127.0.0.1:8334` 失败时会按需拉起内核，
 > 数据源、手动启动与 `bootstrap` 见下文 [数据源与按需托管](#数据源与按需托管)。
 
-### 首次打开：一键准备环境
+### 首次打开：环境准备 → 示例工作区（两步）
 
-装完重启 DSH，第一次进 **设置 → Kharon 开发环境**，最上面一块就是 **「环境准备」**——它把「我到底还缺什么」摊成四行：
+重启 DSH 后，第一次进 **设置 → Kharon 开发环境**，从上往下按顺序做两件事：
+
+| 步骤 | 卡片 | 做什么 | 写不写盘 |
+|---|---|---|---|
+| ① | **环境准备** | 看四行状态 → 一键补齐 Zephyr 工作区与工具链 | 「查看计划」只读；「一键准备」是 L2 |
+| ② | **示例工作区** | 把默认工作区骨架写进工作区：6 颗芯片各一个最小工程 + 板级 + 公共层 + 产品定义 | 「重新检查」只读；「写入示例」是 L2 |
+
+两步都做完，右栏 `Kharon` 的工程下拉里就有 `hello_f411` / `hello_f103` … 可以立刻编、烧、看串口。
+
+「环境准备」把「我到底还缺什么」摊成四行（**缺哪行就在那一行下面直接写修法**）：
 
 | 一行状态 | 判据 |
 |---|---|
@@ -110,6 +142,42 @@ dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-k
 > 也正因为如此，第一次「一键准备」很可能以**退出码 1** 收尾（其它都装好了，只差 SDK）：内核最后的体检会把缺项列出来，面板照实显示最后 5 行 + 退出码，别当成全盘失败。
 > 另外 bootstrap 不会把 SDK 的**安装目录**写进 `kharon.local.yaml`（人工项的路径它不猜），装完请自己写进 `host.local.yaml` 的 `tools.zephyr.sdk`，或设 `ZEPHYR_SDK_INSTALL_DIR` 后跑 `kharon bootstrap --write-local`。
 
+### 示例工作区：每颗芯片一个最小工程
+
+「环境准备」把 Zephyr 与工具链备齐，但**工作区里还没有工程也没有板级**——全新安装时 `applications/`、
+`kharon-boards/`、`kharon-manifest/products/` 都是空的，工程下拉也就是空的。第二张卡片补的就是这段：
+把随包发布的默认工作区骨架 [`zephyr-workspace-exp/`](zephyr-workspace-exp/README.md) 落到位。
+
+- **重新检查（只读）**：宿主跑 `kharon examples --json`，列出骨架目录、落点、每个文件在磁盘上的状态；
+- **写入示例（L2）**：先弹确认卡，确认后跑 `kharon examples --init`，**只写不存在的文件**（不删、不改、不合并）；
+  写完会重启插件托管的那台内核，好让新工程立刻出现在列表里（**正在跑的 run 会被中断**，卡上写明了）。
+
+| 芯片 | 示例工程 | 板 / 芯片包 | 串口闭环判据 |
+|---|---|---|---|
+| STM32F4 | `hello_f411` | `blackpill_f411ce`（Black Pill + DAP-Link） | `t=N s hello_f411` |
+| STM32F1 | `hello_f103` | `stm32f103c8t6_bluepill`（Blue Pill） | `t=N s hello_f103` |
+| STM32G4 | `hello_g431` | `nucleo_g431rb`（CT117E-M4） | `t=N s hello_g431` |
+| nRF52 | `hello_nrf52840` | `promicro_nrf52840`（Pro Micro / nice!nano，UF2） | `t=N s hello_nrf52840` |
+| ESP32-S3 | `hello_s3` | `esp32s3_devkitc`（三段 target） | `t=N s hello_s3` |
+| ESP32-S31 | `hello_s31` | `esp32s31_function_coreboard`（RISC-V hpcore） | `t=N s hello_s31` |
+
+每个示例只有 4 个文件（`CMakeLists.txt` / `prj.conf` / `app.yaml` / `src/main.c`），代码只用
+`printk` + `k_sleep`，**不引用任何板级设备树节点**：同一份代码换芯片照跑，芯片差异全在芯片包里。
+落盘与命令行等价操作：
+
+```powershell
+kharon.cmd examples              # 列骨架（只读）
+kharon.cmd examples --check      # 体检：哪些文件还缺（只读）
+kharon.cmd examples --init       # 落盘（不覆盖已存在文件）
+kharon.cmd run -p hello_f411 --steps doctor,build,report,flash,debug_verify,monitor
+```
+
+> **包里到底带什么（如实说）**：插件包里带的是**默认工作区骨架**（`zephyr-workspace-exp/**`，随 npm 包发布：`applications/` 每颗芯片一个最小工程 +
+> `kharon-boards/` + `elab-app-common/` + `kharon-manifest/`，几十 KB 的源文件）+
+> 内核代码；**不带** Zephyr 源码（~1.1 G）与 SDK / 工具链（~1.4 G）——那些由「一键准备」（`kharon bootstrap --full`）
+> 现下，因为它们是可重建的、且各机器一份。骨架与工作区数据分开发，是为了让"换一台机器"只花一次下载，
+> 而不是把 2.5 G 二进制塞进 npm 包。
+
 ---
 
 ## ✨ 它能做什么
@@ -124,6 +192,7 @@ dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-k
 | **不止代码** | 串口日志之外还有 Modbus 点表、设备树 / Kconfig / 内存分区 / 工作区只读树 |
 | **与 agent 同源** | 12 个 `mcp__kharon__kharon_*` 工具与面板共享同一个 Kharon cockpit；agent 起的 run 面板自动认领，进程内面板触发也走同一份审计 |
 | **人在回路** | 写操作经过平台原生审批或人在面板里点击；`L0` 只读工具直接可用，不会偷跑烧录 |
+| **首启引导** | 设置页两步走：环境准备（四行状态 + 一键补齐）→ 示例工作区（6 颗芯片各一个最小工程，写入前弹确认） |
 
 它是 **Kharon cockpit 的外部消费者**：不内建内核、不接管 west、不重写驾驶舱前端。右栏是插件自带的 **原生 React 面板**，不是内嵌独立网页、不是 iframe，颜色跟随 DSH 主题。
 
@@ -226,8 +295,10 @@ dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-k
 | ![调试页](docs/assets/04-debug.png) | ![Modbus 点表](docs/assets/05-modbus.png) |
 | **内存 / 分区占用**（无 footprint 数据时给出编译提示） | **设备树**：92 节点，带 dtsi 来源行 |
 | ![内存分区](docs/assets/06-memory.png) | ![设备树](docs/assets/07-devicetree.png) |
-| **Kconfig**：675 / 1119 已启用，可只看启用 | **工作区只读树**：厂商 → 系列 → 芯片、依赖、工具链、适配包 |
+| **Kconfig**：675 / 1119 已启用，可只看启用 | **工作区树**：等宽分支图，收起展开 + 缩放 |
 | ![Kconfig](docs/assets/08-kconfig.png) | ![工作区](docs/assets/09-workspace.png) |
+| **接入**：型号 → 候选板（42 个）→ 一键接入 | **面板入口**：开始 → 更多 → Kharon 驾驶舱 |
+| ![芯片接入](docs/assets/11-chip-onboard.png) | ![打开入口](docs/assets/10-open-panel.png) |
 
 - **Modbus 页**：点表来自工程配置，支持选串口、单次读写（写需二次确认）；实际总线返回值需要接上从机后才会出现数值。
 - **设备树页**：四个子页 `内存 / 设备树 / Kconfig / 工作区`，数据来自真实构建产物与工作区。
@@ -356,6 +427,18 @@ serial:
 - 内存旭日需要构建产生 `size_report` 的 footprint JSON；还没生成时分区占用条仍会显示，旭日给出“先编译一次”的提示。
 - Modbus 点表来自工程配置（如 `f411_modbus` 19 项），没接从机或还没连接时值为 `—`；实际读写在连上总线后生效。
 
+### Q8. 设置页「示例工作区」检查报「骨架缺失」/ 写入后工程列表没变？
+
+- **骨架缺失**：说明这次安装不完整（缺 `zephyr-workspace-exp/**`，它随本包发布）。重装插件（`dsh plugin add dsh-kharon-cockpit@^1.0.0`）后点 `重新检查`。
+- **写入成功但列表没变**：内核的工程清单是**进程内缓存**。卡片默认会在写完请宿主停掉托管内核，下一次请求按需拉起；若你在确认时选了不重载（或内核是手动起的），点一次面板 `刷新`，仍不变就重启 DSH。
+- **只想先看会写什么**：命令行 `kharon.cmd examples --init --dry-run` 只打印清单，磁盘不动。
+
+### Q9. 示例能编过，但烧录/串口那几步是灰的？
+
+示例只保证「编 + 串口 + 闭环判据」，不保证你的板子上有 DAP-Link、也不保证 `auto` 选口能命中。
+按工程页给的**阻断原因**处理：`ELF 未生成` → 先编译；`串口未配置` → 在串口页选口（`auto` 有歧义时它会给候选）；
+`探针不可用` → 换 CMSIS-DAP 探针或在 `product yaml` 里补 `debug.probe`。
+
 ---
 
 ## 📌 边界与已知限制
@@ -364,12 +447,13 @@ serial:
 |---|---|
 | 平台 | 验收基线 Windows 11 + PowerShell 7 + DSH 桌面版；不承诺 Linux / macOS |
 | 不自带工具链 | 复用 `kharon-ide/.deps/venv`、west / cmake / ninja / OpenOCD / gdb；缺依赖请先 `kharon.cmd bootstrap` |
-| 不是通配反向代理 | 宿主 `/kharon/api` 仅放行 **方法 + 路径双白名单**（含 6 条 `pkg/*` 写端点）；`bootstrap` 是插件本地端点（宿主自己执行，不转发内核，也不进内核白名单）；非白名单 404，且只连 loopback |
+| 不是通配反向代理 | 宿主 `/kharon/api` 仅放行 **方法 + 路径双白名单**（含 6 条 `pkg/*` 写端点）；`bootstrap` / `examples` 是插件本地端点（宿主自己执行，不转发内核，也不进内核白名单）；非白名单 404，且只连 loopback |
 | 不内嵌独立网页 | 右栏全部是插件自己的原生 React 组件；不打包 `kharon-ide/cockpit/web`，不带 iframe，不污染宿主 CSS |
 | 主工作区树写入口只在设置页 | 右栏「设备树 → 工作区」是只读投影；拉模块等写动作只挂 `Kharon 开发环境` 设置页 |
 | 不重复造工具契约 | 契约唯一事实源是 kharon MCP server 的 12 个工具；只有无 `mcp-manager` 时临时兜底 2 个只读原生工具，桥回来即下线 |
 | 不给 agent 改工具面的入口 | `restrict / register / bridge-off` 等热插拔动作只在人工设置页，agent 调 `toolface` 返回 403 并留痕 |
 | 实机覆盖范围 | 记录内真机验收完成到 **F411 / f411_breath**（烧录、断到 main、实时串口、调试 API）；其它芯片家族与 Modbus 真实总线读写未纳入本轮记录 |
+| 示例工程覆盖 | 骨架只给 **6 颗芯片各 1 个最小工程**（F4 / F1 / G4 / nRF52 / S3 / S31），且只保证「编 + 串口心跳」；其中 F4 与 S3 两个示例在本机实编通过，其余按同一份代码与芯片包生成，换板请走「接入」页 |
 | 设置页 | 当前桌面验收 profile 没开 `ui-settings`，设置页由源码、单测与隔离运行时验证覆盖，README 里没有它的实机截图 |
 | 路线尾项 | M0–M4 功能代码与 F411 上机闭环已完成；M4 上架材料（商店图标/截图/capabilities/catalog）尚未提交 |
 
@@ -435,6 +519,13 @@ cd kharon-ide
 .\.deps\venv\Scripts\python.exe tests\test_kharon_mcp.py
 ```
 
+示例骨架的内核侧入口（只读体检，不写盘）：
+
+```powershell
+cd kharon-ide
+.\.deps\venv\Scripts\python.exe -m kharon examples --check
+```
+
 修改 UI 后请重新 `npm run build` 并刷新/重启 DSH 验证；提交前不要忘记本仓长期约定：**没有明确指令不 git commit**。
 
 ---
@@ -449,6 +540,7 @@ cd kharon-ide
 | M3 | 六页全量（串口 / 调试 / Modbus / 设备树·Kconfig·内存）+ 设置页环境总览 / 芯片矩阵 / 主树 / 深检 + 工具能力页 A–C | ✅ 代码 + 离线；主要页面真会话验收；设置页受 profile 限制未截图 |
 | M4 | 工具能力页 D 区热插拔（restrict 软 / register 硬 + 审计 + 幂等） | ✅ 代码与单测；热插拔 UI 待人工点验；⏳ 上架材料 |
 | 真机 | F411 六步闭环：构建 / 烧录 / 断到 main / 真实串口 / 调试 API | ✅ 2026-12-15，`run r-9ff44ad2 · ok · 21.87s` |
+| 首启 | 环境准备（四行自检 + 一键补齐）→ 示例工作区（6 芯片骨架，写入前确认） | ✅ 代码 + 单测；F4 / S3 示例本机实编通过 |
 
 更多设计背景与平台契约研究见 [`docs/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md`](../../../docs/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md) 及 [`handoff/README.md`](../../../handoff/README.md)。
 

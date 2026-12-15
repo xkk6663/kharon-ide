@@ -36,14 +36,18 @@ export const stepLabel = (id: string, card?: ProjectCard | null): string =>
  *
  * 全闭环 = 全部步骤去掉 `doctor_deep`（它是 doctor 的重型变体、会真跑一次
  * configure，不是流水线上独立的一站），再按当前工程可用性过滤 ——
- * 没接板就把 flash / debug_verify / monitor 滤掉，否则是"点一下必然失败"。
+ * 没接板就把 flash / debug_verify 滤掉，否则是"点一下必然失败"。
+ * 另：`judge === false` 的步骤（有串口、但工程没声明 monitor.close_on）也不进
+ * 全闭环 —— 它跑完只能判 inconclusive，混进来等于给闭环掺一个永远不确定的站。
  */
 export function fullLoopSteps(
   card: ProjectCard | null,
   caps: Capabilities | null,
 ): StepId[] {
   const all = (caps?.steps.all ?? Object.keys(STEP_LABEL)) as StepId[];
-  return all.filter((id) => id !== "doctor_deep" && (card?.steps[id]?.ok ?? true));
+  return all.filter((id) => id !== "doctor_deep"
+    && (card?.steps[id]?.ok ?? true)
+    && (card?.steps[id]?.judge ?? true));
 }
 
 export interface StageRailProps {

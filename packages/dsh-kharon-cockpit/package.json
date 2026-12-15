@@ -1,14 +1,18 @@
 {
   "name": "dsh-kharon-cockpit",
-  "version": "0.1.0-rc.1",
-  "description": "Zephyr/Kharon 驾驶舱的 DSH 插件：agent 在 DSH 会话里发现工程、编译、烧录、串口与调试，人能在面板里看到同一份进度与证据（只作为 kharon cockpit 的外部消费者）",
+  "version": "1.0.0",
+  "description": "一个插件，让 agent 接管任意芯片的嵌入式开发：agent 时代的 Zephyr 开发插件，自然语言开发嵌入式硬件，一句话完成任意芯片的环境与工程配置（发现工程、编译、烧录、串口、调试；人在右栏看同一份 run 与证据，作为 kharon 内核的外部消费者）",
   "keywords": [
     "dsh",
     "dsh-plugin",
     "zephyr",
+    "zephyr-rtos",
     "kharon",
     "firmware",
-    "embedded"
+    "embedded",
+    "agent",
+    "mcp",
+    "natural-language"
   ],
   "type": "module",
   "main": "src/index.mjs",
@@ -29,7 +33,7 @@
   },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\"",
-    "check": "node --check src/index.mjs && node --check src/bootstrap.mjs && node --check src/cockpit.mjs && node --check src/contracts.mjs && node --check src/allowlist.mjs && node --check src/policy.mjs && node --check src/gate.mjs && node --check src/env.mjs && node --check src/bridge.mjs && node --check src/kernel.mjs && node --check src/roots.mjs && node --check src/routes.mjs && node --check src/route-guard.mjs && node --check src/toolface.mjs",
+    "check": "node --check src/index.mjs && node --check src/bootstrap.mjs && node --check src/examples.mjs && node --check src/cockpit.mjs && node --check src/contracts.mjs && node --check src/allowlist.mjs && node --check src/policy.mjs && node --check src/gate.mjs && node --check src/env.mjs && node --check src/bridge.mjs && node --check src/kernel.mjs && node --check src/roots.mjs && node --check src/routes.mjs && node --check src/route-guard.mjs && node --check src/toolface.mjs",
     "build:client": "node scripts/build-client.mjs",
     "verify:contract": "node scripts/verify-client-contract.mjs",
     "build": "npm run build:client && npm run verify:contract"
@@ -57,6 +61,7 @@
     "icon.svg",
     "screenshots.json",
     "assets",
+    "zephyr-workspace-exp",
     "README.md"
   ],
   "license": "MIT",

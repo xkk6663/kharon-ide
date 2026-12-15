@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import threading
@@ -48,6 +49,7 @@ def _node(
     facts: list[dict] | None = None,
     children: list[dict] | None = None,
     project: dict | None = None,
+    actions: dict | None = None,
 ) -> dict:
     out = {
         "id": node_id,
@@ -61,6 +63,10 @@ def _node(
     }
     if project:
         out["project"] = project
+    if actions:
+        # 可执行动作（例如 `{"pull": ["hal_gigadevice"]}`）：树只描述"缺什么、能做什么"，
+        # 真正执行仍走 /api/workspace/modules/pull —— 前端按这个字段决定要不要给按钮。
+        out["actions"] = actions
     return out
 
 
@@ -110,22 +116,58 @@ def _zephyr_version(root: Path) -> str:
     return base + tail
 
 
-def _sdk(cfg: Config, host: Host) -> tuple[str, str]:
+def _sdk_from_disk(cfg: Config) -> str:
+    """host 配置里没写 SDK 时，去磁盘上把**已装好的** SDK 找出来。
+
+    为什么需要：SDK 常常是用户自己装过一次（``%USERPROFILE%\\zephyr-sdk-1.0.1``）
+    或 IDE 的 ``.deps`` 拉过，但 ``kharon.local.yaml`` 里没登记。此时树里报「缺失」
+    是假警报 —— 构建用的是 provider 环境里的 SDK，两边应该看到同一份事实。
+
+    顺序：``ZEPHYR_SDK_INSTALL_DIR`` → ``<IDE>/.deps/zephyr-sdk`` → 用户目录下
+    版本号最大的 ``zephyr-sdk-*``（多版本共存时取新的）。
+    """
+    cands: list[Path] = []
+    env_dir = os.environ.get("ZEPHYR_SDK_INSTALL_DIR") or ""
+    if env_dir:
+        cands.append(Path(env_dir))
+    cands.append(Path(cfg.root) / ".deps" / "zephyr-sdk")
+    home = Path(os.environ.get("USERPROFILE") or os.path.expanduser("~"))
+    try:
+        cands += sorted((p for p in home.glob("zephyr-sdk-*") if p.is_dir()),
+                        key=lambda p: p.name, reverse=True)
+    except OSError:
+        pass
+    for p in cands:
+        # 判据：有 sdk_version 或 gnu/ 目录（工具链根），避免把半截目录认成 SDK。
+        if p.is_dir() and ((p / "sdk_version").is_file() or (p / "gnu").is_dir()):
+            return str(p)
+    return ""
+
+
+def _sdk(cfg: Config, host: Host) -> tuple[str, str, str]:
+    """→ ``(SDK 根, 版本, 来源)``；来源用于区分"host 声明"与"磁盘扫描"。"""
     gdb = host.tool("gdb_zephyr_arm") or host.tool("gdb_zephyr_riscv")
     sdk = ""
+    source = ""
     if gdb:
         # <sdk>/gnu/<toolchain>/bin/<gdb>
         p = Path(gdb)
         if len(p.parents) >= 4:
             sdk = str(p.parents[3])
+            source = "host 声明"
     raw = ((cfg.host.get("tools") or {}).get("zephyr") or {}).get("sdk")
     if not sdk and raw:
         try:
             sdk = cfg.resolve(str(raw), cfg.root_ctx())
         except Exception:                              # noqa: BLE001
             sdk = str(raw)
+        source = "host 声明"
+    if not sdk:
+        sdk = _sdk_from_disk(cfg)
+        if sdk:
+            source = "磁盘扫描"
     version = _read(Path(sdk) / "sdk_version").strip() if sdk else ""
-    return to_fwd(sdk), version
+    return to_fwd(sdk), version, (source or ("未发现" if not sdk else "host 声明"))
 
 
 def _workspace_deps(cfg: Config, root: Path) -> list[dict]:
@@ -166,7 +208,7 @@ def _west_python(cfg: Config) -> str:
 def _environment(cfg: Config) -> dict:
     host = Host(cfg)
     west_py = _west_python(cfg)
-    sdk, sdk_ver = _sdk(cfg, host)
+    sdk, sdk_ver, sdk_src = _sdk(cfg, host)
     arm_gcc = ""
     xtensa_gcc = ""
     riscv_gcc = ""
@@ -240,6 +282,7 @@ def _environment(cfg: Config) -> dict:
         "gdb_riscv": versions["gdb_riscv"],
         "sdk": sdk,
         "sdk_version": sdk_ver,
+        "sdk_source": sdk_src,
         "gcc_path": to_fwd(arm_gcc),
         "gdb_path": to_fwd(arm_gdb),
         "gcc_xtensa_path": to_fwd(xtensa_gcc),
@@ -267,7 +310,7 @@ def _tool_nodes(cfg: Config, env: dict) -> list[dict]:
 
     return [
         tool("tool-sdk", "Zephyr SDK", f"SDK {env['sdk_version']}" if env["sdk_version"] else "",
-             env["sdk"], "交叉工具链根目录"),
+             env["sdk"], f"交叉工具链根目录 · 来源 {env.get('sdk_source') or '—'}"),
         tool("tool-west", "west", env["west"], env["west_python"], "工作区/依赖管理器"),
         tool("tool-cmake", "CMake", env["cmake"], host.cmake, "构建系统"),
         tool("tool-ninja", "Ninja", env["ninja"], host.ninja, "构建后端"),
@@ -324,7 +367,7 @@ def _tool_nodes_for_core(cfg: Config, env: dict, core: str, vendor_slug: str,
 
     return [
         tool("tool-sdk", "Zephyr SDK", f"SDK {env['sdk_version']}" if env["sdk_version"] else "",
-             env["sdk"], "交叉工具链根目录"),
+             env["sdk"], f"交叉工具链根目录 · 来源 {env.get('sdk_source') or '—'}"),
         tool("tool-gcc", gcc_label, gcc_ver, gcc_path, f"{arch} 交叉编译器"),
         tool("tool-gdb", gdb_label, gdb_ver, gdb_path, f"{arch} 调试器"),
         tool("tool-openocd", ocd_label, ocd_ver, ocd_path, "烧录 / 调试"),
@@ -362,6 +405,9 @@ def _module_leaf(m: dict, prefix: str = "module") -> dict:
         status="ok" if present else "missing",
         facts=[_fact("revision", rev[:12] if rev else "—"),
                _fact("path", str(m.get("path") or ""))],
+        # 未拉取的模块带上"可以拉"的事实：前端据此给「拉取」按钮，
+        # 拉取仍走 /api/workspace/modules/pull（按需，不触发全量 west update）。
+        actions=None if present else {"pull": name},
     )
 
 
@@ -379,10 +425,13 @@ def _module_nodes(mods: list[dict]) -> list[dict]:
         if g not in groups:
             continue
         kids = sorted(groups[g], key=lambda x: x["label"])
+        ready = sum(1 for x in kids if x["status"] == "ok")
         out.append(_node(
             f"modules:{g}", g, "group",
             subtitle=f"{len(kids)} 个 west 项目",
-            badge=f"{sum(1 for x in kids if x['status'] == 'ok')}/{len(kids)} 已拉取",
+            # ★ 口径：缺 ≠ 坏。west 清单里 71 个项目是**上游全集**，缺的那些是别的
+            #   厂商的 HAL，用不到就不该拉（按需取用）。
+            badge=f"就位 {ready} · 缺 {len(kids) - ready}",
             children=kids,
         ))
     return out
@@ -713,11 +762,16 @@ def _chip_environment_node(recs: list[dict], cfg: Config, modules: list[dict],
                 f"{scope}:env:hal:{name}", name, "module",
                 subtitle="west 清单中未找到", badge="缺失", status="missing",
             ))
+    missing_hal = [str(k["label"]) for k in hal_kids if k["status"] == "missing"]
     hal_group = _node(
         f"{scope}:env:hal", "厂商 HAL / CMSIS", "group",
         subtitle=f"{first['part']} 实际需要的上游模块",
-        badge=f"{sum(1 for n in hal_kids if n['status'] == 'ok')}/{len(hal_kids)} 就绪",
+        badge=(f"就位 {len(hal_kids) - len(missing_hal)} · 缺 {len(missing_hal)}"
+               if hal_kids else "无上游 HAL 依赖"),
+        facts=([_fact("可补齐", "点节点上的「拉取」：只取这一个模块的钉定 commit")]
+               if missing_hal else None),
         children=hal_kids,
+        actions={"pull": missing_hal} if missing_hal else None,
     )
     board_kids = [_board_meta_node(r, f"{scope}:env") for r in recs]
     board_group = _node(
@@ -877,22 +931,30 @@ def _chip_hierarchy(cfg: Config, topo: dict, cards: list[dict] | None,
     ), part_count
 
 
-def _project_cards(cfg: Config, cards: list[dict] | None) -> list[dict]:
+def _project_cards(cfg: Config, cards: list[dict] | None,
+                   cards_fn=None) -> list[dict]:
+    """工程卡片：优先用调用方给的，其次用调用方注入的取数函数。
+
+    “项目卡片”的实现在 cockpit（工具层），服务层**不许**反向 import（架构测试
+    ``test_business_layer_does_not_import_tool_layer`` 守这条）。所以这里只留一个
+    注入点：驾驶舱传 ``cards_fn=project_cards``，服务层自己永远不 import cockpit。
+    两者都没给就退化为空列表 —— 树里只有清单事实，没有构建状态。
+    """
     if cards is not None:
         return cards
-    # 聚合层在 services/elab，但“项目卡片”属于 cockpit platform；
-    # 只在缺省时延迟导入，避免服务层在模块加载期反向依赖 cockpit。
-    from cockpit.platform.summary import project_cards
-    return (project_cards(cfg) or {}).get("projects") or []
+    if cards_fn is None:
+        return []
+    return (cards_fn(cfg) or {}).get("projects") or []
 
 
-def _build_unccached(cfg: Config, cards: list[dict] | None) -> dict:
+def _build_unccached(cfg: Config, cards: list[dict] | None,
+                     cards_fn=None) -> dict:
     root = Path(cfg.workspace_root)
     # 四块事实互不依赖：拓扑 / 项目卡片 / west 依赖 / 工具版本并行取，
     # 把首屏从 ~9s 压到最慢的 west list（~5s）。
     with ThreadPoolExecutor(max_workers=4) as ex:
         f_topo = ex.submit(topology, cfg)
-        f_cards = ex.submit(_project_cards, cfg, cards)
+        f_cards = ex.submit(_project_cards, cfg, cards, cards_fn)
         f_modules = ex.submit(_workspace_deps, cfg, root)
         f_env = ex.submit(_environment, cfg)
         topo = f_topo.result()
@@ -923,8 +985,8 @@ def _build_unccached(cfg: Config, cards: list[dict] | None) -> dict:
     present_modules = sum(1 for m in modules if m.get("present"))
     modules_group = _node(
         "shared:modules", "全部 west 依赖", "group",
-        subtitle="west list 的实际项目；未拉取 ≠ 项目依赖缺失，芯片环境只列实际需要的子集",
-        badge=f"{present_modules} / {len(modules)} 已拉取",
+        subtitle="west list 的实际项目；**缺的不是故障**——上游 71 个项目里只有这颗芯片要用的才拉",
+        badge=f"就位 {present_modules} · 缺 {len(modules) - present_modules}（按需拉取）",
         children=module_nodes,
     )
     tools_group = _node(
@@ -988,11 +1050,14 @@ def _build_unccached(cfg: Config, cards: list[dict] | None) -> dict:
 
 
 def workspace_tree(cfg: Config, cards: list[dict] | None = None,
-                   refresh: bool = False) -> dict:
+                   refresh: bool = False, cards_fn=None) -> dict:
     """工作区树（5 分钟缓存；``refresh=True`` 强制重建，不轮询）。
 
     服务端启动时会预热点一次，浏览器首屏通常直接命中；项目/芯片变化后
     前端「刷新」按钮带 ``refresh=1`` 绕过缓存。
+
+    ``cards_fn``：工程卡片的取数函数（由驾驶舱注入 ``project_cards``），
+    服务层自己不 import 工具层。
     """
     key = str(cfg.root)
     if not refresh:
@@ -1005,7 +1070,7 @@ def workspace_tree(cfg: Config, cards: list[dict] | None = None,
             hit = _CACHE.get(key)
             if hit and time.time() - hit[0] < _CACHE_TTL_S:
                 return hit[1]
-        data = _build_unccached(cfg, cards)
+        data = _build_unccached(cfg, cards, cards_fn)
         _CACHE[key] = (time.time(), data)
         return data
 

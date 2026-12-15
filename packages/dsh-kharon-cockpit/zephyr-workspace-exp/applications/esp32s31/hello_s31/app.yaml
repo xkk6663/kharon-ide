@@ -1,0 +1,5 @@
+name: hello_s31
+kind: sample
+board_scope: portable
+requires: []
+optional: []

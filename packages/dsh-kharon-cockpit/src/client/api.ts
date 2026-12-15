@@ -13,6 +13,8 @@ import { withSession } from './runtime'
 import type {
   ActiveRunInfo,
   Capabilities,
+  ChipJobSnapshot,
+  ChipResolveResponse,
   DebugBreakpointsResponse,
   DebugRegistersResponse,
   DebugSessionResponse,
@@ -206,6 +208,18 @@ export const api = {
   // ── 工作区视图（通用 ICD：`workspaces/{id}/views/{view}`）─────────
   workspaceTree: (refresh = false) =>
     request<WorkspaceTreeResponse>(`workspace/tree${refresh ? '?refresh=1' : ''}`, { timeoutMs: 40_000 }),
+  /** 按需拉取一个 west 模块（import 项目自动改走钉定 commit 取；可能几十秒）。 */
+  pullModule: (name: string) =>
+    post<WorkspacePullResult>('workspace/modules/pull', { name }, 600_000),
+  /** 装缺失的 Zephyr SDK 工具链：202 + 用 pkgJob 轮询。 */
+  installToolchain: (opts: { toolchain?: string, dir?: string }) =>
+    post<{ id: string, state: string, stage: string }>('workspace/tools/install', {
+      toolchain: opts.toolchain,
+      dir: opts.dir,
+      confirm: true,
+    }, 30_000),
+  pkgJob: (job: string) =>
+    request<PkgJobSnapshot>(`pkg/job${qs({ job })}`),
   kconfig: (project: string) =>
     request<KconfigResponse>(`workspaces/current/views/kconfig${qs({ project })}`, { timeoutMs: 40_000 }),
   devicetree: (project: string) =>
@@ -213,6 +227,23 @@ export const api = {
   footprint: (project: string, depth = 3) =>
     request<FootprintResponse>(`workspaces/current/views/footprint${qs({ project, depth })}`, { timeoutMs: 40_000 }),
   matrix: (group = '') => request<MatrixResponse>(`matrix${qs({ group })}`),
+
+  // ── 芯片接入（料号 → 最小工程）────────────────────────────────────
+  /** 只读：料号 → board 候选（要扫 board.yml，给足 60s）。 */
+  chipResolve: (model: string, limit = 8) =>
+    request<ChipResolveResponse>(`chip/resolve${qs({ model, limit })}`, { timeoutMs: 60_000 }),
+  /** 202 + job：建工程 + 拉环境 + 构建 + 断言（长任务，只负责拿到 job id）。 */
+  chipOnboard: (opts: { model: string, name?: string, board?: string, installTools?: boolean, build?: boolean, force?: boolean }) =>
+    post<{ id: string, state: string, stage: string }>('chip/onboard', {
+      model: opts.model,
+      name: opts.name,
+      board: opts.board,
+      install_tools: opts.installTools ?? true,
+      build: opts.build ?? true,
+      force: opts.force === true ? true : undefined,
+    }, 30_000),
+  chipJob: (job: string) =>
+    request<ChipJobSnapshot>(`chip/job${qs({ job })}`),
 }
 
 export function messageOf(error: unknown): string {

@@ -4,7 +4,9 @@
     "project": "f411_breath"
   },
   "shape": {
+    "blockers": [],
     "clean": "<bool>",
+    "executable": "<bool>",
     "jobs": null,
     "plan": [
       {
@@ -32,6 +34,7 @@
     "steps": [
       "<str>"
     ],
+    "target": "<str>",
     "warnings": []
   }
 }

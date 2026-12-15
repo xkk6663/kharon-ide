@@ -139,6 +139,19 @@ def _west(cfg: Config, args: list[str], *, workspace: str = "",
     return proc.returncode, proc.stdout or ""
 
 
+def is_pulled(path) -> bool:
+    """目录**真的有内容**才算已拉取。
+
+    空目录常常是"取失败留下的残骸"（git fetch 失败、只 mkdir 成功）；按
+    ``exists()`` 判会把这种假绿报成「已拉取」，用户点开发现里面什么都没有。
+    """
+    try:
+        p = Path(path)
+        return p.is_dir() and next(p.iterdir(), None) is not None
+    except OSError:
+        return False
+
+
 def _modules(cfg: Config, workspace: str = "") -> list[dict]:
     """``west list`` → 模块清单（含"本地存不存在"这一列，west 自己不给）。"""
     ws = workspace or _facts(cfg).topdir or _host(cfg, "tools.zephyr.workspace")
@@ -162,7 +175,7 @@ def _modules(cfg: Config, workspace: str = "") -> list[dict]:
             "name": name,
             "path": path,
             "revision": rev,
-            "present": full.exists(),
+            "present": is_pulled(full),
         })
     return items
 

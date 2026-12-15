@@ -166,14 +166,21 @@ export function needsApproval(level) {
  *
  *   `bootstrap:GET`  = L0  `--full --dry-run` 只打印计划（内核保证不发网络请求、不写盘）
  *   `bootstrap:POST` = L2  真下载（全量约 1.4 GB）+ 解压 + 写本机 `kharon.local.yaml`
+ *   `examples:GET`   = L0  `kharon examples --json`（体检：只读，磁盘不动）
+ *   `examples:POST`  = L2  往工作区写示例源文件（只增不改：已存在的一律跳过）
  *
  * 为什么至少 L2：它会改这台机器的状态（`%USERPROFILE%\.kharon\env`、`kharon.local.yaml`），
  * 而且量级是 GB。不给 L3 是因为它**不碰工作区源码、不跑 west update 到用户仓库之外**、
  * 不碰硬件 —— 与 `run` 含 `flash` 同级。
+ *
+ * `examples:POST` 定 L2 的理由不同：它**确实**往工作区写源码（虽然只写不存在的文件），
+ * 属于"改用户的工程目录"，必须有一次显式确认。
  */
 export const LOCAL_LEVELS = Object.freeze({
   'bootstrap:GET': 'L0',
   'bootstrap:POST': 'L2',
+  'examples:GET': 'L0',
+  'examples:POST': 'L2',
 })
 
 /**

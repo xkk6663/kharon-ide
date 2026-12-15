@@ -30,7 +30,10 @@
 
 `kharon-ide` 是给 **Zephyr 工作区** 用的 IDE / 开发闭环：把 **编译 → 烧录 → 串口 → 调试 → 验收报告** 收成一条可复现的链，CLI 和 Web 驾驶舱共用同一个内核、同一份运行事件。
 
-它不是固件仓，也不是 west 工作区：**Zephyr 树、应用、板级都不在这里**，而在同级的 [`zephyr-workspace`](../zephyr-workspace/)。它也不负责“所有芯片都能编”——芯片差异做成可安装的包，工具链做成声明式 provider，IDE 只做编排和展示。
+它不是固件仓，也不是 west 工作区：**Zephyr 树、应用、板级都不在这里**，而在同级的 `zephyr-workspace/`。
+工作区不用手搭 —— 本仓随包带一份**默认工作区骨架** [`zephyr-workspace-exp/`](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md)
+（6 颗芯片各一个最小工程 + 板级 + 公共层 + west 清单），`kharon examples --init` 一份就是能开工的工作区。
+它也不负责“所有芯片都能编”——芯片差异做成可安装的包，工具链做成声明式 provider，IDE 只做编排和展示。
 
 | 是 | 不是 |
 |---|---|
@@ -138,16 +141,15 @@ kharon/
 └── zephyr-workspace/    # west topdir
 ```
 
-如果 `zephyr-workspace\.west` 还不存在（全新 clone），先把 west 工作区初始化好：
+如果 `zephyr-workspace` 还没有（全新机器），先把它从随包骨架复制出来 —— `bootstrap` 会自己补 `.west`，
+两条路都能成功（有本地清单时走 `west init -l`，不联网、不要求空目录）：
 
 ```powershell
-cd ..\zephyr-workspace
-west init -l kharon-manifest
-west update
-cd ..\kharon-ide
+.\kharon.cmd examples --check   # 只读：骨架会往工作区写哪些文件
+.\kharon.cmd examples --init    # 落盘到 ..\zephyr-workspace（只写不存在的文件）
 ```
 
-已有 `.west\config` 的工作区跳过这三条，直接进入下一步。
+手搭也行：`cd ..\zephyr-workspace; west init -l kharon-manifest; west update`，然后回到本仓。
 
 ### 2. 写本机路径
 
@@ -425,9 +427,10 @@ provider: zephyr/west@>=1 <2
 | `packs/official/zephyr/**` | Zephyr 框架包 / 芯片事实 |
 | `manifests/zephyr.west.yml` | west 允许清单（zephyr commit + module revisions） |
 | `docs/**` | 教程、设计、当前边界、学习线 |
-| `../zephyr-workspace/**` | Zephyr 树、应用、板级、产品登记（不在本仓） |
+| `packages/dsh-kharon-cockpit/zephyr-workspace-exp/**` | 默认工作区骨架（示例 + 板级 + 公共层 + 清单），随包发布 |
+| `../zephyr-workspace/**` | 你自己的工作区：Zephyr 树、应用、板级、产品登记（**不入库**） |
 
-`kharon-ide` 自身不装 Zephyr 树、不放 APP、不放板级；这些都在同级的 `zephyr-workspace`。
+`kharon-ide` 自身不装 Zephyr 树、不放 APP、不放板级；这些同级 `zephyr-workspace` 里，由骨架复制而来、由 `bootstrap` 补齐平台。
 
 ---
 
@@ -435,7 +438,9 @@ provider: zephyr/west@>=1 <2
 
 | 想做什么 | 先读 |
 |---|---|
-| 第一次跑通 | [00 项目全览与快速开始](docs/tutorials/00-项目全览与架构解读.md) |
+| 装完插件，第一次跑通 | [`packages/dsh-kharon-cockpit/README.md`](packages/dsh-kharon-cockpit/README.md)（首启两步 + 5 分钟上手 + 排障 Q1–Q9） |
+| 写自己的工程 / 接自研板 | [`zephyr-workspace-exp/README.md`](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md)（架构约束 C1–C8 + 开发规范） |
+| 第一次跑通（CLI 全量） | [00 项目全览与快速开始](docs/tutorials/00-项目全览与架构解读.md) |
 | 串口 / 波形 / 帧协议 | [07 串口面板使用](docs/tutorials/07-串口面板使用.md) |
 | Modbus | [09 协议上手](docs/tutorials/09-协议上手_Modbus.md) · [11 Zephyr Modbus 从站](docs/tutorials/11-Zephyr_Modbus从站.md) |
 | 工作区三形态 | [12 三形态](docs/tutorials/12-Zephyr工作区三形态.md) |
@@ -447,7 +452,7 @@ provider: zephyr/west@>=1 <2
 | 设计约束 | [`docs/design/`](docs/design/) |
 | 全部文档索引 | [`docs/README.md`](docs/README.md) |
 
-外部入口：[Kharon 根仓](https://github.com/xkk6663/kharon) · [Zephyr 教程与实测档案](../zephyr-workspace/docs/zephyr/README.md) · [应用索引](../zephyr-workspace/applications/README.md)
+外部入口：[Kharon 根仓](https://github.com/xkk6663/kharon) · [默认工作区骨架](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md) · [DSH 插件](packages/dsh-kharon-cockpit/README.md)
 
 ---
 

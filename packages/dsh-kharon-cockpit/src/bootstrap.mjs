@@ -156,9 +156,15 @@ export function probe(kernel) {
       workspace: { ok: false, path: '' },
       offline,
       rows: [
-        { id: 'kernel', label: '内核', ok: false, detail: '找不到 IDE 根（无 services/elab/core/config.py）' },
-        { id: 'python', label: 'Python', ok: false, detail: '—' },
-        { id: 'workspace', label: '工作区', ok: false, detail: '—' },
+        {
+          id: 'kernel',
+          label: '内核',
+          ok: false,
+          detail: '找不到 IDE 根（无 services/elab/core/config.py）',
+          fix: '把 DSH 工作区开到 …/kharon 或 …/kharon/kharon-ide',
+        },
+        { id: 'python', label: 'Python', ok: false, detail: '—', fix: '先解决内核那一行' },
+        { id: 'workspace', label: '工作区', ok: false, detail: '—', fix: '先解决内核那一行' },
       ],
     }
   }
@@ -179,18 +185,21 @@ export function probe(kernel) {
     workspace: { ok: wsReady, path: workspaceRoot },
     offline,
     rows: [
-      { id: 'kernel', label: '内核', ok: true, detail: `IDE 根 ${ideRoot}` },
+      { id: 'kernel', label: '内核', ok: true, detail: `IDE 根 ${ideRoot}`, fix: '' },
       {
         id: 'python',
         label: 'Python',
         ok: Boolean(venv),
         detail: venv || `缺 ${path.join(ideRoot, venvHint)}（一键准备会创建）`,
+        // 缺什么 → 修法写在同一行：面板不用让人去猜该跑哪条命令
+        fix: venv ? '' : '一键准备（kharon.cmd bootstrap --full）',
       },
       {
         id: 'workspace',
         label: '工作区',
         ok: wsReady,
         detail: wsReady ? workspaceRoot : `${workspaceRoot}（缺 .west/config）`,
+        fix: wsReady ? '' : '一键准备（kharon.cmd bootstrap --full）',
       },
     ],
   }
@@ -393,6 +402,7 @@ export async function plan(kernel, opts = {}) {
           + (parsed.packs.needDownload > 0 ? ` · 待下载 ${parsed.packs.needDownload}（约 ${parsed.packs.pendingMB} MB）` : '')
           + (parsed.packs.manual.length > 0 ? ` · ${parsed.packs.manual.length} 个需人工运行安装器` : '')
         : `计划读取失败（退出码 ${run.code}）`,
+      fix: 'kharon.cmd bootstrap --full（Zephyr SDK 是 .7z，装完还要手动跑安装器）',
     },
   ]
 

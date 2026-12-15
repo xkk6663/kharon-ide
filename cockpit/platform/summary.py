@@ -210,15 +210,22 @@ def project_cards(cfg: Config) -> dict:
                               or any("${serial_port}" in a for a in flash_extra))
         if flash_needs_serial and not serial_ok:
             avail["flash"] = {"ok": False, "reason": f"serial.port=auto 不可用：{serial_why}"}
+        # 串口闭环：判据（monitor.close_on）决定「能不能判」，不决定「能不能跑」。
+        #   · 有判据 → 正常跑，结局 ok / failed
+        #   · 没判据 → 仍可开监视收输出，结束时只能判 inconclusive（judge=False）；
+        #     全闭环按 judge 把它排除，避免「跑完必定 inconclusive」的步骤混进流水线。
+        mon: dict = {"ok": True, "reason": "", "judge": has_rules}
+        warns: list[str] = []
         if not has_rules:
-            avail["monitor"] = {"ok": False,
-                                "reason": "未声明 monitor.close_on → 只能判 inconclusive"}
-        elif not caps.get("available"):
-            avail["monitor"] = {"ok": False,
-                                "reason": f"串口后端不可用（layer={caps.get('layer')}）"}
-        elif not serial_ok:
-            avail["monitor"] = {"ok": False,
-                                "reason": f"serial.port=auto 无法唯一解析：{serial_why}"}
+            warns.append("工程未声明 monitor.close_on → 跑完只能判 inconclusive")
+        if not serial_ok:
+            warns.append(f"serial.port=auto 当前未解析到可用串口：{serial_why}")
+        if warns:
+            mon["warn"] = "；".join(warns)
+        if not caps.get("available"):
+            mon = {"ok": False,
+                   "reason": f"串口后端不可用（layer={caps.get('layer')}）"}
+        avail["monitor"] = mon
 
         # ── 每步 kind/source/available（全部来自内核 ResolvedToolchain；只读投影）──
         steps_view: dict[str, dict] = {}
@@ -255,7 +262,11 @@ def project_cards(cfg: Config) -> dict:
         # ★ external 步骤（provider）的 ok 来自 provider 前提；这里再叠加工程级
         #   阻断（cfg 缺件 / ELF 未构建 / serial auto 歧义 / VERSION BOM）。
         #   GUI 只认这一份 steps_view，避免“provider 说可用、CLI 说不可用”。
+        #   例外：provider / 工程自带工具接管了 **build** 时，本地 CMakeLists 与
+        #   VERSION BOM 不是前提（外部工具自己决定怎么编），不能拿 native 的判据否它。
         for step, state in avail.items():
+            if step == "build" and steps_view[step].get("kind") == "external":
+                continue
             if not state.get("ok"):
                 steps_view[step]["ok"] = False
                 steps_view[step]["reason"] = state.get("reason", "")

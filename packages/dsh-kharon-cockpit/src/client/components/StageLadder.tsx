@@ -75,7 +75,9 @@ export function StageLadder(props: StageLadderProps) {
           <div
             key={step.id}
             role="listitem"
-            title={available && !ok ? `不可用：${available.reason || '未知原因'}` : step.detail || label}
+            title={available && !ok
+              ? `不可用：${available.reason || '未知原因'}`
+              : (available?.warn ?? '') !== '' ? available!.warn : (step.detail || label)}
             onClick={() => props.onFocus(step.id)}
             style={{
               cursor: 'pointer',

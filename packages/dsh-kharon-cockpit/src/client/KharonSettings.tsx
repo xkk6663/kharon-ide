@@ -125,7 +125,7 @@ interface ProjectRef { name: string, target: string }
 
 // ── 环境准备（`/kharon/api/bootstrap`，插件本地端点，不转发内核） ──────────
 
-interface BootRow { id: string, label: string, ok: boolean, detail: string }
+interface BootRow { id: string, label: string, ok: boolean, detail: string, fix?: string }
 
 interface BootPacks {
   total?: number
@@ -170,6 +170,31 @@ interface BootBody {
 
 /** 手工等价命令：面板失败时原样给人复制（与服务端 `MANUAL_COMMAND` 一致）。 */
 const BOOT_COMMAND = 'cd kharon-ide && kharon.cmd bootstrap --full'
+
+/** 示例工作区的等价命令（与服务端 `examples.mjs` 的 `MANUAL_COMMAND` 一致）。 */
+const EX_COMMAND = 'cd kharon-ide && kharon.cmd examples --init'
+
+interface ExExample { product: string, app: string, chip: string, path: string }
+
+interface ExRow { path: string, kind: string, exists: boolean }
+
+interface ExBody {
+  ok?: boolean
+  at?: string
+  mode?: string
+  code?: string | null
+  message?: string
+  hint?: string
+  command?: string
+  target?: string
+  template?: { dir?: string, ok?: boolean }
+  examples?: ExExample[]
+  rows?: ExRow[]
+  counts?: { files?: number, new?: number, existing?: number }
+  created?: number
+  skipped?: number
+  reload?: { attempted?: boolean, ok?: boolean, reason?: string }
+}
 
 type Notice = { tone: 'ok' | 'fail', text: string } | null
 
@@ -377,6 +402,13 @@ export function KharonSettings(_props: KharonSettingsProps) {
   const [bootCopied, setBootCopied] = useState(false)
   const bootLogRef = useRef<HTMLDivElement | null>(null)
 
+  // ── 示例工作区（`/kharon/api/examples`，同样不转发内核） ──────────
+  const [ex, setEx] = useState<ExBody | null>(null)
+  const [exBusy, setExBusy] = useState('')
+  const [exConfirm, setExConfirm] = useState(false)
+  const [exFail, setExFail] = useState('')
+  const [exNotice, setExNotice] = useState<Notice>(null)
+
   const load = useCallback(async (refresh = false) => {
     setLoading(true)
     setError('')
@@ -423,6 +455,77 @@ export function KharonSettings(_props: KharonSettingsProps) {
   useEffect(() => {
     void loadBoot()
   }, [loadBoot])
+
+  // ── 示例工作区：打开时先做一次只读体检（`GET` 不写盘） ─────────────────
+  const loadEx = useCallback(async () => {
+    setExBusy('check')
+    try {
+      const body = await getJson<ExBody>(withSession('/kharon/api/examples'))
+      setEx(body)
+      if (body.ok !== false) setExFail('')
+      return body
+    }
+    catch (error) {
+      setEx(null)
+      setExFail(`示例骨架体检失败：${msgOf(error)}`)
+      return null
+    }
+    finally {
+      setExBusy('')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadEx()
+  }, [loadEx])
+
+  /**
+   * 写入示例：POST 必须带 `confirm:true`（L2：往工作区写源码文件）。
+   * 宿主写完会停掉它托管的那台内核，好让新工程立刻出现在工程列表里（`reload` 默认开）。
+   */
+  const startExamples = useCallback(async () => {
+    setExConfirm(false)
+    setExBusy('init')
+    setExNotice(null)
+    setExFail('')
+    try {
+      const res = await fetch(withSession('/kharon/api/examples'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }),
+      })
+      const raw = await res.text()
+      let body: ExBody | null = null
+      if (raw) {
+        try {
+          body = JSON.parse(raw)
+        }
+        catch {
+          body = null
+        }
+      }
+      if (!res.ok || !body || body.ok === false) {
+        const detail = [body?.message, body?.hint].filter(Boolean).join('；')
+        setExFail(detail || `写入失败（HTTP ${res.status}）`)
+        return
+      }
+      setEx(body)
+      const reloadText = body.reload?.attempted
+        ? (body.reload.ok ? '已重载内核（工程列表已更新）' : '内核重载未完成，刷新面板即可')
+        : ''
+      setExNotice({
+        tone: 'ok',
+        text: `写入 ${body.created ?? 0} 个 · 跳过 ${body.skipped ?? 0} 个${reloadText ? ` · ${reloadText}` : ''}`,
+      })
+      void load(true)
+    }
+    catch (error) {
+      setExFail(`写入失败：${msgOf(error)}`)
+    }
+    finally {
+      setExBusy('')
+    }
+  }, [load])
 
   /** 一键准备：POST 必须带 `confirm:true`（L2），闸在宿主侧，缺了就是 400。 */
   const startBoot = useCallback(async () => {
@@ -719,6 +822,24 @@ export function KharonSettings(_props: KharonSettingsProps) {
         ? { tone: 'ok', text: '环境就绪' }
         : { tone: 'warn', text: '待补齐' }
 
+  // ── 示例工作区的派生值 ──────────────────────────────────────────
+  const exExamples = ex?.examples || []
+  const exCounts = ex?.counts || {}
+  const exTotal = Number(exCounts.files || 0)
+  const exNew = Number(exCounts.new || 0)
+  const exExisting = Number(exCounts.existing || 0)
+  const exReady = ex?.ok === true && exTotal > 0 && exNew === 0
+  const exBadge = exBusy === 'check'
+    ? { tone: '', text: '检查中' }
+    : !ex
+      ? { tone: '', text: '未检查' }
+      : ex.ok !== true
+        ? { tone: 'fail', text: '骨架缺失' }
+        : exReady
+          ? { tone: 'ok', text: '已落盘' }
+          : { tone: 'warn', text: `待写 ${exNew}` }
+  const exCommand = ex?.command || EX_COMMAND
+
   return (
     <div
       className={`${ROOT_CLASS} kharon-root kharon-settings`}
@@ -773,6 +894,10 @@ export function KharonSettings(_props: KharonSettingsProps) {
                     : bootKnown ? <Badge tone="fail">缺失</Badge> : <Badge>—</Badge>}
                   {` ${row.detail}`}
                 </div>
+                {/* 自检的第三行：这一项缺了该跑什么命令（只缺的时候显示） */}
+                {!row.ok && row.fix ? (
+                  <div className="ks-fact-sub ks-mono">{`→ ${row.fix}`}</div>
+                ) : null}
               </div>
             ))}
           </div>
@@ -859,6 +984,120 @@ export function KharonSettings(_props: KharonSettingsProps) {
 
           {bootNotice ? (
             <div className="ks-notice" data-tone={bootNotice.tone}>{bootNotice.text}</div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* ① 示例工作区：装完插件、跑完环境准备之后的第二步（只读体检 + 写入，L2） */}
+      <section className="ks-card">
+        <div className="ks-card-head">
+          <div>
+            <div className="ks-card-title">示例工作区</div>
+            <div className="ks-card-sub">
+              第二步：把随插件发布的默认工作区骨架写进工作区 —— applications/ 里每颗芯片一个最小工程（能编、能烧、串口有心跳），
+              外加 kharon-boards 板级与 elab-app-common 公共层；只写不存在的文件，已存在的一律跳过
+            </div>
+          </div>
+          <div className="ks-spacer" />
+          <Badge tone={exBadge.tone}>{exBadge.text}</Badge>
+          <button
+            className="ks-btn"
+            type="button"
+            disabled={exBusy !== ''}
+            onClick={() => { void loadEx() }}
+          >
+            {exBusy === 'check' ? '检查中…' : '重新检查'}
+          </button>
+          <button
+            className="ks-btn"
+            type="button"
+            data-variant="primary"
+            disabled={exBusy !== '' || ex?.ok !== true || exNew === 0}
+            onClick={() => setExConfirm(true)}
+          >
+            {exBusy === 'init' ? '写入中…' : exNew === 0 ? '已落盘' : `写入示例（${exNew}）`}
+          </button>
+        </div>
+        <div className="ks-card-body">
+          <div className="ks-facts">
+            <div className="ks-fact" title={ex?.template?.dir || ''}>
+              <div className="ks-fact-label">骨架</div>
+              <div className="ks-fact-value">
+                {ex?.template?.ok ? <Badge tone="ok">在</Badge> : <Badge tone="fail">缺</Badge>}
+                {` ${ex?.template?.dir || '—'}`}
+              </div>
+            </div>
+            <div className="ks-fact" title={ex?.target || ''}>
+              <div className="ks-fact-label">落点</div>
+              <div className="ks-fact-value">{ex?.target || '—'}</div>
+            </div>
+            <div className="ks-fact">
+              <div className="ks-fact-label">文件</div>
+              <div className="ks-fact-value">{`${exExisting}/${exTotal} 已在磁盘`}</div>
+            </div>
+            <div className="ks-fact">
+              <div className="ks-fact-label">示例</div>
+              <div className="ks-fact-value">{`${exExamples.length} 个（每芯片一个）`}</div>
+            </div>
+          </div>
+
+          {exExamples.length > 0 ? (
+            <div className="ks-facts" style={{ marginTop: 8 }}>
+              {exExamples.map((item) => (
+                <div className="ks-fact" key={item.product} title={item.path}>
+                  <div className="ks-fact-label">{item.product}</div>
+                  <div className="ks-fact-value">
+                    <span className="ks-mono">{item.chip || '—'}</span>
+                    {` · ${item.app}`}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {exConfirm ? (
+            <div className="ks-alert" style={{ marginTop: 10 }}>
+              <div>写入示例（L2 写操作）会做这些事：</div>
+              <div>
+                · 往 <span className="ks-mono">{ex?.target || '工作区'}</span> 写
+                <span className="ks-mono"> applications/**</span>、
+                <span className="ks-mono"> kharon-boards/**</span>、
+                <span className="ks-mono"> elab-app-common/**</span> 与
+                <span className="ks-mono"> kharon-manifest/**</span>（含 hello_*.yaml 产品定义与 west.yml 清单）；
+              </div>
+              <div>· 只写不存在的文件，已存在的一律跳过（不删、不改、不合并）；</div>
+              <div>· 写完会重启本插件托管的内核，好让新工程立刻出现在列表里 —— <b>正在跑的 run 会被中断</b>。</div>
+              <div className="ks-actions" style={{ marginTop: 8 }}>
+                <button
+                  className="ks-btn"
+                  type="button"
+                  data-variant="danger"
+                  disabled={exBusy !== ''}
+                  onClick={() => { void startExamples() }}
+                >
+                  {exBusy === 'init' ? '写入中…' : '确认写入（L2）'}
+                </button>
+                <button className="ks-btn" type="button" onClick={() => setExConfirm(false)}>
+                  取消
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {exFail !== '' ? (
+            <div className="ks-alert" style={{ marginTop: 10 }}>
+              <div>{exFail}</div>
+              <div className="ks-actions" style={{ marginTop: 8 }}>
+                <button className="ks-btn" type="button" onClick={() => { void copyCommand(exCommand) }}>
+                  {bootCopied ? '已复制' : '复制命令'}
+                </button>
+                <span className="ks-mono">{exCommand}</span>
+              </div>
+            </div>
+          ) : null}
+
+          {exNotice ? (
+            <div className="ks-notice" data-tone={exNotice.tone}>{exNotice.text}</div>
           ) : null}
         </div>
       </section>
@@ -992,7 +1231,8 @@ export function KharonSettings(_props: KharonSettingsProps) {
           </div>
           <div className="ks-tree-note">
             点工程行 = 选中它作为深检对象（矩阵「深检」列按该工程所属芯片回填）。
-            未拉取的 west 模块可在树里直接「拉取」（L3 写操作，执行 `west update`）。
+            未拉取的 west 模块可在树里直接「拉取」（L3 写操作：清单级项目走 `west update`，
+            HAL 这类 import 项目按清单钉定的 commit 只取该模块，不触发全量）。
           </div>
         </div>
       </section>

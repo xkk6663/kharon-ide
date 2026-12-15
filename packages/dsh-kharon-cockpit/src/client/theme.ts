@@ -101,6 +101,10 @@ export const THEME_CSS = `\
   --kharon-accent-bg: var(--dsw-alias-interactive-bg-hover-accent, rgba(24, 95, 165, 0.08));
   --kharon-accent-grad: linear-gradient(180deg, var(--kharon-accent), var(--kharon-accent));
   --kharon-fg-inverse: var(--dsw-alias-label-primary-inverse, #ffffff);
+  /* 主按钮填充：**不能用** brand-primary —— 宿主深色主题把它绑成近白
+     （见 dsh-client-ui-dockkit 的注释），白底配白字等于隐形按钮。 */
+  --kharon-cta-bg: #2f6fb0;
+  --kharon-cta-bg-hover: #3a7fc8;
 ${ansiVars(ANSI_DARK)}
 }
 

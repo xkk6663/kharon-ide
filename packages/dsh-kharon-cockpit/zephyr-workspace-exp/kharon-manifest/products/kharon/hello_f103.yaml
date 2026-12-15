@@ -1,0 +1,45 @@
+# kharon-manifest/products/kharon/hello_f103.yaml
+#
+# 示例工程：STM32F103C8T6（Blue Pill）。F1 与 F4 的差别只在芯片包，
+# 应用代码与判据形状一致 —— 这就是「同一份闭环换芯片」的意思。
+
+name: hello_f103
+root: ${ZEPHYR_ROOT}/applications/stm32f1/hello_f103
+pack: zephyr/framework
+chip: stm32f103c8t6_bluepill
+archetype: zephyr
+provider: zephyr/west@>=1 <2
+
+build:
+  kind: cmake
+  source: ${root}/CMakeLists.txt
+  work_dir: ${ZEPHYR_ROOT}/build/examples/hello_f103/default
+
+artifacts:
+  elf: ${work_dir}/zephyr/zephyr.elf
+  bin: ${work_dir}/zephyr/zephyr.bin
+  hex: ${work_dir}/zephyr/zephyr.hex
+  map: ${work_dir}/zephyr/zephyr.map
+
+debug:
+  probe: dap
+
+serial:
+  port: auto
+  baud: 115200
+  reconnect: { enabled: true, min_ms: 200, max_ms: 5000, max_attempts: 0 }
+
+monitor:
+  close_on:
+    - { kind: regex, pattern: "t=[ ]*[0-9]+ s hello_f103" }
+  fail_on:
+    - { kind: regex, pattern: "FATAL ERROR|ASSERTION FAIL|Unhandled kernel exception" }
+  idle_timeout_s: 30
+
+step_labels:
+  doctor: 工具链探活
+  build: 编译（west build）
+  report: 用量报告（ram/rom）
+  flash: 烧录（openocd + DAP-Link）
+  debug_verify: 断到 main
+  monitor: 串口闭环（心跳）

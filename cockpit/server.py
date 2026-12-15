@@ -58,6 +58,7 @@ class CockpitHandler(BaseHTTPRequestHandler):
     mgr: RunManager
     dbg: DebugManager
     pkg_jobs: PkgJobManager
+    onboard_jobs: PkgJobManager
     dist: Path
     sse_sem: threading.Semaphore
 
@@ -261,7 +262,8 @@ def _warm_workspace_tree(cfg: Config) -> None:
     """
     try:
         from elab.workspace_tree import workspace_tree
-        workspace_tree(cfg)
+        # 工程卡片的实现在 cockpit；服务层只留注入点，不反向 import（架构守卫）
+        workspace_tree(cfg, cards_fn=project_cards)
     except Exception:                                  # noqa: BLE001
         # 预热失败不影响驾驶舱；首屏请求会按正常错误路径提示。
         pass
@@ -275,11 +277,16 @@ def make_server(cfg: Config, *, host: str = HOST, port: int = DEFAULT_PORT,
     mgr = RunManager(cfg, log=log)
     dbg = DebugManager(cfg, mgr, log=log)
     pkg_jobs = PkgJobManager()
+    # ★ 芯片接入任务簿：与 pkg_jobs 同一形状（202 + 轮询）、**独立一把锁** ——
+    #   接一颗新芯片（建工程 + 拉模块 + 编译）不该把"装适配包"也堵住，
+    #   两者改的是不同目录（applications/user + products/user vs packs/installed）。
+    onboard_jobs = PkgJobManager()
     handler = type("BoundCockpitHandler", (CockpitHandler,), {})
     handler.cfg = cfg
     handler.mgr = mgr
     handler.dbg = dbg
     handler.pkg_jobs = pkg_jobs
+    handler.onboard_jobs = onboard_jobs
     handler.dist = Path(dist) if dist else DIST_DIR
     handler.sse_sem = threading.Semaphore(MAX_SSE_CONNS)
     # 包操作完成后**重建 Config**（芯片/工程对运行中的驾驶舱立即生效）。
@@ -290,6 +297,8 @@ def make_server(cfg: Config, *, host: str = HOST, port: int = DEFAULT_PORT,
         mgr.cfg = new_cfg
         dbg.cfg = new_cfg        # ③ 三份引用一起换，别让面板和调试器读两份配置
     pkg_jobs.bind(_reload_pack_cfg)
+    # 接入任务完成后同样要重载：新产品 yaml 要立刻出现在 /api/projects 里。
+    onboard_jobs.bind(_reload_pack_cfg)
     # ★ 开箱即用：全新环境（packs/installed 为空）时自动装内置官方包（st/stm32），
     #   让「已安装」页签首屏就有内容。已有任何已装包时不动（不覆盖用户卸载）。
     try:

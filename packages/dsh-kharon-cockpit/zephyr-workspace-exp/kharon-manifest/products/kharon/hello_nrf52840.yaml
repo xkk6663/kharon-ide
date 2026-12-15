@@ -1,0 +1,42 @@
+# kharon-manifest/products/kharon/hello_nrf52840.yaml
+#
+# 示例工程：nRF52840（Pro Micro / nice!nano）。
+# 烧录走 UF2：west flash 把 UF2 复制到 BOOTLOADER 盘，不需要 J-Link。
+# 没声明 debug.probe，面板会把 flash/debug 按芯片包事实判断（这里只保证编 + 串口）。
+
+name: hello_nrf52840
+root: ${ZEPHYR_ROOT}/applications/nrf52/hello_nrf52840
+pack: zephyr/framework
+chip: promicro_nrf52840
+archetype: zephyr
+provider: zephyr/west@>=1 <2
+
+build:
+  kind: cmake
+  source: ${root}/CMakeLists.txt
+  work_dir: ${ZEPHYR_ROOT}/build/examples/hello_nrf52840/default
+
+artifacts:
+  elf: ${work_dir}/zephyr/zephyr.elf
+  bin: ${work_dir}/zephyr/zephyr.bin
+  hex: ${work_dir}/zephyr/zephyr.hex
+  map: ${work_dir}/zephyr/zephyr.map
+
+serial:
+  port: auto
+  baud: 115200
+  reconnect: { enabled: true, min_ms: 200, max_ms: 5000, max_attempts: 0 }
+
+monitor:
+  close_on:
+    - { kind: regex, pattern: "t=[ ]*[0-9]+ s hello_nrf52840" }
+  fail_on:
+    - { kind: regex, pattern: "FATAL ERROR|ASSERTION FAIL|Unhandled kernel exception" }
+  idle_timeout_s: 30
+
+step_labels:
+  doctor: 工具链探活
+  build: 编译（west build）
+  report: 用量报告（ram/rom）
+  flash: 烧录（UF2 复制到 BOOTLOADER 盘）
+  monitor: 串口闭环（心跳）

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -207,12 +208,24 @@ def _pack_dir(cfg: Config) -> Path:
     return Path(cfg.root) / "packs" / "installed" / "zephyr" / "local"
 
 
-def _products_dir(cfg: Config) -> Path:
-    return cfg.workspace_root / "kharon-manifest" / "products" / "kharon"
+def _products_dir(cfg: Config, ns: str = "kharon") -> Path:
+    """产品登记目录。
+
+    ``kharon`` = 我们随仓分发的示例工程；``user`` = 用户自建工程。
+    分区只体现在**目录**上：``Config.projects`` 是 ``rglob``，内核零改动就能发现
+    两层（见 core/config.py 的工程发现），所以"用户工程"不需要第二套机制。
+    """
+    return cfg.workspace_root / "kharon-manifest" / "products" / (ns or "kharon")
 
 
 def _workspace_projects(cfg: Config) -> list[Path]:
-    """工作区里的项目根（zephyr + 已拉取的 west 模块）。"""
+    """工作区里的项目根（zephyr + 已拉取的 west 模块 + 我们自己的板级模块）。
+
+    ``kharon-boards`` 2026-12-03 起不再是 west project（并进根仓），west 的 module
+    列表里查不到它；但它是**我们真的适配过**的板所在的模块（bluepill / korvo /
+    esp32s31 …）。不扫它，``chip resolve`` 就只能看见上游板，遇到"只有我们做过
+    适配的板"会直接报"工作区里没有该 board" —— 所以这里按目录把它补进来。
+    """
     ws = cfg.workspace_root
     out: list[Path] = []
     base = ws / "zephyr"
@@ -228,6 +241,9 @@ def _workspace_projects(cfg: Config) -> list[Path]:
                 out.append(full)
     except Exception:                                  # noqa: BLE001
         pass
+    own_boards = ws / "kharon-boards"
+    if own_boards.is_dir() and own_boards not in out:
+        out.append(own_boards)
     return out
 
 
@@ -481,11 +497,11 @@ def _openocd_text(f: BoardFacts, oc_target: str) -> str:
 
 
 def _product_text(cfg: Config, f: BoardFacts, name: str, app: Path,
-                  probe: str, chip_pack: str) -> str:
+                  probe: str, chip_pack: str, ns: str = "kharon") -> str:
     root = _expr(cfg.workspace_root, app)
     work = "${ZEPHYR_ROOT}/build/" + name
     lines = [
-        f"# products/kharon/{name}.yaml —— 由 `kharon chip ensure` 生成",
+        f"# products/{ns or 'kharon'}/{name}.yaml —— 由 `kharon chip ensure` 生成",
         f"# {GENERATED_MARK}",
         f"# board target: {f.target}；芯片描述: {chip_pack}/{f.name}.yaml",
         "",
@@ -632,6 +648,119 @@ def _run(cmd: list[str], *, cwd: Path, env: dict, timeout: int,
             "tail": tail}
 
 
+#: west 拒绝"按项目名更新"时的原文标记。Zephyr 的厂商 HAL 全部来自 zephyr 自己
+#: west.yml 的 ``import``，而 west 1.5 只允许对**清单里直接写出**的项目单拉：
+#:   FATAL ERROR: refusing to update project: hal_gigadevice
+#:   It or they were resolved via project imports. Only plain "west update" can…
+#: 裸 ``west update`` 是全量（本机 71 个项目、约 1.1G），与"按需取用"背道而驰。
+#: 对外公开：工作区树的「拉取」按钮也用这条判据（elab.workspace_modules）。
+IMPORT_REFUSAL = "resolved via project imports"
+#: 兼容旧名（内部调用点仍用 ``_IMPORT_REFUSAL``）
+_IMPORT_REFUSAL = IMPORT_REFUSAL
+
+#: ``west list`` 的输出分隔符（tab：路径里可能有空格，但不会有 tab）
+_LIST_FMT = "{name}\t{url}\t{revision}\t{path}"
+
+
+def _run_out(cmd: list[str], *, cwd, env: dict, timeout: int,
+             log=print) -> tuple[int, str]:
+    """跑一条命令并**保留完整输出**（``_run`` 只回最后 20 行，解析清单不够用）。"""
+    log("[ensure] $ " + " ".join(str(c) for c in cmd))
+    try:
+        proc = subprocess.run(
+            cmd, cwd=str(cwd), env=env, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return -1, str(exc)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def manifest_facts(cfg: Config, env: dict, west_py: str,
+                   log=print) -> dict[str, dict]:
+    """``west list`` → ``{name: {url, revision, path}}``，**含 import 进来的项目**。"""
+    rc, text = _run_out([west_py, "-m", "west", "list", "-f", _LIST_FMT],
+                        cwd=cfg.workspace_root, env=env, timeout=180, log=log)
+    out: dict[str, dict] = {}
+    if rc != 0:
+        return out
+    for line in text.splitlines():
+        parts = line.rstrip("\r\n").split("\t")
+        if len(parts) < 4 or not parts[0]:
+            continue
+        out[parts[0]] = {"url": parts[1].strip(), "revision": parts[2].strip(),
+                         "path": parts[3].strip()}
+    return out
+
+
+def fetch_pinned_modules(cfg: Config, names: list[str], env: dict, west_py: str,
+                         log=print) -> dict:
+    """按清单里的**钉定 commit** 只取这几个模块（import 项目的按需通路）。
+
+    等价于 west 对单个项目做的事：init → 加 remote → 取那个 commit → 检出，
+    有子模块就一并初始化。不碰别的项目，也不写 manifest-rev（下一次 ``west
+    update`` 会照常接管）。
+
+    对外公开：工作区树的「拉取」按钮（``elab.workspace_modules.pull_module``）
+    也要走同一条通路，否则对 import 模块必然被 west 拒绝。
+    """
+    facts = manifest_facts(cfg, env, west_py, log=log)
+    if not facts:
+        return {"ok": False, "returncode": -1,
+                "tail": "读不到 west 清单（west list 失败）"}
+    done: list[str] = []
+    bad: list[str] = []
+    tails: list[str] = []
+    for name in names:
+        info = facts.get(name)
+        if not info or not info["url"]:
+            bad.append(f"{name}（清单里没有 url）")
+            continue
+        dest = Path(cfg.workspace_root) / info["path"]
+        rev = info["revision"]
+        created_here = not dest.exists()
+        dest.mkdir(parents=True, exist_ok=True)
+        cmds: list[list[str]] = []
+        if not (dest / ".git").exists():
+            cmds += [["git", "init", "-q", "."],
+                     ["git", "remote", "add", "origin", info["url"]]]
+        # ① 先按 commit 浅取（大多数宿主允许直接取 SHA）
+        cmds += [["git", "fetch", "--depth", "1", "origin", rev],
+                 ["git", "checkout", "-q", "FETCH_HEAD"]]
+        rc = 0
+        for one in cmds:
+            rc, text = _run_out(one, cwd=dest, env=env, timeout=3600, log=log)
+            if rc != 0:
+                break
+        if rc != 0:
+            # ② 宿主不允许按 SHA 取时退回"取全部分支 + 检出该 commit"
+            for one in (["git", "fetch", "origin", rev],
+                        ["git", "checkout", "-q", rev]):
+                rc, text = _run_out(one, cwd=dest, env=env, timeout=3600, log=log)
+                if rc != 0:
+                    break
+        if rc == 0 and (dest / ".gitmodules").is_file():
+            rc, text = _run_out(["git", "submodule", "update", "--init",
+                                 "--recursive"], cwd=dest, env=env,
+                                timeout=3600, log=log)
+        if rc == 0:
+            done.append(f"{name}@{rev[:8]}")
+        else:
+            bad.append(f"{name}（{rev[:8]}）")
+            tails.append(f"{name}: {text.strip()[-400:]}")
+            # ★ 取失败就把自己刚建的空目录收掉：否则"目录存在"会被上层
+            #   （westws._modules / 工作区树）读成"已拉取"，用户看到假绿。
+            if created_here:
+                try:
+                    shutil.rmtree(dest, ignore_errors=True)
+                except OSError:
+                    pass
+    return {"ok": not bad, "returncode": 0 if not bad else 1,
+            "tail": "\n".join(tails)[-2000:] or ("已按钉定 commit 取：" + "、".join(done)),
+            "fetched": done, "failed": bad}
+
+
+
 def _write(path: Path, text: str, *, force: bool, marker: str) -> dict:
     existed = path.exists()
     if existed:
@@ -652,7 +781,8 @@ def _product_name(f: BoardFacts, product: str = "") -> str:
 
 
 def plan(cfg: Config, *, board: str, app: str = "", product: str = "",
-         probe: str = "", force: bool = False) -> dict:
+         probe: str = "", force: bool = False,
+         product_ns: str = "kharon") -> dict:
     """只读预览：返回事实、将写的文件、缺的工具与 blocker。"""
     f = probe_board(cfg, board)
     runner = _pick_runner(f.runners)
@@ -692,7 +822,7 @@ def plan(cfg: Config, *, board: str, app: str = "", product: str = "",
         app_path = next((p.resolve() for p in cand if p.is_dir()),
                         cand[1].resolve())
     pname = _product_name(f, product)
-    prod_path = _products_dir(cfg) / f"{pname}.yaml"
+    prod_path = _products_dir(cfg, product_ns) / f"{pname}.yaml"
     product_status = "skipped"
     product_text = ""
     chip_pack = (str((existing or {}).get("_pack") or "") or LOCAL_PACK
@@ -703,7 +833,8 @@ def plan(cfg: Config, *, board: str, app: str = "", product: str = "",
         else:
             product_text = _product_text(
                 cfg, f, pname, app_path,
-                probe or ("dap" if runner == "openocd" else ""), chip_pack)
+                probe or ("dap" if runner == "openocd" else ""), chip_pack,
+                product_ns)
             if prod_path.exists():
                 product_status = ("identical" if _read(prod_path) == product_text
                                   else "conflict")
@@ -811,9 +942,10 @@ def plan(cfg: Config, *, board: str, app: str = "", product: str = "",
 
 def apply(cfg: Config, *, board: str, app: str = "", product: str = "",
           probe: str = "", force: bool = False, install_tools: bool = False,
-          log=print) -> dict:
+          product_ns: str = "kharon", log=print) -> dict:
     """落实 plan：写 overlay 包 / 芯片 / openocd cfg / 产品；可选拉工具。"""
-    pv = plan(cfg, board=board, app=app, product=product, probe=probe, force=force)
+    pv = plan(cfg, board=board, app=app, product=product, probe=probe,
+              force=force, product_ns=product_ns)
     result = dict(pv)
     result["applied"] = False
     result["actions"] = []
@@ -850,7 +982,7 @@ def apply(cfg: Config, *, board: str, app: str = "", product: str = "",
         app_path = Path(pv["product"]["app"])
         text = _product_text(cfg, f, pv["product"]["name"], app_path,
                              probe or ("dap" if pv["chip"]["runner"] == "openocd" else ""),
-                             chip_pack)
+                             chip_pack, product_ns)
         res = _write(Path(pv["product"]["path"]), text,
                      force=force, marker=GENERATED_MARK)
         result["actions"].append({"kind": "write_product", **res})
@@ -895,6 +1027,12 @@ def apply(cfg: Config, *, board: str, app: str = "", product: str = "",
             names = [str(n) for n in (item.get("modules") or []) if str(n)]
             run = _run([west_py, "-m", "west", "update", *names],
                        cwd=cfg.workspace_root, env=env, timeout=3600, log=log)
+            if not run["ok"] and _IMPORT_REFUSAL in (run.get("tail") or ""):
+                # ★ 走不到"单拉"不是参数错，而是 west 的硬限制：这些 HAL 是从 zephyr
+                #   的 west.yml import 进来的，只有裸 `west update` 能动它们（=全量）。
+                #   为了守住"用不到的就不拉"，改按清单钉定的 commit 直接取。
+                log("[ensure] west 拒绝按名更新 import 项目 → 按钉定 commit 直接取缺的模块")
+                run = fetch_pinned_modules(cfg, names, env, west_py, log=log)
         elif kind == "sdk_install":
             sdk_dir = pv["environment"]["sdk"].get("path") or ""
             if not sdk_dir:
@@ -918,7 +1056,7 @@ def apply(cfg: Config, *, board: str, app: str = "", product: str = "",
     if install_tools:
         try:
             after = plan(cfg, board=board, app=app, product=product,
-                         probe=probe, force=force)
+                         probe=probe, force=force, product_ns=product_ns)
             result["environment"] = after["environment"]
             result["env_ready"] = after["env_ready"]
             result["executable"] = bool(not result["blockers"] and after["env_ready"])

@@ -1,0 +1,30 @@
+# 注意文件名不带点：npm 打包会剥掉 `.gitignore`，所以骨架里存成 `gitignore`，
+# `kharon examples --init` 落盘时会还原成工作区根的 `.gitignore`。
+
+# zephyr-workspace-exp 只是**骨架**：上游源码与模块由 `west update` 现拉，不进仓
+/zephyr/
+/modules/
+/bootloader/
+/tools/
+/patches/
+
+# west 元数据与 bootstrap 状态：每台机器由 `west init` / `kharon bootstrap` 现生成
+/.west/
+/.kharon/
+
+# 构建产物
+/build/
+/build-*/
+*.log
+*.bin
+*.hex
+*.elf
+*.uf2
+*.map
+
+# 本机路径覆盖（bootstrap --write-local 写入）
+/kharon.local.yaml
+
+# Python 字节码
+__pycache__/
+*.pyc

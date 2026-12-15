@@ -64,3 +64,9 @@ projects/kharon.local.yaml
 
 # sha 校验测试的派生产物（1MB 固件样本曾误入库，2026-11-22 从历史移除）
 /tools/zephyr/_sha_test.js.*.bin
+
+# 测试残留：pytest 的 tmp_path 骨架（`tmp*` 目录）与 in-repo 的 pytest 临时根
+/tmp*/
+/pytest-of-*/
+/.pytest_cache/
+**/__pycache__/

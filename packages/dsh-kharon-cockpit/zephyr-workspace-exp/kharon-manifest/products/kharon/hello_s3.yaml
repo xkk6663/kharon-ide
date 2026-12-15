@@ -1,0 +1,42 @@
+# kharon-manifest/products/kharon/hello_s3.yaml
+#
+# 示例工程：ESP32-S3（上游 esp32s3_devkitc，三段 target：board/soc/core）。
+# 与 ARM 那几块的差别只在工具链与烧录器（Xtensa + esp32 runner），不在应用代码。
+
+name: hello_s3
+root: ${ZEPHYR_ROOT}/applications/esp32s3/hello_s3
+pack: zephyr/framework
+chip: esp32s3_devkitc
+archetype: zephyr
+provider: zephyr/west@>=1 <2
+
+build:
+  kind: cmake
+  source: ${root}/CMakeLists.txt
+  work_dir: ${ZEPHYR_ROOT}/build/examples/hello_s3/default
+
+artifacts:
+  elf: ${work_dir}/zephyr/zephyr.elf
+  bin: ${work_dir}/zephyr/zephyr.bin
+  map: ${work_dir}/zephyr/zephyr.map
+  # ESP 系不产出 .hex（image 由 esptool 打包成 .bin），声明了只会多一条"产物缺失"
+
+serial:
+  # S3 的 USB-Serial-JTAG 口由 auto 规则挑；要钉死某个口时再填 COM 号
+  port: auto
+  baud: 115200
+  reconnect: { enabled: true, min_ms: 200, max_ms: 5000, max_attempts: 0 }
+
+monitor:
+  close_on:
+    - { kind: regex, pattern: "t=[ ]*[0-9]+ s hello_s3" }
+  fail_on:
+    - { kind: regex, pattern: "FATAL ERROR|ASSERTION FAIL|Unhandled kernel exception" }
+  idle_timeout_s: 30
+
+step_labels:
+  doctor: 工具链探活
+  build: 编译（west build）
+  report: 用量报告（ram/rom）
+  flash: 烧录（esp32 runner）
+  monitor: 串口闭环（心跳）

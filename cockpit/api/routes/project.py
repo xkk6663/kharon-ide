@@ -65,7 +65,7 @@ def chip_ensure(h, body: dict):
     ``apply=false`` 只读预览；``apply=true`` 才写盘。返回结构与 CLI 的
     ``kharon chip ensure --json`` 完全一致，便于 MCP / agent 直接消费。
     """
-    from elab.core.config import Config
+    from elab.config import Config
     from elab.platform import ensure as ensure_mod
 
     board = str(body.get("board") or "").strip()
@@ -124,7 +124,7 @@ def chip_ensure(h, body: dict):
 
 def _reload_cfg(h) -> None:
     """写盘后重载 Config，让 /api/projects 立刻看到新产品/芯片。"""
-    from elab.core.config import Config
+    from elab.config import Config
     try:
         new = Config(h.cfg.root)
     except Exception:                                  # noqa: BLE001

@@ -89,13 +89,19 @@ export function RunPane(props: RunPaneProps) {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           {stepsAll.map((id) => {
             const on = selected.includes(id)
-            const ok = availability[id]?.ok ?? true
+            const av = availability[id]
+            const ok = av?.ok ?? true
             const label = stepLabelOf(id, labels)
+            const tip = !ok
+              ? `${label} 不可用：${av?.reason ?? '未知原因'}`
+              : (av?.warn ?? '') !== ''
+                  ? `${label}：${av!.warn}`
+                  : (on ? `取消 ${label}` : `选中 ${label}`)
             return (
               <button
                 key={id}
                 type="button"
-                title={ok ? (on ? `取消 ${label}` : `选中 ${label}`) : `${label} 不可用：${availability[id]?.reason ?? '未知原因'}`}
+                title={tip}
                 onClick={() => toggle(id)}
                 style={{
                   height: 20,

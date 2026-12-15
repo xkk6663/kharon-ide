@@ -1057,19 +1057,31 @@ def dry_run(channel: str, want_ws: bool, mode: str, as_json: bool = False) -> in
 
 
 def _init_workspace(py: str, channel: str, zephyr: dict) -> int:
-    remote = str(zephyr.get("remote") or "").strip()
-    if not remote:
-        print("[kharon] manifest 缺少 zephyr.remote", file=sys.stderr)
-        return 1
-    cmd = [py, "-m", "west", "init", "-m", remote]
-    if channel == PINNED:
-        commit = str(zephyr.get("commit") or "").strip()
-        if not commit:
-            print("[kharon] pinned 通道缺少 zephyr.commit", file=sys.stderr)
+    """建 ``.west/config``。
+
+    工作区里已经有 ``kharon-manifest/west.yml``（`kharon examples --init` 落的骨架、
+    或手工 clone 的清单仓）时走 ``west init -l``：本地清单不再联网克隆，也不再要求
+    目标目录是空的。否则按 ``zephyr.remote`` 从上游拉 —— 这时目录必须是空的，
+    所以「先落骨架、再 bootstrap」和「先 bootstrap、再落骨架」都能成立。
+    """
+    local = WEST / "kharon-manifest" / "west.yml"
+    if local.is_file():
+        cmd = [py, "-m", "west", "init", "-l", str(WEST / "kharon-manifest"), str(WEST)]
+        print(f"[kharon] 初始化 workspace（本地清单）：{WEST}")
+    else:
+        remote = str(zephyr.get("remote") or "").strip()
+        if not remote:
+            print("[kharon] manifest 缺少 zephyr.remote", file=sys.stderr)
             return 1
-        cmd += ["--mr", commit]
-    cmd.append(str(WEST))
-    print(f"[kharon] 初始化 workspace（{channel}）：{WEST}")
+        cmd = [py, "-m", "west", "init", "-m", remote]
+        if channel == PINNED:
+            commit = str(zephyr.get("commit") or "").strip()
+            if not commit:
+                print("[kharon] pinned 通道缺少 zephyr.commit", file=sys.stderr)
+                return 1
+            cmd += ["--mr", commit]
+        cmd.append(str(WEST))
+        print(f"[kharon] 初始化 workspace（{channel}）：{WEST}")
     rc, out = _run(cmd, timeout=600)
     if rc != 0:
         print(out, file=sys.stderr)

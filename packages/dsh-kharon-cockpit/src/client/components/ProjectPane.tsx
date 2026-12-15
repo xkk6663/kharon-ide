@@ -51,7 +51,7 @@ export function ProjectPane(props: ProjectPaneProps) {
       </div>
       <div style={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
         {list.length === 0
-          ? <Empty text={props.loading ? '正在读取工程卡…' : '内核没有返回工程。先在 kharon 工作区里 `kharon adapt --write` 登记一个。'} />
+          ? <Empty text={props.loading ? '正在读取工程卡…' : '内核没有返回工程。全新安装请到「设置 → Kharon 开发环境 → 示例工作区」写入示例（每颗芯片一个最小工程）；已有工程的话，在工作区里用 `kharon adapt --write` 登记。'} />
           : list.map((p) => {
             const on = p.name === props.selected
             const built = p.derived?.built === true
@@ -79,22 +79,6 @@ export function ProjectPane(props: ProjectPaneProps) {
                 <div style={{ fontFamily: 'var(--kharon-font-mono)', fontSize: 10, color: 'var(--kharon-fg-muted)', marginTop: 2 }}>
                   {p.chip}{p.chip_info?.core_name ? ` · ${p.chip_info.core_name}` : ''} · 步骤 {okCount}/{stepCount}
                 </div>
-                {on && stepCount > 0
-                  ? (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, marginTop: 4 }}>
-                      {Object.entries(p.steps ?? {}).map(([id, v]) => (
-                        <Tag key={id} tone={v.ok ? 'ok' : 'idle'}>{id}{v.ok ? '' : ' ✕'}</Tag>
-                      ))}
-                    </div>
-                  )
-                  : null}
-                {on
-                  ? (
-                    <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
-                      <Btn compact primary onClick={props.onOpenRun}>去运行</Btn>
-                    </div>
-                  )
-                  : null}
               </div>
             )
           })}

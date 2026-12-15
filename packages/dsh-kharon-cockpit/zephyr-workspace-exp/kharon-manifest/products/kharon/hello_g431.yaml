@@ -1,0 +1,45 @@
+# kharon-manifest/products/kharon/hello_g431.yaml
+#
+# 示例工程：STM32G431RB（4T Tech CT117E-M4 板）。
+# 与 F4 / F1 的示例是同一份应用形状，只换 chip —— 芯片差异全在芯片包里。
+
+name: hello_g431
+root: ${ZEPHYR_ROOT}/applications/stm32g4/hello_g431
+pack: zephyr/framework
+chip: nucleo_g431rb
+archetype: zephyr
+provider: zephyr/west@>=1 <2
+
+build:
+  kind: cmake
+  source: ${root}/CMakeLists.txt
+  work_dir: ${ZEPHYR_ROOT}/build/examples/hello_g431/default
+
+artifacts:
+  elf: ${work_dir}/zephyr/zephyr.elf
+  bin: ${work_dir}/zephyr/zephyr.bin
+  hex: ${work_dir}/zephyr/zephyr.hex
+  map: ${work_dir}/zephyr/zephyr.map
+
+debug:
+  probe: dap
+
+serial:
+  port: auto
+  baud: 115200
+  reconnect: { enabled: true, min_ms: 200, max_ms: 5000, max_attempts: 0 }
+
+monitor:
+  close_on:
+    - { kind: regex, pattern: "t=[ ]*[0-9]+ s hello_g431" }
+  fail_on:
+    - { kind: regex, pattern: "FATAL ERROR|ASSERTION FAIL|Unhandled kernel exception" }
+  idle_timeout_s: 30
+
+step_labels:
+  doctor: 工具链探活
+  build: 编译（west build）
+  report: 用量报告（ram/rom）
+  flash: 烧录（openocd + CMSIS-DAP）
+  debug_verify: 断到 main
+  monitor: 串口闭环（心跳）

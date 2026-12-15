@@ -379,6 +379,7 @@ function KconfigView({ project, active }: { project: string, active: boolean }) 
 function WorkspaceView({ active, onOpenProject }: { active: boolean, onOpenProject(name: string): void }) {
   const [data, setData] = useState<WorkspaceTreeResponse | null>(null)
   const [error, setError] = useState('')
+  const [toolNote, setToolNote] = useState('')
 
   const load = async (refresh = false) => {
     setError('')
@@ -396,6 +397,29 @@ function WorkspaceView({ active, onOpenProject }: { active: boolean, onOpenProje
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
 
+  // 按需拉一个模块：只取这一个（import 项目后端会自动改走钉定 commit），完事刷树。
+  const pull = async (name: string) => {
+    const res = await api.pullModule(name)
+    if (!res.ok) throw new Error(res.error || `拉取 ${name} 失败`)
+    await load(true)
+  }
+
+  // 装 SDK 是长任务（202 + 轮询）：进度用 pkg/job 跟，结束刷树。
+  const install = async () => {
+    const snap = await api.installToolchain({})
+    setToolNote(`安装中（job ${snap.id}）…`)
+    for (let i = 0; i < 400; i += 1) {
+      await new Promise((r) => setTimeout(r, 3000))
+      const cur = await api.pkgJob(snap.id)
+      if (cur.state === 'ok' || cur.state === 'failed') {
+        setToolNote(cur.state === 'ok' ? 'SDK 安装完成' : `安装失败：${cur.error || cur.stage || '未知原因'}`)
+        await load(true)
+        return
+      }
+    }
+    setToolNote('安装仍在后台进行，稍后点「刷新」查看')
+  }
+
   return (
     <div style={{ padding: '0 8px 8px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 0' }}>
@@ -405,7 +429,10 @@ function WorkspaceView({ active, onOpenProject }: { active: boolean, onOpenProje
         <Btn compact onClick={() => void load(true)}>刷新</Btn>
       </div>
       {error !== '' ? <div style={{ fontSize: 11, color: 'var(--kharon-status-fail)' }}>{error}</div> : null}
-      <WorkspaceTreeView data={data} onOpenProject={onOpenProject} />
+      {toolNote !== ''
+        ? <div style={{ fontSize: 10, color: 'var(--kharon-fg-muted)', padding: '2px 0' }}>{toolNote}</div>
+        : null}
+      <WorkspaceTreeView data={data} onOpenProject={onOpenProject} onPull={pull} onInstall={install} />
     </div>
   )
 }

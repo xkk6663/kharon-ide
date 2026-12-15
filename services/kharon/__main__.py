@@ -338,6 +338,11 @@ def main(argv=None) -> int:
         from kharon.bootstrap import main as bootstrap_main
 
         return bootstrap_main(argv[1:])
+    if cmd == "examples":
+        # 示例工作区骨架：列出 / 落盘（不覆盖已存在文件；Zephyr 与 SDK 归 bootstrap）
+        from kharon.examples import main as examples_main
+
+        return examples_main(argv[1:])
     if cmd == "where":
         return cmd_where(None)
     if cmd == "env":
@@ -362,6 +367,7 @@ def main(argv=None) -> int:
         print("子命令：deps [--check] [--force] / bootstrap "
               "[--check|--offline|--write-local|--full|--env|--sdk|--tools|"
               "--dry-run|--learning|--pinned] / "
+              "examples [--check|--init [--dry-run]] [--json] / "
               "where / env [--out P] / adapt APP [--write] / "
               "cockpit [--port N] / mcp [--url URL] [--no-autostart]；其余同 `elab --help`")
         return 0

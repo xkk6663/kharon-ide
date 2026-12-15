@@ -142,11 +142,13 @@
             "tool": "<str>"
           },
           "monitor": {
+            "judge": "<bool>",
             "kind": "<str>",
             "ok": "<bool>",
             "reason": "<str>",
             "source": "<str>",
-            "tool": "<str>"
+            "tool": "<str>",
+            "warn": "<str>"
           },
           "report": {
             "kind": "<str>",

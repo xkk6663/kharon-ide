@@ -5,6 +5,40 @@
 
 ---
 
+## [1.0.0] — 2026-12-15
+
+**DSH 插件 `dsh-kharon-cockpit` 首个正式版。** 一个插件，让 agent 接管任意芯片的嵌入式开发：
+装完点两下（环境准备 → 写入示例），右栏里就有 6 颗芯片的工程能编、能烧、串口有心跳。
+
+### 新增
+
+- **插件随包带默认工作区骨架**：`packages/dsh-kharon-cockpit/zephyr-workspace-exp/**`
+  （6 颗芯片各一个最小工程 + `kharon-boards/` 板级 + `elab-app-common/` 公共层 + `kharon-manifest/` 清单），
+  npm / 市场 / `dsh plugin add` 三条安装路都能拉齐；内核按 `KHARON_WORKSPACE_TEMPLATE`
+  找骨架（实测 `--init` 落 168 个文件、6 个示例）。
+- **首次安装引导**：设置页两步 —— ① 环境准备（内核 / Python / 工作区 / 环境包四行自检 + 一键补齐）
+  → ② 示例工作区（只读体检 + 写入，L2 弹确认，写完重载内核）。
+- **芯片接入**：`kharon chip onboard <型号>` / `POST /api/chip/ensure`，从 Zephyr 板定义解析候选板、
+  已适配直接复用、未适配现场生成适配包并跑一次构建验证。
+- **工作区树**：厂商 → 系列 → 型号 → 项目 / 依赖 / 工具链 / 适配包，等宽分支图，5 分钟缓存 + 手动刷新。
+
+### 修复
+
+- 服务层不再反向 `import cockpit.*`：`workspace_tree` 改为由驾驶舱注入 `cards_fn=project_cards`
+  （架构守卫 `test_business_layer_does_not_import_tool_layer` 重新变绿）。
+- `cockpit/api` 只 import `elab` 公开 facade：`routes/project.py` 的 `elab.core.config` → `elab.config`。
+- provider / 工程自带工具接管 `build` 时，不再被本地 `CMakeLists.txt` 判据误判为不可用。
+- 骨架里存 `gitignore`（无点）并在落盘时还原 `.gitignore`：npm 打包会剥掉点文件，否则新工作区缺 ignore 规则。
+
+### 验证
+
+- 内核 pytest：**925 passed / 3 skipped**（`TEMP` 可写时；沙箱只读临时目录下唯一失败项是该用例自建临时文件）。
+- 插件：`npm run check` ✅、单测 **141/141** ✅、`npm run build` + `verify:contract` ✅。
+- 实编：`kharon build -p hello_f411` → `exit=0`，FLASH `23,748 B (4.53%)`、RAM `5,568 B (4.25%)`。
+- 打包：`npm pack --dry-run` → 225 文件 / 4.1 MB，含骨架 166 文件，不含 `test/` `scripts/` `tools/`。
+
+---
+
 ## [Unreleased]
 
 ### 2026-12-07 · 工作区树模块预览与手动拉取

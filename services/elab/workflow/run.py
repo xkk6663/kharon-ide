@@ -629,6 +629,25 @@ def _stream_argv(argv: list[str], cwd: str, env: dict, timeout_s: float,
     return rc, tail, extra, timed_out.is_set(), time.time() - t0
 
 
+def _redirect_temp(cfg: Config, env: dict) -> None:
+    """把 ``TMP`` / ``TEMP`` / ``TMPDIR`` 指到工作区里（``.work/tmp``）。
+
+    为什么这不是"顺手改环境"：本机 ``%LOCALAPPDATA%\\Temp`` 对**子进程**不可写
+    （ccache 编译时报 ``Cannot create temporary file in ...: Permission denied``
+    并以 0xC0000409 崩掉，python 写临时文件同样被拒；交互式 shell 却能写）。而
+    ccache 恰好会给每次编译建临时文件，于是**所有** Zephyr 构建都在第一行编译就
+    死，看起来像"工具链坏了"。工作区目录是可写的，指过去之后 ccache 与工具链都
+    恢复正常，缓存也照用（``CCACHE_DIR`` 由项目环境另行指定）。
+    """
+    try:
+        tmp = Path(cfg.workspace_root) / ".work" / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return
+    for key in ("TMP", "TEMP", "TMPDIR"):
+        env[key] = str(tmp)
+
+
 def _run_decl(cfg: Config, project: str, decl, *, sink) -> "StepOutcome":
     """执行外部步骤（provider 或项目内联）：子进程逐行 → sink。
 
@@ -649,6 +668,7 @@ def _run_decl(cfg: Config, project: str, decl, *, sink) -> "StepOutcome":
     sink(f"[tool:{tag}] $ {' '.join(argv)}")
 
     env = dict(os.environ)
+    _redirect_temp(cfg, env)
     for k, v in env_spec.items():
         env[_env_key(env, str(k))] = _sub(v)
 

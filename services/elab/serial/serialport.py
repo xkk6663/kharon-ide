@@ -12,10 +12,12 @@
 
 Windows 选口规则（§16）
 ----------------------
-    · 显式端口        → 直接用，**绝不静默改口**
-    · auto + 唯一 USB → 选它
-    · auto + 多个 USB → 报歧义，让人来选（不猜）
-    · auto + 只有蓝牙 → 视为「没有可用串口」
+    · 显式端口存在    → 直接用，**绝不静默改口**
+    · 显式端口不存在  → 回退自动发现（换 USB 口 / 驱动重装后不该永远开旧口），
+                        理由里写明"原来是哪个口"
+    · auto            → 板载 CDC（DAP-Link 0D28:0204）> 其它 USB > 其它非蓝牙口，
+                        唯一最优才选；并列才报歧义
+    · 只有蓝牙虚拟口  → 视为「没有可用串口」（auto 绝不挑蓝牙口）
 
 判据是注册表 `HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM` 的**值**（设备路径）：
 本机实测 `COM10 -> \\Device\\USBSER001`（USB CDC），而 `COM3..8 -> \\Device\\BthModem*`
@@ -30,8 +32,11 @@ import time
 from dataclasses import dataclass
 
 # ── 蓝牙虚拟口标记：出现在设备路径里即排除 ───────────────────────
-_BT_MARKERS = ("BthModem", "BTHMODEM", "Bluetooth")
+_BT_MARKERS = ("BthModem", "BTHMODEM", "BTHENUM", "Bluetooth")
 _USB_MARKERS = ("USBSER", "VCP", "CDC", "USB")
+#: 板载调试器自带的 CDC（DAP-Link / CMSIS-DAP）。auto 有多个 USB 候选时优先它，
+#: 这样"插着 DAP-Link + 另有一个 USB-TTL"也能直接选中板子，不必再写死 COM 号。
+_BOARD_MARKERS = ("0D28:0204", "CMSIS-DAP", "DAPLINK", "DAP-LINK")
 
 # 同一个 COM 号在注册表里可能有**多条残留映射**（拔插后旧的 \Device\USBSER000
 # 不会立刻消失，新的 \Device\USBSER001 又加进来 —— 实测拔插一次即复现）。
@@ -49,6 +54,7 @@ class Port:
     device: str      # r"\Device\USBSER001"（ctypes 后端才有；pyserial 后端留空）
     kind: str        # usb | bluetooth | other
     desc: str = ""
+    hwid: str = ""   # pyserial 的 "USB VID:PID=0D28:0204 ..."（选口打分用）
 
     def __str__(self) -> str:
         d = f"  {self.desc}" if self.desc else (f"  {self.device}" if self.device else "")
@@ -178,7 +184,10 @@ def list_ports() -> tuple[list[Port], str]:
             for p in lp.comports():
                 dev = getattr(p, "device", p.name)
                 desc = p.description or ""
-                text = f"{dev} {desc}".lower()
+                hwid = getattr(p, "hwid", "") or ""
+                # ★ hwid 也要参与分类：Windows 的蓝牙虚拟口描述可能是中文
+                #   「蓝牙链接上的标准串行」，只有 hwid 里的 BTHENUM\... 可靠。
+                text = f"{dev} {desc} {hwid}".lower()
                 if any(m.lower() in text for m in _BT_MARKERS):
                     kind = "bluetooth"
                 elif any(m.lower() in text for m in _USB_MARKERS):
@@ -187,7 +196,8 @@ def list_ports() -> tuple[list[Port], str]:
                     kind = "other"
                 prev = dedup.get(p.device)
                 if prev is None or _kind_rank(kind) < _kind_rank(prev.kind):
-                    dedup[p.device] = Port(name=p.device, device=dev, kind=kind, desc=desc)
+                    dedup[p.device] = Port(name=p.device, device=dev, kind=kind, desc=desc,
+                                           hwid=hwid)
             return sorted(dedup.values(), key=lambda p: _com_sort(p.name)), "pyserial"
         except Exception:
             pass                    # pyserial 坏了 → 退到 ctypes
@@ -223,37 +233,62 @@ def capabilities() -> dict:
     }
 
 
+def _port_score(p: Port) -> int:
+    """auto 选口的可信度：板载 CDC 0 < 其它 USB 1 < 其它 2（蓝牙不参与）。"""
+    text = f"{p.hwid} {p.desc} {p.device}".upper()
+    if any(m in text for m in _BOARD_MARKERS):
+        return 0
+    return 1 if p.kind == "usb" else 2
+
+
+def _auto_pick(ports: list[Port]) -> tuple[str, str, list[Port]]:
+    """自动发现：返回 (端口或 "", 人类可读理由, 候选列表)。
+
+    只在**唯一最优**时选：板载 DAP-Link CDC > 其它 USB 串口 > 其它非蓝牙口。
+    并列（例如两个 USB-TTL）才算歧义、交给人写显式口 —— 不靠 COM 号顺序猜。
+    """
+    bt = [p for p in ports if p.kind == "bluetooth"]
+    cands = [p for p in ports if p.kind != "bluetooth"]
+    if not cands:
+        why = (f"未发现可用串口（注册表里 {len(bt)} 个全是蓝牙虚拟口）" if bt
+               else "未发现任何串口（设备未插 / 驱动未装 / 被其它程序占用？）")
+        return "", why, []
+    ranked = sorted(cands, key=_port_score)
+    best = ranked[0]
+    if len(ranked) == 1 or _port_score(best) < _port_score(ranked[1]):
+        note = f"auto → {best.name}（{best.kind}"
+        if best.hwid:
+            note += f"，{best.hwid.split()[0]}"
+        note += "）"
+        if len(ranked) > 1:
+            note += f"；另有 {len(ranked) - 1} 个候选排在后面"
+        if bt:
+            note += f"；已排除 {len(bt)} 个蓝牙虚拟口"
+        return best.name, note, ranked
+    names = [f"{p.name}({p.hwid or p.kind})" for p in ranked[:6]]
+    return "", (f"auto 有歧义：{len(ranked)} 个候选并列 {names} —— "
+                f"请在 YAML 里显式写 serial.port"), ranked
+
+
 def select_port(spec: str, ports: list[Port]) -> tuple[str, str, list[Port]]:
     """把 YAML 里的 `serial.port`（`auto` 或显式口）解析成具体端口。
 
     返回 (端口名或 "", 人类可读理由, 候选列表)。
-    ★ 显式指定时**绝不**改成别的口 —— 宁可报错也不静默串到别的设备。
+    ★ 显式口**存在时**绝不改口；只有它已经不在注册表里（换 USB 口 / 驱动重装 /
+      设备拔掉）才回退到自动发现，并把"原来是哪个口"写进理由 —— 这样闭环不会
+      永远去开一个不存在的 COM10。
     """
     spec = (spec or "").strip()
     if spec and spec.lower() != "auto":
         hit = next((p for p in ports if p.name.lower() == spec.lower()), None)
         if hit:
             return hit.name, f"显式指定 {hit.name}（{hit.kind}）", [hit]
-        return spec, (f"显式指定 {spec}（注册表中未枚举到，仍按指定使用 —— "
-                      f"可能是驱动刚装、或设备未插）"), []
+        chosen, why, cands = _auto_pick(ports)
+        if chosen:
+            return chosen, f"显式 {spec} 未枚举到 → {why}", cands
+        return spec, f"显式指定 {spec}（未枚举到，且自动发现失败：{why}）", []
 
-    usb = [p for p in ports if p.kind == "usb"]
-    other = [p for p in ports if p.kind == "other"]
-    bt = [p for p in ports if p.kind == "bluetooth"]
-    cands = usb or other
-
-    if len(cands) == 1:
-        p = cands[0]
-        note = f"auto → {p.name}（唯一的 {p.kind} 口）"
-        if bt:
-            note += f"；已排除 {len(bt)} 个蓝牙虚拟口"
-        return p.name, note, cands
-    if not cands:
-        why = f"未发现可用串口（注册表里 {len(bt)} 个全是蓝牙虚拟口）" if bt else \
-              "未发现任何串口（设备未插 / 驱动未装 / 被其它程序占用？）"
-        return "", why, []
-    return "", (f"auto 有歧义：发现 {len(cands)} 个候选 "
-                f"{[p.name for p in cands]} —— 请在 YAML 里显式写 serial.port"), cands
+    return _auto_pick(ports)
 
 
 # ── 线参数（数据位 / 校验 / 停止位 / 流控）─────────────────────────

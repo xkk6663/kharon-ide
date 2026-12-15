@@ -25,6 +25,7 @@ import { applyClosed, applyEvent, resetRun, useRun } from './run-store'
 import { currentScheme, ensureThemeStyle } from './theme'
 import type { Capabilities, ProjectCard, ProjectsResponse } from './types'
 import { Btn, Dot, Tag } from './ui'
+import { ChipPane } from './components/ChipPane'
 import { DashPane } from './components/DashPane'
 import { DebugPane } from './components/DebugPane'
 import { ModbusPane } from './components/ModbusPane'
@@ -34,10 +35,11 @@ import { SerialPane } from './components/SerialPane'
 
 const PROJECT_KEY = 'kharon.project'
 
-type PaneTab = 'project' | 'run' | 'serial' | 'debug' | 'modbus' | 'dash'
+type PaneTab = 'project' | 'chip' | 'run' | 'serial' | 'debug' | 'modbus' | 'dash'
 
 const TABS: Array<{ id: PaneTab, label: string }> = [
   { id: 'project', label: '工程' },
+  { id: 'chip', label: '接入' },
   { id: 'run', label: '运行' },
   { id: 'serial', label: '串口' },
   { id: 'debug', label: '调试' },
@@ -216,6 +218,13 @@ export function KharonPane(props: KharonPaneProps) {
     if (run.project !== name && run.status === 'idle') setRunId(null)
   }
 
+  /** 接入页交付了一个新工程：立刻刷新工程列表并选中它（用户下一步就是「运行」）。 */
+  const onChipProjectCreated = useCallback((name: string) => {
+    setProject(name)
+    writeProject(name)
+    void loadProjects()
+  }, [loadProjects])
+
   const card = useMemo(() => projects.find((p) => p.name === project) ?? null, [projects, project])
 
   const stepsAll = caps?.steps?.all ?? ['doctor', 'build', 'flash', 'monitor']
@@ -389,6 +398,9 @@ export function KharonPane(props: KharonPaneProps) {
               onOpenRun={() => setTab('run')}
             />
           )
+          : null}
+        {tab === 'chip'
+          ? <ChipPane active={visible && tab === 'chip'} onProjectCreated={onChipProjectCreated} />
           : null}
         {tab === 'run'
           ? (

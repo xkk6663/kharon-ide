@@ -31,7 +31,9 @@ from elab.platform import market as market_mod
 from elab.workflow import monitor as monitor_mod
 from elab.platform import pkg as pkg_mod
 from elab.platform import lock as lock_mod
+from elab.platform import onboard as onboard_mod
 from elab.platform import provider as provider_mod
+from elab.platform import resolve as resolve_mod
 from elab.workflow import run as run_mod
 from elab.serial import serialconsole as serialconsole_mod
 from elab.serial import serialport as serialport_mod
@@ -308,6 +310,26 @@ def _parser() -> argparse.ArgumentParser:
                     help="环境未就绪/有 blocker 时退出码 2")
 
     sp = _chip_sub("scan", "只读扫描全部 board 的三分类")
+
+    sp = _chip_sub("resolve", "只读：芯片料号 → SoC → board 候选（带排序理由）")
+    sp.add_argument("model",
+                    help="芯片型号（STM32F401RET6 / nRF52840 / ESP32-S3）或 board 名")
+    sp.add_argument("--limit", type=int, default=8, help="返回候选数（默认 8）")
+
+    sp = _chip_sub("onboard", "一条命令：料号 → 最小工程 → 拉环境 → 构建 → 断言")
+    sp.add_argument("model", help="芯片型号（如 STM32F401RET6）或 board 名")
+    sp.add_argument("--name", help="工程名（默认由型号推导，写入 applications/user/<名字>）")
+    sp.add_argument("--board", help="显式指定 board（默认取解析排序第一）")
+    sp.add_argument("--install-tools", dest="install_tools", action="store_true",
+                    default=True, help="缺 west 模块 / SDK 时现场拉取（默认开）")
+    sp.add_argument("--no-install-tools", dest="install_tools", action="store_false",
+                    help="只登记不拉环境（离线可重复执行）")
+    sp.add_argument("--build", dest="build", action="store_true", default=True,
+                    help="建档后立即构建并跑防作弊断言（默认开）")
+    sp.add_argument("--no-build", dest="build", action="store_false",
+                    help="只到「工程可见」为止，不编译")
+    sp.add_argument("--force", action="store_true", help="覆盖已存在的同名工程/产品")
+    sp.add_argument("--strict", action="store_true", help="断言未全过时退出码 2")
 
     p = sub.add_parser("provider",
                        help="工具链 provider：列表 / 搜索 / 安装 / 卸载（声明式数据包）")
@@ -1361,6 +1383,50 @@ def cmd_pkg(cfg: Config, args) -> int:
 # ── provider：列表 / 搜索 / 安装 / 卸载 ───────────────────────────
 def cmd_chip(cfg: Config, args) -> int:
     log = silent(args)
+    if args.chip_cmd == "resolve":
+        data = resolve_mod.resolve(cfg, args.model, limit=max(1, int(args.limit)))
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            print(f"[chip] {data['model']} → {data['normalized']}"
+                  f"  vendor={data['vendor'] or '-'}  soc={data['soc'] or '-'}"
+                  f"  候选 {data['board_count']} 个")
+            for n in data.get("notes") or []:
+                print(f"  · {n}")
+            for i, c in enumerate(data["boards"]):
+                mark = "★" if i == 0 else " "
+                print(f" {mark} {c['board']:<28} target={c['target']:<38} "
+                      f"score={c['score']:<5} runner={c['runner'] or '-':<10} "
+                      f"flash={c['flash_kb']}KB ram={c['ram_kb']}KB")
+                for why in c["reasons"][:3]:
+                    print(f"      └ {why}")
+            if not data["known"]:
+                print(f"[chip] ✗ 无法识别：{data.get('suggestion') or ''}")
+        return 0 if data["known"] else 3
+
+    if args.chip_cmd == "onboard":
+        data = onboard_mod.onboard(
+            cfg, args.model, name=args.name or "", board=args.board or "",
+            install_tools=bool(args.install_tools), build=bool(args.build),
+            force=bool(args.force), log=log)
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            b = data["resolve"].get("candidate") or {}
+            print(f"\n[chip] 工程 {data['project']}  "
+                  f"board={data['board']}  soc={data['resolve']['soc']}")
+            print(f"[chip] 应用目录：{data['scaffold']['dir']}")
+            print(f"[chip] 产品登记：{data['product']}")
+            ver = data.get("verify")
+            if ver:
+                print(f"[chip] 体检：{'ok' if ver['doctor']['ok'] else '有告警/错误'}")
+                print(f"[chip] 构建：{ver['build'].get('status')}")
+                for c in ver["checks"]:
+                    print(f"  [{'✓' if c['ok'] else '✗'}] {c['name']:<20} {c['detail']}")
+                print(f"[chip] 交付：{ver['elf'] or '(无 ELF)'}")
+            print(f"[chip] 下一步：{data['next']['run_command']}")
+        return 0 if data.get("ok") else (2 if args.strict else 1)
+
     if args.chip_cmd == "scan":
         data = ensure_mod.scan(cfg)
         if args.json:

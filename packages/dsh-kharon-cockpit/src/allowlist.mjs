@@ -15,6 +15,8 @@ export const GET_ALLOW = new Set([
   'architecture',
   'architecture/source',
   'capabilities',
+  'chip/job',
+  'chip/resolve',
   'debug/audit',
   'debug/breakpoints',
   'debug/disasm',
@@ -77,6 +79,7 @@ export const POST_ALLOW = new Set([
   'architecture/project',
   'cancel',
   'chip/ensure',
+  'chip/onboard',
   'debug/breakpoints',
   'debug/control',
   'debug/evaluate',
@@ -125,6 +128,8 @@ export const POST_ALLOW = new Set([
   'serial/widget/run',
   'serial/widgets',
   'workspace/modules/pull',
+  // 工作区树里「缺失工具链」的安装入口（202 + 用 pkg/job 轮询）
+  'workspace/tools/install',
 ])
 
 /** DELETE：只有「关闭调试会话」一个合法端点。 */
@@ -141,9 +146,13 @@ export const DELETE_ALLOW = new Set(['debug/session'])
  *   - `GET /kharon/api/bootstrap`        → 只读计划（`--full --dry-run`）
  *   - `GET /kharon/api/bootstrap?job=…`  → 进度尾（最近 200 行）
  *   - `POST /kharon/api/bootstrap`       → 一键准备（L2，必须 `confirm:true`）
+ *
+ * `examples`：
+ *   - `GET /kharon/api/examples`         → 示例骨架体检（`kharon examples --json`）
+ *   - `POST /kharon/api/examples`        → 落盘示例（L2，必须 `confirm:true`）
  */
-export const GET_LOCAL = new Set(['bootstrap'])
-export const POST_LOCAL = new Set(['bootstrap'])
+export const GET_LOCAL = new Set(['bootstrap', 'examples'])
+export const POST_LOCAL = new Set(['bootstrap', 'examples'])
 
 /**
  * 本地端点的方法 + 路径双门（与 `matchAllowed` 同形状，但不会命中内核端点）。
@@ -178,6 +187,8 @@ export const ACTOR_INJECT = new Set([
   'pkg/verify',
   'pkg/activate',
   'pkg/market',
+  // 接入动作会建工程目录 + 拉 west 模块 + 编译，同样必须能区分人与 agent。
+  'chip/onboard',
 ])
 
 /** SSE 端点：必须字节级透传（保 `id:` 帧，`Last-Event-ID` 续传依赖它）。 */
