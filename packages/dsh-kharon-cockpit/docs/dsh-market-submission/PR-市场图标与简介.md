@@ -4,6 +4,10 @@
 **改动文件**：`data/plugins/xkk6663__kharon-ide--packages-dsh-kharon-cockpit.yml`（新建）
 **来源备份**：本仓 `packages/dsh-kharon-cockpit/docs/dsh-market-submission/xkk6663__kharon-ide--packages-dsh-kharon-cockpit.yml`
 
+> **状态（2026-12-15 已提交）**：[awesome-dsh-plugin#23405](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/23405) 已开，
+> 1 个文件 +7 行，`mergeable`。门禁 `gate` 排队中，按规则不催、不动分支。
+> **本目录里的 yml 就是实际提交的那份**（短描述）；下面第 3 节曾写过一版更长的描述，已按提交版收敛。
+
 ## 改了什么
 
 ### 1. 新增条目本身（此前没有市场条目）
@@ -35,14 +39,22 @@ icon: https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kha
 
 ### 3. 新增 `description.en` / `description.zh`
 
-覆盖这一版实际具备的能力面：
+实际提交的两行（`en` 里带 `: `，按市场规则用单引号包住）：
+
+```yaml
+description:
+  en: 'Sidebar cockpit for local Zephyr firmware projects: build, flash, serial monitor and debug steps, with every run and its evidence exposed to the agent over MCP.'
+  zh: '本地 Zephyr 固件工程的右栏驾驶舱：编译、烧录、串口监视、断点调试，每轮 run 与它的证据都通过 MCP 交给 agent。'
+```
+
+它覆盖这一版**实际具备**的能力面：
 
 - 工作区里工程的**自动发现**（芯片 / 架构 / 构建状态 / 每步可用性与原因）
 - **编译 / 烧录 / 调试 / 串口**在同一个 run 里闭环，agent 与人在同一面板
 - **设备树 / Kconfig / RAM-FLASH 用量**、只读工作区树，数据来自真实构建产物
 - 写级调用走宿主审批闸（L2/L3 弹卡、L0 只读直通），证据轨留痕
 
-**没有写进去的**：任何版本号、性能数字、支持的芯片清单之外的承诺。当前版本是 `0.1.0-rc.1`（预发布）。
+**没有写进去的**：任何版本号、性能数字、评测口径之外的承诺。当前版本 `1.0.1`；`1.0.0` 的 tarball 里仍是这一版之前的**长描述**，下次发版才换成上面这两行。
 
 ## 前置条件（合并顺序，别搞反）
 

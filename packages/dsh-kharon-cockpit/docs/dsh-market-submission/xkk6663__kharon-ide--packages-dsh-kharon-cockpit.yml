@@ -2,6 +2,6 @@ url: https://github.com/xkk6663/kharon-ide/tree/main/packages/dsh-kharon-cockpit
 name: xkk6663/kharon-ide#dsh-kharon-cockpit
 category: dev
 description:
-  en: 'Zephyr / Kharon cockpit inside DeepSeek Harness: the panel auto-discovers every project in the open workspace (chip, arch, build state, per-step availability with reasons) and lets both the agent and the human drive the same run - build, flash, source-level debug and serial monitoring - while device tree, Kconfig, RAM/FLASH usage and the read-only workspace tree are rendered from the real build output. Write-level calls go through the host approval gate (L2/L3 ask, L0 read-only passes) and every step leaves evidence in one shared log.'
-  zh: 'DSH 右栏里的 Zephyr / Kharon 驾驶舱：自动发现当前工作区里的工程（芯片、架构、构建状态、每步可用性与原因），agent 与人在同一面板驱动同一个 run——编译、烧录、源码级调试、串口监视；设备树、Kconfig、RAM/FLASH 用量与只读工作区树都取自真实构建产物。写级调用走宿主审批闸（L2/L3 弹卡、L0 只读直通），每一步都在同一份证据轨里留痕。'
+  en: 'Sidebar cockpit for local Zephyr firmware projects: build, flash, serial monitor and debug steps, with every run and its evidence exposed to the agent over MCP.'
+  zh: '本地 Zephyr 固件工程的右栏驾驶舱：编译、烧录、串口监视、断点调试，每轮 run 与它的证据都通过 MCP 交给 agent。'
 icon: https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kharon-cockpit/assets/market-icon.png
