@@ -343,7 +343,7 @@ t=   2 s duty= 817 us frame avg=1006 min=1004 max=1023 us late=0 frames=1972
 
 ### DSH 桌面版（推荐）
 
-1. 先按仓库根 README 准备 Kharon 工作区（`kharon-ide/` 与 `zephyr-workspace/`，工具链和 Python 依赖已 bootstrap）。
+1. 先按[仓库 README](../../README.md) 准备 Kharon 工作区（`kharon-ide/` 与 `zephyr-workspace/` 平级，工具链和 Python 依赖已 bootstrap）。
 2. 打开 DSH 桌面 → **插件** → **本地安装 / link** → 选择本目录：
    `packages\dsh-kharon-cockpit`（绝对路径，例如 `C:\Users\xiao1\Desktop\ELAB\kharon\kharon-ide\packages\dsh-kharon-cockpit`）。
 3. 确认 `dsh-kharon-cockpit` 已启用，**重启 DSH**。

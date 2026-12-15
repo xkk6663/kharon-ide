@@ -133,7 +133,7 @@ kharon.cmd ───────────────┐
 | 版本锁 | `lock` | 按当前安装回填 / 校验 `elab.lock.yaml` |
 | 外来工程 | `adapt <dir>` | 识别 `find_package(Zephyr)` / `prj.conf` / overlay，生成产品 yaml |
 | 平台 Skill | `skill` | 从 `chips/*.yaml` 生成按平台聚合的 AI skill |
-| Agent MCP | `mcp` | stdio **12 个**意图级工具（含 17 个串口动作、20 个调试动作），每个都标了写级 L0–L3；复用同一份 cockpit。能力表见[根 README](https://github.com/xkk6663/kharon/blob/main/README.md) |
+| Agent MCP | `mcp` | stdio **12 个**意图级工具（含 17 个串口动作、20 个调试动作），每个都标了写级 L0–L3；复用同一份 cockpit。能力表见[首页 README](README.md#给-agent-的-12-把扳手mcp) |
 | 运行产物 | `runs prune --dry-run` | 盘点 / 清理历史 run 与事件流 |
 
 > 能力边界：Windows 是唯一验收基线；Linux / macOS 未作为主路径验证。ESP32-S31 依赖工作区的 `pr-s31` 分支，IDE 本身不提供 SoC 支持。
