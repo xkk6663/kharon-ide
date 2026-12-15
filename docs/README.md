@@ -10,6 +10,7 @@
 | [教程总目录](tutorials/README.md) | 三个入口、三条阅读路径、维护约定 |
 | [Zephyr 上手 101](tutorials/zephyr-101.md) | 从 0 到心跳：环境 → 编译 → 烧录 → 驱动 → 系统 → 跨芯片 → 无线 |
 | [IDE 上手 101](tutorials/ide-101.md) | 装插件 → 首启三步 → 选工程 → 六步闭环 → 面板巡览 → chip onboard |
+| [工作区皆插件](tutorials/workspace-plugin.md) | IDE 发现任意 Zephyr 工作区的三根判据、三条接入路、一句话建芯片工程 |
 | [Zephyr 主线 `zephyr/`](tutorials/zephyr/README.md) | 00–28 章 + 附录 A，配 `课程同款/` `参考/` `archive/` |
 | [CT117E · CAN 专题 `can/`](tutorials/can/README.md) | 24 章上车实战 + 实板验收 / 引脚总表 / 方案 |
 | [00 项目全览与快速开始](tutorials/00-项目全览与架构解读.md) | clone → bootstrap → 编译 F411，四层事实源与目录地图 |
