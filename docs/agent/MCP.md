@@ -71,7 +71,8 @@ kharon_workspace(action=discover, roots=[...])   # 有界扫描 .west/config，�
 
 - `discover` 只认 `.west/config`，深度 ≤ 6、访问 ≤ 20000 目录、结果 ≤ 50，不进
   `build/ zephyr/ modules/ node_modules/`，不跟随符号链接 —— 它是给 agent 的发现，
-  不是全盘搜索。
+  不是全盘搜索。默认搜索根读 `WORKSPACE_SEARCH_ROOTS`，再回落 IDE 根父目录 +
+  `~/kharon-workspaces`；`rootsSource` 会说明这次用的是哪一档。
 - `register/switch/import` 写的是 `.kharon/`（登记簿 + 指针）；`import` 会落盘骨架
   或解包，属 L3，`KHARON_MCP_REQUIRE_CONFIRM=1` 时必须带 `confirm=true`。
 - **切换 ≠ 当前 daemon 换根**：返回值里的 `restartRequired` 与 `hint` 就是提示；

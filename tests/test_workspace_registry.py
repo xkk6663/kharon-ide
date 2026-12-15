@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -150,3 +151,43 @@ def test_describe_reads_workspace_manifest(tmp_path):
     assert info["description"] == "F411 呼吸灯"
     assert info["west"] is True
     assert info["apps"] == 1 and info["products"] == 1
+
+
+def test_describe_exposes_entry_and_requires(tmp_path):
+    ws = _make_ws(tmp_path)
+    (ws / "kharon-manifest" / "workspace.yaml").write_text(
+        "schema_version: 1\nname: demo\ndescription: 演示\n"
+        "entry:\n  product: hello_f411\n  steps: doctor,build\n"
+        "requires:\n  west_revision: " + "a" * 40 + "\n", encoding="utf-8")
+
+    info = wsregistry.describe(ws)
+    assert info["manifest"] is True
+    assert info["entry"] == {"product": "hello_f411", "steps": "doctor,build"}
+    assert info["requires"] == {"westRevision": "a" * 40}
+    assert info["schemaVersion"] == 1
+
+
+def test_state_dir_falls_back_when_ide_root_is_read_only(tmp_path, monkeypatch):
+    ide = tmp_path / "ide"
+    ide.mkdir()
+    fallback = tmp_path / "state"
+    monkeypatch.setattr(wsregistry, "fallback_state_dir", lambda: fallback)
+    # 模拟受管安装：IDE 根不可写，只有 fallback 可写
+    monkeypatch.setattr(wsregistry, "_probe_writable", lambda d: Path(d) == fallback)
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    entry = wsregistry.add(ide, ws, name="demo")
+
+    assert entry["name"] == "demo"
+    assert wsregistry.registry_path(ide).parent == fallback
+    assert [e["name"] for e in wsregistry.entries(ide)] == ["demo"]
+    assert not (ide / ".kharon").exists()
+
+
+def test_state_dir_prefers_existing_primary(tmp_path):
+    ide = tmp_path / "ide"
+    (ide / ".kharon").mkdir(parents=True)
+    (ide / ".kharon" / "workspaces.json").write_text(
+        '{"version":1,"workspaces":[]}\n', encoding="utf-8")
+    assert wsregistry.state_dir(ide) == ide / ".kharon"

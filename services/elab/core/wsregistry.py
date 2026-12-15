@@ -32,8 +32,46 @@ WORKSPACE_MANIFEST = Path("kharon-manifest") / "workspace.yaml"
 VERSION = 1
 
 
+def _probe_writable(directory: Path) -> bool:
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        probe = directory / ".write-probe"
+        probe.write_text("", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def fallback_state_dir() -> Path:
+    """IDE 根只读时的状态目录（插件装在只读位置 / 受管安装）。
+
+    ``KHARON_STATE_DIR`` > ``%LOCALAPPDATA%/kharon`` > ``~/.kharon``。
+    """
+    override = (os.environ.get("KHARON_STATE_DIR") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    local = (os.environ.get("LOCALAPPDATA") or "").strip()
+    if local:
+        return Path(local) / "kharon"
+    return Path.home() / ".kharon"
+
+
 def state_dir(ide_root) -> Path:
-    return Path(ide_root) / STATE_DIR
+    """状态目录：优先 ``<IDE_ROOT>/.kharon``；不可写时整体落到 fallback。
+
+    ★ 一旦某一侧已有状态文件，就**只读那一侧**并保持写在那儿（不搬家、不合并），
+      否则"读 A 写 B"会让切换看起来时灵时不灵。
+    """
+    primary = Path(ide_root) / STATE_DIR
+    fallback = fallback_state_dir()
+    has_primary = (primary / REGISTRY_NAME).exists() or (primary / POINTER_NAME).exists()
+    has_fallback = (fallback / REGISTRY_NAME).exists() or (fallback / POINTER_NAME).exists()
+    if has_primary and _probe_writable(primary):
+        return primary
+    if has_fallback and _probe_writable(fallback):
+        return fallback
+    return primary if _probe_writable(primary) else fallback
 
 
 def registry_path(ide_root) -> Path:
@@ -215,6 +253,9 @@ def describe(path) -> dict:
     root = Path(str(path))
     manifest = root / WORKSPACE_MANIFEST
     name = desc = ""
+    schema_version = None
+    entry: dict = {}
+    requires: dict = {}
     if manifest.is_file():
         try:
             from elab.core import _yaml
@@ -222,6 +263,9 @@ def describe(path) -> dict:
             data = _yaml.load_file(manifest) or {}
             name = str(data.get("name") or "").strip()
             desc = str(data.get("description") or "").strip()
+            schema_version = data.get("schema_version")
+            entry = data.get("entry") if isinstance(data.get("entry"), dict) else {}
+            requires = data.get("requires") if isinstance(data.get("requires"), dict) else {}
         except Exception:                             # noqa: BLE001 - 自述坏了不影响切换
             pass
     apps = products = 0
@@ -240,6 +284,12 @@ def describe(path) -> dict:
         "west": (root / ".west" / "config").is_file() if root.is_dir() else False,
         "apps": apps,
         "products": products,
+        # 自述里"入口跑什么、平台钉在哪"——inspect / 面板 / agent 都靠它指路
+        "manifest": manifest.is_file(),
+        "schemaVersion": schema_version,
+        "entry": {"product": str(entry.get("product") or ""),
+                  "steps": str(entry.get("steps") or "")},
+        "requires": {"westRevision": str(requires.get("west_revision") or "")},
     }
 
 
@@ -269,7 +319,7 @@ def resolution(ide_root) -> dict:
 
 __all__ = [
     "POINTER_NAME", "REGISTRY_NAME", "STATE_DIR", "VERSION",
-    "active", "add", "clear_active", "describe", "entries", "find", "load",
-    "pointer_path", "registry_path", "remove", "resolution", "save", "set_active",
-    "state_dir",
+    "active", "add", "clear_active", "describe", "entries", "fallback_state_dir",
+    "find", "load", "pointer_path", "registry_path", "remove", "resolution", "save",
+    "set_active", "state_dir",
 ]

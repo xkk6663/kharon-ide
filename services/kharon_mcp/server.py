@@ -993,7 +993,7 @@ TOOLS: list[dict] = [
                     "default": "list",
                 },
                 "path": {"type": "string", "description": "工作区目录（inspect/register/import）"},
-                "roots": {"description": "discover 的起始根：数组或 pathsep 分隔字符串；缺省为 IDE 根父目录 + ~/kharon-workspaces",
+                "roots": {"description": "discover 的起始根：数组或 pathsep 分隔字符串；缺省读 WORKSPACE_SEARCH_ROOTS，再缺省为 IDE 根父目录 + ~/kharon-workspaces",
                           "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
                 "depth": {"type": "integer", "minimum": 1, "maximum": 6, "default": 3},
                 "target": {"type": "string", "description": "switch / launch 用：登记名或绝对路径"},

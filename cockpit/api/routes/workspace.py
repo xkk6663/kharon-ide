@@ -190,6 +190,11 @@ def _discover_workspaces(h, qs):
     depth = max(1, min(6, depth))
 
     roots = _split_roots(_first(qs, "roots"))
+    roots_source = "request"
+    if not roots:
+        env_roots = (os.environ.get("WORKSPACE_SEARCH_ROOTS") or "").strip()
+        roots = _split_roots(env_roots)
+        roots_source = "env:WORKSPACE_SEARCH_ROOTS" if roots else "default"
     if not roots:
         roots = [Path(h.cfg.root).parent, Path.home() / "kharon-workspaces"]
 
@@ -249,6 +254,7 @@ def _discover_workspaces(h, qs):
     return h._json({
         "ok": True,
         "roots": scanned_roots,
+        "rootsSource": roots_source,
         "depth": depth,
         "scanned": visited,
         "candidates": found,

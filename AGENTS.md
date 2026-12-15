@@ -51,7 +51,11 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 自动挑 8340–8399 空闲端口起一台独立驾驶舱，同一工作区复用已有实例——这是"切换后马上能用"的正路，
 不要试图让运行中的实例热换根。
 优先级：`WORKSPACE_ROOTS` > `WORKSPACE_ROOT` > `ZEPHYR_ROOT` > 指针 > 目录回落。
-已在跑的驾驶舱 / DSH 实例**不会**自动换根（根在进程启动时固化）：换实例或重启才生效。
+已在跑的驾驶舱 / DSH 实例**不会**自动换根（根在进程启动时固化）：换实例或重启才生效，
+或者用「工作区」面板的「在新端口打开」（`/api/workspaces/launch`）。
+登记簿默认在 `<IDE_ROOT>/.kharon/`；IDE 根只读时整体落到 `KHARON_STATE_DIR` 或
+`%LOCALAPPDATA%/kharon`（读哪侧就写哪侧，不混用）。`discover` 的默认搜索根可用
+`WORKSPACE_SEARCH_ROOTS`（pathsep 分隔）覆盖。
 
 - `bootstrap --pinned` 才按 manifest 钉 commit + `pinned_modules` 闭包；CI / 回归一律显式 `--pinned`。
 - `west` 是 junction 时**不得**跑联网更新（会改到目标仓）。

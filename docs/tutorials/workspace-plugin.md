@@ -155,6 +155,12 @@ kharon.cmd run -p demo_board --steps doctor,build
   这比"重启当前实例"干净，也不会让 run 登记簿处于半新半旧的状态。
 - 界面同样会明确提示：切换只改本机指针，**正在运行的驾驶舱/DSH 要重启内核才换根**
   （或者用上面的"新端口打开"）。
+- 「扫描附近工作区」默认扫 IDE 根父目录与 `~/kharon-workspaces`；要固定自己的搜索范围，
+  设 `WORKSPACE_SEARCH_ROOTS`（pathsep 分隔），面板与 MCP `discover` 都认它。
+- 登记簿默认写 `<IDE_ROOT>/.kharon/`；如果 IDE 装在只读位置（受管安装 / 插件目录），
+  会整体回落到 `KHARON_STATE_DIR` 或 `%LOCALAPPDATA%/kharon`，读写不混用。
+- 「检查一下这个路径」= `kharon workspace add` 前的体检：面板列表显示 apps/products，
+  MCP `workspace(action=inspect)` 还会带上 `workspace.yaml` 的入口工程与版本钉。
 
 **给 agent 的入口**（MCP，与上面同一条登记簿）：
 

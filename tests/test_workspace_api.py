@@ -163,6 +163,22 @@ def test_discover_defaults_and_hint(tmp_path):
     assert "没发现" in body["hint"]
 
 
+def test_discover_uses_env_search_roots(tmp_path, monkeypatch):
+    ide = tmp_path / "ide"
+    ide.mkdir()
+    outer = tmp_path / "outer"
+    _make_ws(outer, "w1")
+    monkeypatch.setenv("WORKSPACE_SEARCH_ROOTS", str(outer))
+
+    h = FakeHandler(ide)
+    routes.handle_get(h, "/api/workspaces/discover", {})
+    code, body = h.response
+    assert code == 200
+    assert body["rootsSource"] == "env:WORKSPACE_SEARCH_ROOTS"
+    assert body["roots"] == [str(outer)]
+    assert len(body["candidates"]) == 1
+
+
 def test_pull_zip_registers(tmp_path):
     from kharon import wspack
 
