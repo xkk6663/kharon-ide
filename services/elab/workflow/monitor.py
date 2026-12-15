@@ -241,6 +241,26 @@ def _window(close_on: list[Rule], idle_timeout_s: float, override: float) -> flo
     return idle_timeout_s if idle_timeout_s > 0 else DEFAULT_WINDOW_S
 
 
+def _fire(cb, *args, log=print, what: str = "") -> None:
+    """发一个回调，**绝不让它把这一轮判定弄丢**。
+
+    回调是「把串口接到事件流上」的接口（``on_open`` / ``on_line`` / ``on_close``）；
+    订阅方出错（写盘失败、事件总线断开、回调里有 bug）是订阅方的事，不能让
+    ``run()`` 抛出去——否则一次本来能判定成 failed 的闭环会变成"命令挂了、没有结论"，
+    而``on_close`` 还会因为异常先冒泡而漏发（端口挂着没人关）。
+
+    例外：``KeyboardInterrupt`` / ``SystemExit`` 不是"回调出错"，照常向上抛。
+    """
+    if cb is None:
+        return
+    try:
+        cb(*args)
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception as exc:                      # noqa: BLE001
+        log(f"[monitor] — {what or '回调'}异常（本次运行继续）：{exc}")
+
+
 def run(cfg: Config, name: str, *, port: str = "", seconds: float = 0.0,
         echo: bool = True, reset_port: bool = False, line=None, log=print,
         on_open=None, on_line=None, on_close=None) -> Verdict:
@@ -313,8 +333,8 @@ def run(cfg: Config, name: str, *, port: str = "", seconds: float = 0.0,
                 opened = True
                 log(f"[monitor] 已打开 {target.label}@{target.baud} {target.line.text}"
                     f"（backend={s.backend}），开始收行…")
-                if on_open is not None:
-                    on_open(target.label, target.baud, s.backend, v.layer)
+                _fire(on_open, target.label, target.baud, s.backend, v.layer,
+                      log=log, what="on_open 回调")
                 t0 = time.time()
                 lines: list[tuple[float, str]] = []
                 buf = b""
@@ -339,8 +359,7 @@ def run(cfg: Config, name: str, *, port: str = "", seconds: float = 0.0,
                         lines.append((now, line))
                         if echo:
                             log(f"[serial] +{now:6.2f}s  {line}")
-                        if on_line is not None:
-                            on_line(now, line)
+                        _fire(on_line, now, line, log=log, what="on_line 回调")
                     st, why2, ev = judge(lines, close_on, fail_on,
                                          idle_timeout_s=idle, elapsed_s=now)
                     v.status, v.reason, v.evidence = st, why2, ev
@@ -360,12 +379,8 @@ def run(cfg: Config, name: str, *, port: str = "", seconds: float = 0.0,
         finally:
             # ★ 放在 finally 的原因：上面有【三条】return 路径（失败早退 / 正常结束 / 抛异常），
             #   少覆盖一条就会漏发 ``serial/close`` —— 而"端口还开着"是会咬人的状态。
-            #   回调异常**不吞**，但也不能掩盖真正的异常，故只记一笔。
-            if opened and on_close is not None:
-                try:
-                    on_close(v)
-                except Exception as exc:          # noqa: BLE001
-                    log(f"[monitor] — on_close 回调异常（未掩盖原异常）：{exc}")
+            if opened:
+                _fire(on_close, v, log=log, what="on_close 回调")
     except OSError as exc:
         # ★ 打不开 = 失败（同上）：端口被别的程序占用 / 设备刚拔掉，都有明确原因可修。
         v.status = _FAILED

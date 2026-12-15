@@ -23,6 +23,8 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services"))
 
@@ -354,24 +356,52 @@ class TestRunCallbackContract(unittest.TestCase):
             def resolved_project(self, name):
                 return {"serial": {"port": "COM_NOPE_9999"}}
 
-        v = mon.run(Cfg(), "x", port="COM_NOPE_9999", log=lambda *a: None,
-                    on_open=lambda *a: calls.append(("open",) + a),
-                    on_line=lambda *a: calls.append(("line",) + a),
-                    on_close=lambda *a: calls.append(("close",) + a))
+        # ★ 不能靠"这台机器上刚好没有这个口"来制造"选不到"：CI 的 runner 上有 COM1，
+        #   select_port 会按设计回退到自动发现 → 真的把 COM1 打开了（于是判 inconclusive）。
+        #   直接把解析结果钉成空口，才是这个用例想表达的前提。
+        miss = SimpleNamespace(label="", reason="无候选口", backend="none",
+                               baud=115200, errors=(),
+                               line=SimpleNamespace(text="8N1"))
+        with patch.object(mon.tp, "resolve", return_value=miss):
+            v = mon.run(Cfg(), "x", port="COM_NOPE_9999", log=lambda *a: None,
+                        on_open=lambda *a: calls.append(("open",) + a),
+                        on_line=lambda *a: calls.append(("line",) + a),
+                        on_close=lambda *a: calls.append(("close",) + a))
         self.assertIn(v.status, ("failed",), "选不到口是环境错误，必须显式失败")
         self.assertEqual(calls, [], "选不到口 → 一个回调都不该发")
 
     def test_callback_exception_does_not_break_the_run(self):
-        """回调（也就是事件流）出错**不能**把判定结果弄丢。"""
+        """回调（也就是事件流）出错**不能**把判定结果弄丢，也不能漏发 on_close。"""
         class Cfg:
             host: dict = {}
 
             def resolved_project(self, name):
-                return {"serial": {"port": "COM_NOPE_9999"}}
+                return {"serial": {"port": "COM_FAKE_0"}}
 
-        v = mon.run(Cfg(), "x", log=lambda *a: None,
-                    on_open=lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+        class FakeSession:
+            backend = "fake"
+
+            def read(self, _n):
+                return b""
+
+        class FakeOpen:
+            def __enter__(self):
+                return FakeSession()
+
+            def __exit__(self, *a):
+                return False
+
+        hit = SimpleNamespace(label="COM_FAKE_0", reason="测试桩", backend="fake",
+                              baud=115200, errors=(),
+                              line=SimpleNamespace(text="8N1"))
+        closed: list = []
+        with patch.object(mon.tp, "resolve", return_value=hit), \
+                patch.object(mon.tp, "open", return_value=FakeOpen()):
+            v = mon.run(Cfg(), "x", log=lambda *a: None, seconds=0.05,
+                        on_open=lambda *a: (_ for _ in ()).throw(RuntimeError("boom")),
+                        on_close=lambda *a: closed.append(a))
         self.assertIsNotNone(v)          # 没抛出去
+        self.assertEqual(len(closed), 1, "回调出错也要照常发 on_close（端口不能挂着）")
 
 
 if __name__ == "__main__":
