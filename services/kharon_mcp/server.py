@@ -1,10 +1,10 @@
-"""Kharon MCP —— 面向 agent 的 12 个意图级工具（stdio）。
+"""Kharon MCP —— 面向 agent 的 13 个意图级工具（stdio）。
 
 设计约束（与 `docs/IDE功能核查` 的结论一致）：
   * **不重写执行逻辑**：所有动作都走已存在的 cockpit HTTP API；
   * **不复制 daemon**：MCP 进程只是客户端，默认复用/拉起 8334 的 cockpit；
-  * **不做 29 个叶子命令的 1:1 映射**：只暴露 12 个意图
-    （status/projects/plan/run/run_status/cancel/ensure + log/serial/debug/matrix/board）；
+  * **不做 29 个叶子命令的 1:1 映射**：只暴露 13 个意图
+    （status/projects/plan/run/run_status/cancel/ensure + log/serial/debug/matrix/board/workspace）；
   * **错误统一成 envelope**：agent 不需要解析 CLI 的纯文本 stderr；
   * **写级单一事实源**：每个描述结尾带 `【只读】/【写 L1】/【写 L2】/【写 L3】` 标记。
     标记同时对模型可见；DSH 插件按同一套标记解析（它拿不到 MCP annotations）。
@@ -374,6 +374,7 @@ BASE_LEVEL = {
     "kharon_debug": "L2",
     "kharon_matrix": "L0",
     "kharon_board": "L0",
+    "kharon_workspace": "L2",
 }
 
 SERIAL_READ: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -464,6 +465,11 @@ def effective_level(name: str, args: dict,
     if name == "kharon_debug":
         action = str(args.get("action") or "").strip().lower()
         return "L0" if action in DEBUG_READ else "L2"
+    if name == "kharon_workspace":
+        action = str(args.get("action") or "").strip().lower()
+        if action in ("discover", "list", "inspect"):
+            return "L0"
+        return "L3" if action == "import" else "L2"
     return BASE_LEVEL.get(name, "L2")
 
 
@@ -633,6 +639,49 @@ def tool_board(client: CockpitClient, args: dict) -> dict:
     if action == "tree" and not node_id:
         out["environment"] = data.get("environment")
     return out
+
+
+def tool_workspace(client: CockpitClient, args: dict, action: str) -> dict:
+    """工作区登记簿的统一门面：发现 / 登记 / 切换 / 导入。
+
+    读动作零副作用；写动作落 ``.kharon/``（登记簿 + 指针）。
+    ★ 切换只改指针：**正在运行的 daemon 根不变**，返回里的 ``restartRequired``
+      与 ``hint`` 就是这件事，别把"切换成功"当成"这台实例已经在用新根"。
+    """
+    if action == "discover":
+        roots = args.get("roots")
+        if isinstance(roots, list):
+            roots = os.pathsep.join(str(x) for x in roots if str(x).strip())
+        params = {"roots": roots or "", "depth": args.get("depth", 3)}
+        return client.get(_query("/api/workspaces/discover", params, ("roots", "depth")))
+    if action == "list":
+        return client.get("/api/workspaces")
+    if action == "inspect":
+        params = {"path": _need(args, "path")}
+        return client.get(_query("/api/workspaces/check", params, ("path",)))
+    if action == "register":
+        return client.post("/api/workspaces", {
+            "path": _need(args, "path"),
+            "name": str(args.get("name") or ""),
+            "use": args.get("use") is True,
+        })
+    if action == "switch":
+        return client.post("/api/workspaces/active", {"target": _need(args, "target")})
+    if action == "import":
+        src = str(args.get("src") or "").strip()
+        if src:
+            return client.post("/api/workspaces/pull", {
+                "src": src,
+                "to": str(args.get("to") or ""),
+                "name": str(args.get("name") or ""),
+                "use": args.get("use") is True,
+            })
+        return client.post("/api/workspaces/init", {
+            "path": _need(args, "path"),
+            "name": str(args.get("name") or ""),
+            "use": args.get("use", True) is not False,
+        })
+    raise KeyError(action)
 
 
 def _params_of(args: dict) -> dict:
@@ -918,6 +967,40 @@ TOOLS: list[dict] = [
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     },
+    {
+        "name": "kharon_workspace",
+        "description": (
+            "整个工作区（Zephyr workspace）的发现与切换："
+            "action=discover 在给定根下找 .west/config（有界、只读，返回 apps/products/平台版本是否对齐）；"
+            "list 看登记簿与当前根及来源；inspect 体检一个路径；"
+            "register 登记；switch 切当前指针；import 落官方示例骨架（path）或拉别人的工作区包（src）。"
+            "切换只改本机指针：CLI 下一条命令生效，运行中的 cockpit/daemon 需换实例或重启"
+            "（返回值带 restartRequired）。discover/list/inspect 零副作用；"
+            "register/switch 只写登记簿与指针；import 会落盘。【写 L2】"),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["discover", "list", "inspect", "register", "switch", "import"],
+                    "default": "list",
+                },
+                "path": {"type": "string", "description": "工作区目录（inspect/register/import）"},
+                "roots": {"description": "discover 的起始根：数组或 pathsep 分隔字符串；缺省为 IDE 根父目录 + ~/kharon-workspaces",
+                          "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+                "depth": {"type": "integer", "minimum": 1, "maximum": 6, "default": 3},
+                "target": {"type": "string", "description": "switch 用：登记名或绝对路径"},
+                "name": {"type": "string", "description": "登记名（缺省取 workspace.yaml 的 name / 目录名）"},
+                "use": {"type": "boolean", "description": "register/import 时同时切换（默认 import 切换、register 不切）"},
+                "src": {"type": "string", "description": "import 用：zip 或已解压目录（给了 src 就走 pull）"},
+                "to": {"type": "string", "description": "pull 的落点目录（缺省 IDE 根兄弟目录/<名字>）"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
 ]
 
 
@@ -946,6 +1029,8 @@ def dispatch(client: CockpitClient, name: str, args: dict) -> dict:
         return tool_matrix(client, args)
     if name == "kharon_board":
         return tool_board(client, args)
+    if name == "kharon_workspace":
+        return tool_workspace(client, args, str(args.get("action") or "list").strip().lower())
     raise KeyError(name)
 
 

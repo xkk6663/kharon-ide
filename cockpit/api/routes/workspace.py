@@ -14,7 +14,9 @@ HTTP ICD"的唯一保证（生态私有的读口与写口已在 P4 删除，不�
 
 from __future__ import annotations
 
+import os
 import sys
+from collections import deque
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -60,6 +62,8 @@ def handle_get(h, path, qs):
         ))
     if path == "/api/workspaces":
         return _list_workspaces(h)
+    if path == "/api/workspaces/discover":
+        return _discover_workspaces(h, qs)
     if path == "/api/workspaces/check":
         return _check_workspace(h, _first(qs, "path"))
     if path.startswith(_WORKSPACES):
@@ -147,6 +151,104 @@ def _check_workspace(h, path: str):
         return h._err(400, "缺 ?path=<工作区目录>")
     target = Path(raw).expanduser()
     return h._json({"ok": True, **reg.describe(target)})
+
+
+# 发现时不下钻的目录：上游树 / 产物 / 依赖（进去只会拖慢，不可能再套一个工作区）
+DISCOVER_SKIP = {
+    ".git", ".west", ".kharon", ".work", ".deps", ".pytest_cache", "__pycache__",
+    "build", "node_modules", "zephyr", "modules", "bootloader", "tools",
+    "packs", "providers", "venv", ".venv", "AppData", "Windows", "Program Files",
+}
+
+
+def _split_roots(raw: str) -> list[Path]:
+    text = str(raw or "").strip()
+    if not text:
+        return []
+    parts: list[str] = []
+    for chunk in text.replace(";", os.pathsep).split(os.pathsep):
+        parts.extend(x for x in chunk.split(",") if x.strip())
+    return [Path(x.strip()).expanduser() for x in parts if x.strip()]
+
+
+def _discover_workspaces(h, qs):
+    """在给定根下找 Zephyr 工作区（``.west/config`` 是唯一判据）。
+
+    只读、有界（深度 ≤ 6 / 访问 ≤ 20000 目录 / 结果 ≤ 50），不跟随符号链接，
+    不进上游树与产物目录。给 agent 的「自动发现」用：先发现，再 inspect，再决定登记谁。
+    """
+    try:
+        depth = int((_first(qs, "depth") or "3") or 3)
+    except ValueError:
+        return h._err(400, "depth 必须是整数")
+    depth = max(1, min(6, depth))
+
+    roots = _split_roots(_first(qs, "roots"))
+    if not roots:
+        roots = [Path(h.cfg.root).parent, Path.home() / "kharon-workspaces"]
+
+    reg = _registry_mod()
+    registered = {str(e.get("path") or "").replace("\\", "/").lower(): str(e.get("name") or "")
+                  for e in reg.entries(h.cfg.root)}
+    active = reg.active(h.cfg.root)
+    active_key = str(active).replace("\\", "/").lower() if active else ""
+
+    from kharon import wspack
+
+    want = wspack.platform_revision(h.cfg.root)
+    found: list[dict] = []
+    visited = 0
+    scanned_roots: list[str] = []
+    max_nodes, limit = 20000, 50
+
+    for root in roots:
+        if not root.is_dir():
+            continue
+        scanned_roots.append(str(root))
+        queue: deque[tuple[Path, int]] = deque([(root, 0)])
+        seen: set[str] = set()
+        while queue and visited < max_nodes and len(found) < limit:
+            current, level = queue.popleft()
+            key = str(current).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            visited += 1
+            if (current / ".west" / "config").is_file():
+                info = reg.describe(current)
+                have = wspack.west_revision(current)
+                found.append({
+                    **info,
+                    "registered": info["path"].lower() in registered,
+                    "registeredName": registered.get(info["path"].lower(), ""),
+                    "active": info["path"].lower() == active_key,
+                    "platform": {"want": want, "have": have,
+                                 "match": bool(want and have and want == have)},
+                })
+                continue                     # 工作区根不再下钻：里面没有第二个工作区
+            if level >= depth:
+                continue
+            try:
+                children = sorted((p for p in current.iterdir() if p.is_dir()),
+                                  key=lambda p: p.name.lower())
+            except OSError:
+                continue
+            for child in children:
+                if child.name in DISCOVER_SKIP or child.name.startswith("."):
+                    continue
+                if child.is_symlink():
+                    continue
+                queue.append((child, level + 1))
+
+    return h._json({
+        "ok": True,
+        "roots": scanned_roots,
+        "depth": depth,
+        "scanned": visited,
+        "candidates": found,
+        "platform": want,
+        "hint": ("" if found else "这些根下没发现 .west/config：确认路径，或先用 workspace init 落一份示例工作区"),
+    })
 
 
 def _path_arg(body: dict) -> str:

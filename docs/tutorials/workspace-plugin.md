@@ -152,6 +152,18 @@ kharon.cmd run -p demo_board --steps doctor,build
 - DSH 面板：设置 → Kharon 开发环境 → **工作区** 卡，操作同上。
 - 界面会明确提示：切换只改本机指针，**正在运行的驾驶舱/DSH 要重启内核才换根**。
 
+**给 agent 的入口**（MCP，与上面同一条登记簿）：
+
+```text
+kharon_workspace(action=discover, roots=["D:/work", "~/kharon-workspaces"], depth=3)  # 只读扫描 .west/config
+kharon_workspace(action=inspect, path="D:/work/my-ws")
+kharon_workspace(action=register, path="D:/work/my-ws", use=true)                    # 登记 + 切换指针
+kharon_workspace(action=import, path="D:/new-ws")                                    # 落示例骨架（L3，写盘）
+```
+
+返回里的 `restartRequired` / `hint` 就是"切换不等于当前 daemon 换根"的提示；
+agent 拿到 `entry` 后继续 `kharon_projects` → `kharon_plan` → `kharon_run` 即可。
+
 ## 4. 接一颗新芯片：一句话，落的是同一套格式
 
 ```powershell

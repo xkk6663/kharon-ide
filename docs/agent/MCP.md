@@ -25,10 +25,10 @@ cockpit daemon :8334
    看到的是同一份 `run.preview()`。
 2. **不复制 daemon**：默认复用 `127.0.0.1:8334`；不可达时才 `kharon cockpit`
    拉起一个，避免两个进程抢串口 / 探针。
-3. **不做 1:1 叶子映射**：只暴露 7 个意图级工具；新增能力优先扩参数，不再加
+3. **不做 1:1 叶子映射**：只暴露 13 个意图级工具；新增能力优先扩参数，不再加
    `kharon_build_xxx` 这类平铺工具。
 
-## 7 个工具
+## 13 个工具
 
 | 工具 | 语义 | 关键返回 |
 |---|---|---|
@@ -39,6 +39,12 @@ cockpit daemon :8334
 | `kharon_run_status` | 查活跃 run / 按 seq 读事件 | `events`、`last_seq`、`active` |
 | `kharon_cancel` | 取消 run | `ok`、状态 |
 | `kharon_ensure` | board 事实 → 芯片/产品/环境；默认只读 | `chip.status`、`product.status`、`environment`、`pending`、`blockers`、`executable` |
+| `kharon_log` | 按通道取 run 日志尾 | `lines`、`channel` |
+| `kharon_serial` | 串口监视 / 写 / 解码 | 行、帧、统计 |
+| `kharon_debug` | 调试会话与断点（读动作只读） | 会话、寄存器、栈、断点 |
+| `kharon_matrix` | 多板矩阵 | `groups` |
+| `kharon_board` | 工作区树 / 模块 / 架构拓扑 | `tree`、`modules`、`arch` |
+| `kharon_workspace` | **整个工作区**：发现 / 登记 / 切换 / 导入 | `candidates`、`workspaces`、`restartRequired` |
 
 推荐的 agent 调用顺序：
 
@@ -52,7 +58,23 @@ kharon_status
   → kharon_run(...)
   → kharon_run_status(run, after=last_seq)
   → 需要时 kharon_cancel(run)
+
+# 换一个陌生工作区时先走这条路
+kharon_workspace(action=discover, roots=[...])   # 有界扫描 .west/config，只读
+  → kharon_workspace(action=inspect, path=...)
+  → kharon_workspace(action=register, path=..., use=true)
+  → 提示 restartRequired：换实例 / 重启后 daemon 才用新根（CLI 下一条命令即生效）
 ```
+
+## `kharon_workspace` 的边界
+
+- `discover` 只认 `.west/config`，深度 ≤ 6、访问 ≤ 20000 目录、结果 ≤ 50，不进
+  `build/ zephyr/ modules/ node_modules/`，不跟随符号链接 —— 它是给 agent 的发现，
+  不是全盘搜索。
+- `register/switch/import` 写的是 `.kharon/`（登记簿 + 指针）；`import` 会落盘骨架
+  或解包，属 L3，`KHARON_MCP_REQUIRE_CONFIRM=1` 时必须带 `confirm=true`。
+- **切换 ≠ 当前 daemon 换根**：返回值里的 `restartRequired` 与 `hint` 就是提示；
+  agent 要么按提示重启/换实例，要么继续用 CLI（下一条命令即生效）。
 
 ## `kharon_ensure` 的边界
 

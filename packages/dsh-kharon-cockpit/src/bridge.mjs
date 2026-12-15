@@ -1,7 +1,7 @@
 /**
  * MCP 桥：把 kharon 自带的 MCP server 接进 DSH 的工具面。
  *
- * 契约唯一事实源 = `kharon-ide/services/kharon_mcp/server.py`（12 个工具）。
+ * 契约唯一事实源 = `kharon-ide/services/kharon_mcp/server.py`（13 个工具）。
  * DSH 侧**一个 `defineTool` 都不写** —— 其它 MCP 客户端直连同一个 server，
  * 拿到的 `tools/list` 逐字一致，两侧能力相同（只有名字多一层 `mcp__kharon__` 前缀）。
  *

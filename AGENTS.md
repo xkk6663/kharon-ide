@@ -83,7 +83,7 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 `run -p <p> --steps ...` · `runs prune` · `pkg ...` · `provider ...` · `lock` · `skill`。
 
 没有 `kharon plan`：只读预览是 `run --dry-run` / `flash --dry-run` / `loop --dry-run`；
-MCP 侧另有 `plan` 工具。
+MCP 侧另有 `plan` 与 `workspace`（discover / list / inspect / register / switch / import）。
 
 ## 5. 事实源（改任何一处都要从这里出发）
 

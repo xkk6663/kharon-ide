@@ -1,7 +1,7 @@
 /**
  * 兜底原生工具契约（**只在 MCP 桥不可用时注册**）。
  *
- * 正常情况下工具面 = `mcp__kharon__*`（12 个，来自 kharon MCP server），这里两条
+ * 正常情况下工具面 = `mcp__kharon__*`（13 个，来自 kharon MCP server），这里两条
  * **下线**；只有 `ctx.get('mcpManager') === undefined`（profile 没跑 mcp-manager）
  * 或桥注册失败时才注册，保证 agent 至少能探活与看工程。
  *

@@ -128,6 +128,41 @@ def test_init_writes_skeleton_and_registers(tmp_path, monkeypatch):
     assert wsregistry.active(ide) == dest.resolve()
 
 
+def test_discover_finds_workspaces_but_skips_build_and_depth(tmp_path):
+    ide = tmp_path / "ide"
+    ide.mkdir()
+    outer = tmp_path / "outer"
+    ws1 = _make_ws(outer, "w1")                      # 深度 1：应被发现
+    fake = outer / "build" / "fake"                   # 在 build/ 下：必须跳过
+    (fake / ".west").mkdir(parents=True)
+    (fake / ".west" / "config").write_text("[core]\n", encoding="utf-8")
+    deep = outer / "a" / "b" / "w2"                   # 深度 3：depth=2 时不应被发现
+    (deep / ".west").mkdir(parents=True)
+    (deep / ".west" / "config").write_text("[core]\n", encoding="utf-8")
+
+    h = FakeHandler(ide)
+    routes.handle_get(h, "/api/workspaces/discover",
+                      {"roots": [str(outer)], "depth": ["2"]})
+    code, body = h.response
+    assert code == 200
+    paths = [c["path"] for c in body["candidates"]]
+    assert any(p.lower().endswith("w1") for p in paths)
+    assert not any("fake" in p for p in paths)
+    assert not any(p.lower().endswith("w2") for p in paths)
+    assert body["candidates"][0]["platform"]["want"] == ""     # 临时 IDE 没有骨架
+    assert body["candidates"][0]["registered"] is False
+
+
+def test_discover_defaults_and_hint(tmp_path):
+    ide = tmp_path / "ide"
+    ide.mkdir()
+    h = FakeHandler(ide)
+    routes.handle_get(h, "/api/workspaces/discover", {"roots": [str(tmp_path / "nope")]})
+    code, body = h.response
+    assert code == 200 and body["candidates"] == []
+    assert "没发现" in body["hint"]
+
+
 def test_pull_zip_registers(tmp_path):
     from kharon import wspack
 

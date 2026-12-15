@@ -1,4 +1,4 @@
-"""Kharon MCP 12 工具的离线契约测试（不启 cockpit）。
+"""Kharon MCP 工具的离线契约测试（不启 cockpit）。
 
     python tests/test_kharon_mcp.py
 """
@@ -20,6 +20,7 @@ ALL_TOOLS = [
     "kharon_run", "kharon_run_status", "kharon_cancel",
     "kharon_ensure", "kharon_log", "kharon_serial",
     "kharon_debug", "kharon_matrix", "kharon_board",
+    "kharon_workspace",
 ]
 
 
@@ -116,7 +117,6 @@ class McpContractTest(unittest.TestCase):
     # ── 清单与写级标记 ────────────────────────────────────────────
     def test_tools_list_has_twelve_intent_tools(self):
         self.assertEqual([t["name"] for t in self._tools()], ALL_TOOLS)
-
     def test_every_description_carries_a_write_level_marker(self):
         for tool in self._tools():
             marks = [m for m in server.LEVEL_MARK.values() if m in tool["description"]]
@@ -323,6 +323,63 @@ class McpContractTest(unittest.TestCase):
 
             reply = self._call("kharon_run", {"project": "f411_breath", "steps": "build"})
             self.assertFalse(reply["result"]["isError"])
+        finally:
+            os.environ.pop("KHARON_MCP_REQUIRE_CONFIRM", None)
+
+
+    # ── 工作区发现 / 切换（kharon_workspace） ──────────────────────
+    def test_workspace_read_actions_hit_registry_endpoints(self):
+        self._call("kharon_workspace", {"action": "list"})
+        self.assertIn(("GET", "/api/workspaces"), self.client.calls)
+
+        self._call("kharon_workspace", {"action": "inspect", "path": "D:/ws"})
+        self.assertTrue(any(m == "GET" and p.startswith("/api/workspaces/check?path=")
+                            for m, p in self.client.calls))
+
+        self._call("kharon_workspace",
+                   {"action": "discover", "roots": ["D:/a", "D:/b"], "depth": 2})
+        call = [p for m, p in self.client.calls
+                if m == "GET" and p.startswith("/api/workspaces/discover?")]
+        self.assertTrue(call, self.client.calls)
+        self.assertIn("depth=2", call[0])
+
+    def test_workspace_write_actions_post_and_keep_use_flag(self):
+        server.dispatch(self.client, "kharon_workspace",
+                        {"action": "register", "path": "D:/ws", "name": "demo", "use": True})
+        self.assertIn(("POST", "/api/workspaces"), self.client.calls)
+
+        server.dispatch(self.client, "kharon_workspace",
+                        {"action": "switch", "target": "demo"})
+        self.assertIn(("POST", "/api/workspaces/active"), self.client.calls)
+
+        self.client.calls.clear()
+        self._call("kharon_workspace", {"action": "import", "path": "D:/new"})
+        self.assertIn(("POST", "/api/workspaces/init"), self.client.calls)
+
+        self.client.calls.clear()
+        self._call("kharon_workspace",
+                   {"action": "import", "src": "D:/pkg/my-ws.zip", "use": True})
+        self.assertIn(("POST", "/api/workspaces/pull"), self.client.calls)
+
+    def test_workspace_write_levels(self):
+        def lvl(args):
+            return server.effective_level("kharon_workspace", args, self.client)
+
+        self.assertEqual(lvl({"action": "discover"}), "L0")
+        self.assertEqual(lvl({"action": "list"}), "L0")
+        self.assertEqual(lvl({"action": "inspect"}), "L0")
+        self.assertEqual(lvl({"action": "register"}), "L2")
+        self.assertEqual(lvl({"action": "switch"}), "L2")
+        self.assertEqual(lvl({"action": "import"}), "L3")
+
+    def test_workspace_import_requires_confirm_when_gate_is_on(self):
+        os.environ["KHARON_MCP_REQUIRE_CONFIRM"] = "1"
+        try:
+            reply = self._call("kharon_workspace", {"action": "import", "path": "D:/new"})
+            self.assertTrue(reply["result"]["isError"])
+            self.assertIn("confirm=true", reply["result"]["content"][0]["text"])
+            self.assertFalse(any(p.startswith("/api/workspaces") for m, p in self.client.calls
+                                 if m == "POST"))
         finally:
             os.environ.pop("KHARON_MCP_REQUIRE_CONFIRM", None)
 
