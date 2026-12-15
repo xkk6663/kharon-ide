@@ -12,6 +12,8 @@ if "%IDE_ROOT%"=="" if not "%ELAB_ROOT%"=="" set IDE_ROOT=%ELAB_ROOT%
 if "%IDE_ROOT%"=="" set IDE_ROOT=%HERE:~0,-1%
 if "%ELAB_ROOT%"=="" set ELAB_ROOT=%IDE_ROOT%
 if "%ZEPHYR_ROOT%"=="" if not "%ELAB_ZEPHYR_ROOT%"=="" set ZEPHYR_ROOT=%ELAB_ZEPHYR_ROOT%
+rem 工作区切换指针（kharon workspace use 写入）：环境变量显式给了就优先，这里只补"没说话"的情况
+if "%ZEPHYR_ROOT%"=="" if exist "%IDE_ROOT%\.kharon\active-workspace" set /p ZEPHYR_ROOT=<"%IDE_ROOT%\.kharon\active-workspace"
 if "%ZEPHYR_ROOT%"=="" if exist "%IDE_ROOT%\..\zephyr-workspace\.west\config" set ZEPHYR_ROOT=%IDE_ROOT%\..\zephyr-workspace
 if "%ZEPHYR_ROOT%"=="" set ZEPHYR_ROOT=%IDE_ROOT%\west
 if "%ELAB_HOST%"=="" set ELAB_HOST=kharon

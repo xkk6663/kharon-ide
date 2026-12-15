@@ -33,6 +33,18 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 
 有板子时把最后一步换成 `--steps doctor,build,flash,debug_verify,monitor`。
 
+**换整个工作区**（登记簿 + 指针，CLI 下一条命令就生效）：
+
+```powershell
+.\kharon.cmd workspace add D:\my-ws --name my-ws   # 登记（不改当前）
+.\kharon.cmd workspace use my-ws                   # 写 .kharon/active-workspace
+.\kharon.cmd workspace current                     # 当前根 + 它从哪来
+.\kharon.cmd workspace list                        # 已登记的全部工作区
+```
+
+优先级：`WORKSPACE_ROOTS` > `WORKSPACE_ROOT` > `ZEPHYR_ROOT` > 指针 > 目录回落。
+已在跑的驾驶舱 / DSH 实例**不会**自动换根（根在进程启动时固化）：换实例或重启才生效。
+
 - `bootstrap --pinned` 才按 manifest 钉 commit + `pinned_modules` 闭包；CI / 回归一律显式 `--pinned`。
 - `west` 是 junction 时**不得**跑联网更新（会改到目标仓）。
 - 判读以 `verdict` 为准：`monitor` 没命中 `close_on` 会落 `inconclusive`（不计通过），
@@ -56,7 +68,7 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 ## 4. 命令速查（真实存在的子命令）
 
 `kharon` 自有：`deps [--check]` · `bootstrap [--check|--full|--pinned|--learning|--dry-run|--write-local|--env|--sdk|--tools|--offline]` ·
-`examples [--check|--init [--dry-run]]` · `where` · `env [--out P]` · `adapt APP [--write]` ·
+`examples [--check|--init [--dry-run]]` · `workspace [list|add|use|current|remove]` · `where` · `env [--out P]` · `adapt APP [--write]` ·
 `cockpit [--port N]` · `mcp [--url URL]` · `chip ensure|scan|resolve|onboard`。
 
 转发给 `elab`：`list` · `doctor [-p <p>] [--deep] [--workspace]` · `ws [-p <p>|--app <dir>] [--modules]` ·

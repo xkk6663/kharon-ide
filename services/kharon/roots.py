@@ -43,12 +43,22 @@ def zephyr_root() -> Path:
 
     优先级：
     1. ``ZEPHYR_ROOT`` / ``ELAB_ZEPHYR_ROOT`` 显式覆盖；
-    2. 目标布局：``IDE_ROOT/../zephyr-workspace/.west/config``；
-    3. 旧布局：``IDE_ROOT/west``。
+    2. 登记簿指针 ``.kharon/active-workspace``（``kharon workspace use`` 的落点）；
+    3. 目标布局：``IDE_ROOT/../zephyr-workspace/.west/config``；
+    4. 旧布局：``IDE_ROOT/west``。
     """
     raw = _env_path("ZEPHYR_ROOT") or _env_path("ELAB_ZEPHYR_ROOT")
     if raw:
         return _absolute(raw, ide_root())
+
+    try:
+        from elab.core import wsregistry
+
+        pointer = wsregistry.active(ide_root())
+    except Exception:                                  # noqa: BLE001 - 指针坏了退回派生
+        pointer = None
+    if pointer is not None:
+        return pointer
 
     target = ide_root().parent / "zephyr-workspace"
     if (target / ".west" / "config").is_file():

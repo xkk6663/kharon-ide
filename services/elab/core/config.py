@@ -111,7 +111,9 @@ class Config:
         2. ``WORKSPACE_ROOT`` 单根；
         3. 历史变量 ``ZEPHYR_ROOT`` / ``ELAB_ZEPHYR_ROOT``：**只读兼容**，
            保证既有 ``kharon.cmd`` 与 CI 不必同时改；
-        4. 无任何声明时的过渡回落（``IDE_ROOT/../zephyr-workspace`` 存在
+        4. 登记簿指针 ``.kharon/active-workspace``（``kharon workspace use`` 写的
+           「这台机器的默认工作区」）—— 环境变量没给时生效；
+        5. 无任何声明时的过渡回落（``IDE_ROOT/../zephyr-workspace`` 存在
            ``.west/config`` 则用它，否则 ``IDE_ROOT/west``）。
         """
         if self._workspace_roots is None:
@@ -124,6 +126,16 @@ class Config:
                 declared = [raw]
             if not declared and legacy:
                 declared = [legacy]
+            if not declared:
+                # 切工作区的默认指针：显式环境变量永远优先，这里只补"没说话"的情况。
+                try:
+                    from elab.core import wsregistry
+
+                    pointer = wsregistry.active(self.root)
+                except Exception:                     # noqa: BLE001 - 指针坏了不挡启动
+                    pointer = None
+                if pointer is not None:
+                    declared = [str(pointer)]
             out: list[Path] = []
             for item in declared:
                 p = Path(item)

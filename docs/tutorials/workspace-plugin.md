@@ -34,9 +34,11 @@
 | 2 | 环境变量 `WORKSPACE_ROOTS` | `os.pathsep` 分隔多根，第一个是默认根 |
 | 3 | 环境变量 `WORKSPACE_ROOT` | 单根 |
 | 4 | 历史变量 `ZEPHYR_ROOT` / `ELAB_ZEPHYR_ROOT` | **只读兼容**，老脚本不用改 |
-| 5 | 回落 | `IDE_ROOT/../zephyr-workspace`（有 `.west/config` 才算），否则 `IDE_ROOT/west` |
+| 5 | 登记簿指针 `.kharon/active-workspace` | `kharon workspace use <名字>` 写的「这台机器的默认工作区」 |
+| 6 | 回落 | `IDE_ROOT/../zephyr-workspace`（有 `.west/config` 才算），否则 `IDE_ROOT/west` |
 
 > 注意 `kharon ... --root` 覆盖的是 **IDE 根**（`ELAB_ROOT`），不是工作区根。指着工作区的是上面这张表。
+> 环境变量是"本次覆盖"，指针是"默认"：临时切用变量，长期切用 `kharon workspace use`。
 
 ### 判据二：工程怎么被认出来
 
@@ -112,6 +114,22 @@ kharon.cmd run -p demo_board --steps doctor,build
 不猜、不硬凑——**宁可 `inconclusive`，也不给假 `ok`**。
 
 ---
+
+### D. 一台机器管多个工作区：登记一次，一条命令切换
+
+```powershell
+.\kharon.cmd workspace add D:\my-ws --name my-ws     # 登记（不动当前）
+.\kharon.cmd workspace add ..\zephyr-workspace --name default
+.\kharon.cmd workspace list                          # * 标出当前工作区
+.\kharon.cmd workspace use default                   # 切回默认骨架
+.\kharon.cmd workspace current                       # 根 + 来源（env / 指针 / 回落）
+.\kharon.cmd workspace remove my-ws                  # 摘掉登记（当前的话指针一并清空）
+```
+
+- 登记簿 `<IDE_ROOT>/.kharon/workspaces.json`、指针 `.kharon/active-workspace`，都是机器状态（不入库）。
+- **生效范围**：CLI / 脚本下一条命令就换；驾驶舱与 DSH 的根在进程启动时固化 → 换实例或重启。
+- `use` 一个没登记过的路径会顺手登记；工作区自述写在 `kharon-manifest/workspace.yaml`
+  （`name` / `description`），`add` 不带 `--name` 时就用它。
 
 ## 4. 接一颗新芯片：一句话，落的是同一套格式
 

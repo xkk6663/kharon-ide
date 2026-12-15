@@ -343,6 +343,11 @@ def main(argv=None) -> int:
         from kharon.examples import main as examples_main
 
         return examples_main(argv[1:])
+    if cmd == "workspace":
+        # 工作区登记簿 / 当前指针：切换整个工作区（与只读的 `ws` 分工不同）
+        from kharon.workspace import main as workspace_main
+
+        return workspace_main(argv[1:])
     if cmd == "where":
         return cmd_where(None)
     if cmd == "env":
@@ -368,6 +373,7 @@ def main(argv=None) -> int:
               "[--check|--offline|--write-local|--full|--env|--sdk|--tools|"
               "--dry-run|--learning|--pinned] / "
               "examples [--check|--init [--dry-run]] [--json] / "
+              "workspace [list|add|use|current|remove] / "
               "where / env [--out P] / adapt APP [--write] / "
               "cockpit [--port N] / mcp [--url URL] [--no-autostart]；其余同 `elab --help`")
         return 0
