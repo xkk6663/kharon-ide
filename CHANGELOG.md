@@ -5,6 +5,38 @@
 
 ---
 
+## [1.1.0] — 2026-12-15
+
+工作区从「一个固定目录」变成**可切换、可分发**的对象：面板上选路径、导入示例，打包给别人，
+agent 也能自己发现并切过去。
+
+### 新增
+
+- **工作区登记与切换**：`<IDE_ROOT>/.kharon/workspaces.json` 登记簿 + `.kharon/active-workspace`
+  指针；CLI `kharon workspace add|use|current|list|remove`。DSH 设置页新增「工作区」卡
+  （已登记列表 / 路径输入 / `浏览…` 系统目录框 / `登记并切换` / `导入示例…`），
+  Web 驾驶舱顶栏与首屏各有入口。
+- **工作区分发**：`kharon workspace pack|pull|init`。打包白名单只收
+  `applications/ kharon-boards/ elab-app-common/ kharon-manifest/` 与 README/.gitignore，
+  产物、本机配置、上游树一律不进包；包内自带 `kharon-manifest/workspace.yaml`
+  （`name` / `description` / `entry.product` / `requires.west_revision`），源里没有就只往包里生成。
+  `pull` 默认只写不存在的文件（不覆盖用户改动）、拒绝 zip slip，平台版本不一致只告警不静默升级。
+  对应 HTTP 面 `/api/workspaces`、`/active`、`/init`、`/pull`、`/remove`、`/check`、`/discover`。
+- **MCP 第 13 个意图工具 `kharon_workspace`**：`discover`（有界扫描 `.west/config`）/
+  `list` / `inspect` 只读；`register` / `switch` 写登记簿与指针；`import` 落骨架或拉包（L3，
+  `KHARON_MCP_REQUIRE_CONFIRM=1` 时需 `confirm=true`）。
+- 插件启动内核时显式传入骨架路径（`KHARON_WORKSPACE_TEMPLATE`），插件装在
+  `node_modules` 时「导入示例」仍能找到 `zephyr-workspace-exp/`。
+
+### 变更
+
+- 工作区根解析补一层「登记簿指针」：`WORKSPACE_ROOTS` > `WORKSPACE_ROOT` > `ZEPHYR_ROOT`
+  > 指针 > 目录回落。环境变量是本次覆盖，指针是这台机器的默认。
+- **切换只改指针，不等于当前实例换根**：内核在启动时固化根，接口与界面统一返回/标注
+  `restartRequired`（CLI 下一条命令即生效，驾驶舱与面板需换实例或重启）。
+
+---
+
 ## [1.0.1] — 2026-12-15
 
 1.0.0 发布后 10 分钟内的随包文档修正（代码无变化，骨架里的源文件与 1.0.0 逐字节相同）。

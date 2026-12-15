@@ -1,6 +1,6 @@
 {
   "name": "dsh-kharon-cockpit",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "一个插件，让 agent 接管任意芯片的嵌入式开发：agent 时代的 Zephyr 开发插件，自然语言开发嵌入式硬件，一句话完成任意芯片的环境与工程配置（发现工程、编译、烧录、串口、调试；人在右栏看同一份 run 与证据，作为 kharon 内核的外部消费者）",
   "keywords": [
     "dsh",

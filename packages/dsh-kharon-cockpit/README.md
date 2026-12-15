@@ -8,6 +8,8 @@ agent 时代的 Zephyr 开发插件 —— 自然语言开发嵌入式硬件，�
 **在 DeepSeek Harness（DSH）的右栏，开一把 Zephyr / Kharon 驾驶舱。** 选工程、看步骤可用性、预览命令、编译、烧录、盯串口、断点调试——一处完成。
 
 它是一块 DSH 插件：agent 在会话里调 `mcp__kharon__kharon_*` 工具干活，你在右侧面板看得见、点得动，两边共享同一个 Kharon 内核、同一份 run 和同一份证据。
+**整个工作区也能切**：设置页「工作区」卡里选路径（可弹出系统目录框）、把官方示例导入到任意目录，或在本机已登记的工作区之间切换；
+想把工作区交给别人，`kharon workspace pack` 打包、对方 `pull` 后登记即可。切换只改本机指针，正在跑的实例会明确标注「重启后生效」。
 面向**在本机跑 Zephyr 工作区的嵌入式开发者**（当前验收基线 Windows 11 + DSH 桌面版）：不用另开 WebUI、不用记 CLI 参数；要脚本化时仍可直接用 kharon 的 CLI / standalone cockpit，面板只是它的外部消费者。
 
 > **定位：本插件不认识 Zephyr。** HTTP 面只认 `/api/workspaces/{id}/views|actions` 这种形状（`src/allowlist.mjs`），工作区是什么生态、有哪些视图和动作，由 **provider** 认领；只有根解析 `src/roots.mjs` 在「兄弟目录里唯一带 `.west/config` 的那个」这一步仍以 Zephyr 的标记文件兜底（标记常量见 `src/kernel.mjs`）。换一套 provider，面板一行不用改。
