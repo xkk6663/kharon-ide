@@ -43,6 +43,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [AGENTS.md](../AGENTS.md) | 仓库级 agent 说明书：两个根、命令速查、门禁表、任务配方、硬边界 |
 | [MCP 工具](agent/MCP.md) | stdio MCP 薄适配层、与 cockpit 的单一 daemon 关系、plan/run 调用顺序与错误契约 |
 
 ## design/ —— 设计与约束
