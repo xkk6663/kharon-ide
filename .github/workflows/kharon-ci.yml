@@ -72,6 +72,12 @@ jobs:
         working-directory: packages/dsh-kharon-cockpit
         run: npm install --no-audit --no-fund
 
+      # client 构建脚本按设计"借道" cockpit/web 的 esbuild（见 scripts/build-client.mjs
+      # 的候选路径）；插件自己不声明 esbuild，所以必须先装 web 依赖，否则 build 报找不到。
+      - name: Install web deps
+        working-directory: cockpit/web
+        run: npm install --no-audit --no-fund
+
       - name: Plugin syntax + client contract
         working-directory: packages/dsh-kharon-cockpit
         run: npm run check
@@ -83,10 +89,6 @@ jobs:
       - name: Rebuild client bundle
         working-directory: packages/dsh-kharon-cockpit
         run: npm run build
-
-      - name: Install web deps
-        working-directory: cockpit/web
-        run: npm install --no-audit --no-fund
 
       - name: Build web
         working-directory: cockpit/web
