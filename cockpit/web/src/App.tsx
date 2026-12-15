@@ -541,7 +541,16 @@ export default function App() {
   // 首屏 = 全屏工作区树。点产品/target 才进入 AppFrame 驾驶舱；
   // 驾驶舱顶栏的「工作区树」按钮原路返回，不改原来的 projects/stage/evidence 编排。
   if (view === "tree") {
-    return <WorkspaceTree onOpenProject={onPickTarget} />;
+    // 首屏也给一个入口：切工作区 / 导入示例不依赖先点进某个工程
+    return (
+      <>
+        <WorkspaceTree onOpenProject={onPickTarget} />
+        <button className={s.wsFab} type="button" onClick={() => setWsOpen(true)}>
+          工作区
+        </button>
+        {wsOpen ? <WorkspaceSwitch onClose={() => setWsOpen(false)} /> : null}
+      </>
+    );
   }
 
   const header = (

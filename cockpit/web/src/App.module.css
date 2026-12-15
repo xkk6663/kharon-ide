@@ -37,6 +37,26 @@
 
 /* classic 模式开关已移除：驾驶舱只服务当前 Zephyr 工作区。 */
 
+/* 首屏（全屏工作区树）右下角的工作区入口：切根 / 导入示例 */
+.wsFab {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 30;
+  padding: 8px 14px;
+  border: 1px solid var(--elab-border);
+  border-radius: 999px;
+  background: var(--elab-bg-raised);
+  color: var(--elab-fg-primary);
+  font-size: var(--elab-fs-xs, 12px);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.wsFab:hover {
+  background: var(--elab-bg-hover);
+}
+
 .headerSpacer {
   flex: 1 1 auto;
 }
