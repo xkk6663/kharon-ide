@@ -26,6 +26,27 @@ def _free_port() -> int:
         s.close()
 
 
+def _open_udp(bind: str = "127.0.0.1", timeout_s: float = 0.2):
+    """绑一个 UDP 端口，返回 ``(io, port)``。
+
+    ★ Windows 的临时端口有"排除段"（Hyper-V / WinNAT 预留）：``_free_port()`` 用 TCP
+    探到的端口，UDP 未必允许绑（WinError 10013 access forbidden）。这是**环境事实**，
+    不是 netio 的契约，所以换端口重试几次；都不行就让用例 skip，别把 CI 判成红。
+    """
+    last: OSError | None = None
+    for _ in range(6):
+        port = _free_port()
+        try:
+            return netio.open_net({"kind": "udp", "bind": bind,
+                                   "port": port, "timeout_s": timeout_s}), port
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 10013:
+                last = exc
+                continue
+            raise
+    raise unittest.SkipTest(f"当前环境的临时端口段不允许 UDP 绑定（WinError 10013）：{last}")
+
+
 class TestNormalize(unittest.TestCase):
     def test_defaults_are_loopback(self) -> None:
         for kind, dft in netio.NET_DEFAULTS.items():
@@ -154,9 +175,7 @@ class TestTcpClient(unittest.TestCase):
 
 class TestUdp(unittest.TestCase):
     def test_udp_learns_peer_and_replies(self) -> None:
-        port = _free_port()
-        io = netio.open_net({"kind": "udp", "bind": "127.0.0.1",
-                             "port": port, "timeout_s": 0.2})
+        io, port = _open_udp()
         try:
             peer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             peer.settimeout(2)
@@ -172,9 +191,7 @@ class TestUdp(unittest.TestCase):
             io.close()
 
     def test_udp_write_without_peer_is_zero(self) -> None:
-        port = _free_port()
-        io = netio.open_net({"kind": "udp", "bind": "127.0.0.1",
-                             "port": port, "timeout_s": 0.2})
+        io, _ = _open_udp()
         try:
             self.assertEqual(io.write(b"early"), 0)
         finally:
