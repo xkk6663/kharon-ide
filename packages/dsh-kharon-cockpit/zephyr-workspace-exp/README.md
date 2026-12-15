@@ -61,6 +61,11 @@ cd kharon-ide
 
 违反下面任何一条，都会让「换一颗芯片」从改两个文件变成改一堆代码 —— 这些规则不是风格偏好，是这套骨架能成立的前提。
 
+> 其中 **C1 / C2 / C3 / C5 / C6 / C7 / C8 已由门禁机械校验**：
+> `python scripts/constraints_check.py`（在 `kharon-ide/` 根目录跑，CI 必跑）。
+> 规则名与文字条目的对照见 `ARCHITECTURE.md` §7；违反时脚本直接打印文件与修复方向。
+> C4（公共层至少两个用户）需要人判断，暂留文字约束。
+
 **C1 · 一个工程 = 一个目录，入口只有四个文件。**
 `CMakeLists.txt`（`find_package(Zephyr)` + `target_sources`）、`prj.conf`、`app.yaml`（给人看的摘要）、`src/main.c`。
 不允许在工程目录里放板级 overlay 的副本、不允许把 `zephyr/` 的源码拷进来改。

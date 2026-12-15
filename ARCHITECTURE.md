@@ -45,8 +45,11 @@ kharon-ide/                          ← 唯一的仓：产品 + 发布
 
 由此推出的两条操作规则：
 
-1. **骨架只带源文件**：能在另一台机器上 `git clone` + 一条命令重建出来的，就不入库。所以骨架里没有 Zephyr 源码（1.1 G）与 SDK（1.4 G）。
+1. **骨架只带源文件**：能在另一台机器上 `git clone` + 一条命令重建出来的，就不入库。所以骨架里没有 Zephyr 源码（1.1 G）与 SDK（1.4 G）。门禁：`repo.large_file`。
 2. **骨架落盘永不覆盖**：`kharon examples --init` 的判据只有一条——目标文件已存在就跳过。不删、不改、不合并。工作区一旦是用户的，内核就不再有写它的权力，只有"补缺"。
+
+> I1 / I4 / I5 已落成**门禁**（`python scripts/constraints_check.py`，CI 必跑），
+> 不必靠评审记忆去守。规则名与文字的对应关系见 [§7 门禁](#7-门禁哪些约束已经不用嘴说)。
 
 ---
 
@@ -91,6 +94,9 @@ applications/<family>/<app>/ + products/kharon/<product>.yaml
 
 ## 5. 什么不进 git
 
+门禁：`repo.tracked_artifact`（按 git 索引判定，不看工作区里有没有被忽略的文件）、
+`repo.large_file`（>1 MiB 的非文档资产）。
+
 | 类别 | 位置 | 归宿 |
 |---|---|---|
 | `zephyr/` `modules/` `bootloader/` | 工作区 | `west update` 重建（~1.1 G） |
@@ -115,7 +121,34 @@ applications/<family>/<app>/ + products/kharon/<product>.yaml
 
 ---
 
-## 7. 一句话总结
+## 7. 门禁：哪些约束已经不用嘴说
+
+一条约束只要**能被机器判定**，就不该再靠人记、靠评审喊。下表是现行门禁，
+全部由 `python scripts/constraints_check.py` 一次跑完（CI 的 `Constraints guard` 步骤），
+失败时脚本直接打印「规则名 + 文件:行 + 修复方向」。
+
+| 规则 | 判据 | 对应文字 |
+|---|---|---|
+| `repo.tracked_artifact` | git 索引里没有 `build/` `.west/` `.kharon/` `.work/` `node_modules/` `packs/installed/`、`*.elf/*.bin/*.hex/*.log/*.map`、`kharon.local.yaml` `host.local.yaml` | I5、§5 |
+| `repo.large_file` | 入库文件 ≤ 1 MiB（`docs/` `assets/` 的截图除外） | §6.5 |
+| `skeleton.layout` | 骨架含 README / west 清单 / `_template` 四件套 / 两个 module.yml | I5 推论 |
+| `west.single_platform` | `manifest.projects[zephyr].revision` 与 `zephyr.commit` 同值且是 40 位 commit | I4、§6.6 |
+| `west.pinned_module` | `pinned_modules` 每项在顶层 `projects` 里都有钉定 revision | I4 |
+| `app.four_files` | 每个工程 = `CMakeLists.txt` + `prj.conf` + `app.yaml` + `src/main.c` | 骨架 C1 |
+| `app.no_board_truth` | 工程里没有 `CMakePresets.json` / `boards/<板>/board.yml` / `common/` | 骨架 C1/C3、§6.4 |
+| `app.portable_source` | 示例源码不出现 `DT_NODELABEL` 等板级宏与 `CONFIG_SOC_*` 分支 | 骨架 C3/C7 |
+| `product.required_field` | 产品 yaml 的 `name/root/chip/build/artifacts/serial/monitor` 齐全 | 骨架 C2 |
+| `product.serial_baud` | `serial.baud == 115200` | 骨架 §4 |
+| `product.close_on` | `close_on` 非空、kind 合法，且不是启动横幅 | 骨架 C8、§4 |
+| `app.product_pairing` | 工程目录与产品 yaml 一对一，名字与 `root` 对齐 | 骨架 C5 |
+| `kernel.device_literal` | `services/**` 里不对具体板名 / 芯片包名开分支（AST 比较表达式级别） | I1、§6.2 |
+| `docs.relative_link` | 现行文档（索引 / 教程 / 约束 / 验收 / agent）的相对链接能解析 | 文档可导航 |
+
+不在门禁里的，是**运行时行为**（C17–C37：事件单写者、SSE topic、探针所有权等）——
+那些由 `tests/` 里的 pytest 覆盖；门禁表不重复它们。历史方案文档与 `CHANGELOG.md`
+的历史条目不做链接检查：它们按当时的路径记录。
+
+## 8. 一句话总结
 
 > **发布仓只有 `kharon-ide`（内核 + 插件 + 骨架），芯片差异在包里、工具链在 provider 里、命令是唯一能力面；
 > 你的工作区由骨架复制而来，永不入库；平台版本只钉在 `west.yml` 一处。**
