@@ -262,7 +262,7 @@ def check_chip(rep: Report, cfg: Config, host: Host, chip: dict):
                  f"flash.runner={runner} → 烧录交回 west flash，openocd cfg 不适用")
         oc_cfg = dbg.get("openocd_config")
         if oc_cfg:
-            found = [Path(cfg.root) / oc_cfg, Path(cfg.zephyr_root) / oc_cfg]
+            found = [Path(cfg.root) / oc_cfg, Path(cfg.workspace_root) / oc_cfg]
             if any(p.is_file() for p in found):
                 rep.ok(f"chip.{cid}.openocd_config", oc_cfg)
             else:
@@ -278,7 +278,7 @@ def check_chip(rep: Report, cfg: Config, host: Host, chip: dict):
             # ★ 整份 cfg 通道：interface + target 都写在这份文件里，芯片侧**没有**
             #   `openocd_target` 这个键。若仍按 target 判，会稳定报一句假告警
             #   （f411_breath 实测：明明能烧，doctor 说"flash/debug 不可用"）。
-            found = [Path(cfg.root) / oc_cfg, Path(cfg.zephyr_root) / oc_cfg]
+            found = [Path(cfg.root) / oc_cfg, Path(cfg.workspace_root) / oc_cfg]
             if any(p.is_file() for p in found):
                 rep.ok(f"chip.{cid}.openocd_config", oc_cfg)
             else:
@@ -849,7 +849,7 @@ def workspace_check(cfg: Config, rep: Report, only: str | None = None) -> None:
                          f"需要的模块齐了：{', '.join(info['needed'])}")
 
     # 树内残留板：module 化之后，同名副本会让 `west boards` 直接 RuntimeError
-    module_boards = Path(cfg.zephyr_root) / "kharon-boards" / "boards"
+    module_boards = Path(cfg.workspace_root) / "kharon-boards" / "boards"
     if not module_boards.is_dir():
         module_boards = Path(cfg.root) / "zephyr_modules" / "elab-boards" / "boards"
     if module_boards.is_dir() and facts.zephyr_base:

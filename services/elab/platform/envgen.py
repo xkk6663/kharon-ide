@@ -29,7 +29,7 @@ PROVIDER_REF = "zephyr/west"
 _HOST_REF = re.compile(r"\$\{host:([^}]+)\}")
 _ELAB_ROOT_REF = "${elab_root}"
 _IDE_ROOT_REF = "${ide_root}"
-_ZEPHYR_ROOT_REF = "${zephyr_root}"
+_WORKSPACE_ROOT_REF = "${workspace_root}"
 
 
 def _host_value(cfg: Config, key: str) -> str:
@@ -48,7 +48,7 @@ def _expand(cfg: Config, text) -> str:
     for _ in range(10):
         new = s.replace(_ELAB_ROOT_REF, to_fwd(Path(cfg.ide_root)))
         new = new.replace(_IDE_ROOT_REF, to_fwd(Path(cfg.ide_root)))
-        new = new.replace(_ZEPHYR_ROOT_REF, to_fwd(Path(cfg.zephyr_root)))
+        new = new.replace(_WORKSPACE_ROOT_REF, to_fwd(Path(cfg.workspace_root)))
         new = _HOST_REF.sub(lambda m: _host_value(cfg, m.group(1)), new)
         if new == s:
             break

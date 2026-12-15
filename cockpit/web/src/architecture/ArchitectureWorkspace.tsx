@@ -350,7 +350,7 @@ export function ArchitectureWorkspace({
       <div className={s.bar}>
         <div>
           <span className={s.heading}>Board / APP / Product</span>
-          <span className={s.root} title={data?.zephyr_root}>{data?.zephyr_root || ""}</span>
+          <span className={s.root} title={data?.workspace_root}>{data?.workspace_root || ""}</span>
         </div>
         <div className={s.stats}>
           <Pill tone="blue">{boards.length} 板</Pill>

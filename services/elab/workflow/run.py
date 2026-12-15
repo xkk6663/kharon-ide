@@ -259,7 +259,7 @@ def _tool_subs(cfg: Config, project: str, proj: dict, strings) -> dict:
     # 由 cfg.resolve 处理（只对 yaml 值生效），provider 模板解析器不认识它。
     subs["elab_root"] = to_fwd(cfg.root)
     subs["ide_root"] = to_fwd(cfg.ide_root)
-    subs["zephyr_root"] = to_fwd(cfg.zephyr_root)
+    subs["workspace_root"] = to_fwd(cfg.workspace_root)
     # ★ 工作区事实（三形态 + 双拓扑，2026-11-18）：provider 只写 `${ws:app_arg}`，
     #   不写"三种命令模板"。**缺项时不进 subs** —— 于是 `${ws:topdir}` 之类的
     #   引用会被 _sub_text 的 fail-fast 抓住（"用了就说明它要求工作区"）。

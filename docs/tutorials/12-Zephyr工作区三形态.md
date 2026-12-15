@@ -68,8 +68,9 @@ agent 读的是同一份事实，两个入口任选：
 | CLI | `.\kharon.cmd ws --app <目录> --json` | 机器可读；人读去掉 `--json` 即可 |
 
 要 west 本身的自检、模块缺口、`west update` / `init`，或读构建元数据
-（runners / kconfig / devicetree / footprint），用 `POST /api/west`（按钮走同一条 HTTP）：
-`status` / `list` / `boards` / `meta` 只读，`update` / `init` 是**写**——必须显式确认，
+（runners / kconfig / devicetree / footprint），用
+`POST /api/workspaces/current/actions/{action}` 与 `GET /api/workspaces/current/views/{view}`
+（按钮走同一套 HTTP）：`status` / `list` / `boards` / `meta` 只读，`update` / `init` 是**写**——必须显式确认，
 内核侧会校验，standalone 面板没有 agent 写权限旁路。
 
 ## 3. 三形态各自的"接法"

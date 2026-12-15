@@ -50,7 +50,7 @@ def _path_expr(cfg: Config, p: Path) -> str:
     """
     abs_p = p.resolve()
     roots = [
-        ("ZEPHYR_ROOT", getattr(cfg, "zephyr_root", "") or ""),
+        ("ZEPHYR_ROOT", getattr(cfg, "workspace_root", "") or ""),
         ("ELAB_ROOT", getattr(cfg, "root", "") or ""),
     ]
     for var, root in roots:
@@ -120,7 +120,7 @@ def probe(cfg: Config, app, *, chip: str = "", board: str = "",
     app_p = Path(app)
     if not app_p.is_absolute():
         # 相对路径优先按 Zephyr 工作区解释（zephyr/samples/...），其次 IDE 根。
-        cand = [Path(cfg.zephyr_root) / app_p, Path(cfg.root) / app_p]
+        cand = [Path(cfg.workspace_root) / app_p, Path(cfg.root) / app_p]
         app_p = next((p for p in cand if p.is_dir()), cand[1])
     app_p = app_p.resolve()
     if not app_p.is_dir():
@@ -193,11 +193,11 @@ def probe(cfg: Config, app, *, chip: str = "", board: str = "",
     if work_dir:
         work = Path(work_dir)
         if not work.is_absolute():
-            base = Path(west or getattr(cfg, "zephyr_root", "") or cfg.root)
+            base = Path(west or getattr(cfg, "workspace_root", "") or cfg.root)
             work = base / work
     else:
         family = app_p.parent.name
-        base = Path(west or getattr(cfg, "zephyr_root", "") or cfg.root)
+        base = Path(west or getattr(cfg, "workspace_root", "") or cfg.root)
         work = base / "build" / family / proj_name / "default"
 
     chip_data = (cfg.all_chips.get(chip_id) or {}) if chip_id else {}

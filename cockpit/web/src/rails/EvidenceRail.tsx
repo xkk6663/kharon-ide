@@ -3,7 +3,7 @@ import type { Capabilities, ProjectCard, StepId } from "../api/types";
 import { api } from "../api/client";
 import { logs } from "../store/logs";
 import { useRun } from "../store/runStore";
-import { workspacesFor, type WorkspaceDef, type WorkspaceId } from "../workspaces";
+import { panesFor, type PaneDef, type WorkspaceId } from "../panes";
 import { LogView, ringToText } from "../render/LogView";
 import { useSerialStream } from "../serial/useSerialStream";
 import { SerialWorkspace } from "../serial/SerialWorkspace";
@@ -158,7 +158,7 @@ type Stats = { lines: number; alerts: number; dropped: number };
  *   构建/烧录 = 闭环日志 + 对应单步按钮；串口 = 监视/手写/波特率；
  *   工具（单一 "tools" 页） = 可换行按钮行 + 所有工具共用的日志通道。
  *
- * ★ 工作区元数据全部来自 `workspaces.ts` 注册表（单一事实源）——
+ * ★ 工作区元数据全部来自 `panes.ts` 注册表（单一事实源）——
  *   导航项、快捷动作、置灰理由、空屏文案都从表里派生，
  *   加一个工作区 = 注册表加一条，本组件零改动。
  *
@@ -194,8 +194,8 @@ export function EvidenceRail({
 
   // 工作区解析：持久化的 id 在当前工程下不存在（如切了工程、yaml 改了 tools:）
   // 时回退到第一个 —— 绝不渲染未注册的工作区。
-  const all = workspacesFor(card, caps);
-  const active: WorkspaceDef = all.find((w) => w.id === ws) ?? all[0];
+  const all = panesFor(card, caps);
+  const active: PaneDef = all.find((w) => w.id === ws) ?? all[0];
 
   // 波特率优先级：用户显式选的 → 工程配置 → 宿主默认 → 115200。
   // ★ 必须与后端 `serialterm.resolve_target()` 的顺序**一致**，否则会出现
@@ -860,7 +860,7 @@ export function EvidenceRail({
 /** 工作区快捷动作的按钮文案：工具用 card.tools 声明的业务名
  *  （如「OTA 升级」—— yaml 的 tools[].label 是唯一事实源），
  *  其余用步骤名；单步工作区的 actionLabel 仍作 fallback。 */
-function ws_actionLabel(w: WorkspaceDef, stepId: string, card: ProjectCard | null): string {
+function ws_actionLabel(w: PaneDef, stepId: string, card: ProjectCard | null): string {
   if (stepId.startsWith("tool:")) {
     const name = stepId.slice(5);
     const t = (card?.tools ?? []).find((x) => x.name === name);

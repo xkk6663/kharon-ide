@@ -107,7 +107,7 @@ def chip_ensure(h, body: dict):
     if app:
         p = Path(app).expanduser()
         if not p.is_absolute():
-            p = h.cfg.zephyr_root / p
+            p = h.cfg.workspace_root / p
         app = str(p.resolve())
     kwargs = dict(board=board, app=app,
                   product=str(body.get("product") or ""),

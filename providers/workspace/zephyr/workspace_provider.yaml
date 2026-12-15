@@ -1,0 +1,28 @@
+# providers/workspace/zephyr/workspace_provider.yaml
+#
+# 工作区 provider 的 manifest（schema v1，设计稿 §4.1）：声明"这个生态的工作区
+# 长什么样"由谁回答、以及怎么把宿主起起来。与 provider.yaml（命令契约）是
+# 两个东西：一个按芯片换、一个按生态换，生命周期不同。
+#
+# 内核只读这份数据，不执行 provider 的一行代码（静态发现，流程可审计）；
+# 真正的进程在首屏用到时才懒拉起，事实由核心在 initialize 注入。
+#
+# 注意：内核自带 YAML 解析器是极简实现 —— 数组必须写在一行内。
+
+schema_version: 1
+provider_api: 1
+id: zephyr
+version: 0.1.0
+license: MIT
+description: Zephyr 工作区（清单 + 工程 + 构建产物视图）
+capabilities: [targets, build, flash, debug, views]
+transport:
+  kind: stdio
+  # 首项 python 会被核心替换成**当前解释器**（插件包不单独安装，靠 PYTHONPATH 找到）
+  command: [python, -m, kharon_workspace_zephyr]
+env:
+  # 白名单：只有这两项由核心注入（插件不读 host.local.yaml）
+  inject: [WORKSPACE_ROOTS, PROVIDER_CACHE_DIR]
+health:
+  timeout_s: 5          # 探活（initialize）上限
+  idle_stop_s: 1800     # 空闲回收，与 DSH 插件的 cockpit 托管同口径

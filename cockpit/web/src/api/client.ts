@@ -252,74 +252,50 @@ export const api = {
       }>;
       group: string;
     }>(`/api/matrix${group ? `?group=${encodeURIComponent(group)}` : ""}`),
-  /**
-   * west 工作区快照（只读）：模块树 / board 清单 / SDK 目标 / 最近构建事实。
-   * 30s 进程内缓存；`refresh` 强制重读（"刷新"按钮用）。
-   */
-  west: (q = "", refresh = false) => {
-    const p = new URLSearchParams();
-    if (q) p.set("q", q);
-    if (refresh) p.set("refresh", "1");
-    const qs = p.toString();
-    return req<{
-      ok: boolean; reason?: string;
-      workspace: string; zephyr_base: string; sdk_path: string;
-      /** 三形态 + 双拓扑（2026-11-18）：t1/t2/t3 + 混合；app_role = 应用形态。 */
-      topology?: string; app_role?: string; workspace_source?: string;
-      zephyr_version?: string; manifest_repo?: string;
-      modules: Array<{ name: string; path: string; revision: string; present: boolean }>;
-      module_total: number; module_present: number;
-      boards: string[]; board_total: number; boards_shown: number; query: string;
-      sdk: Array<{ target: string; gdb: string }>;
-      builds: Array<{
-        project: string; board: string; board_path: string; qualifiers: string;
-        dts_files: string[]; kconfig_files: string[];
-        west_command: string; west_version: string; zephyr_version: string;
-      }>;
-      local_targets: string[];
-    }>(`/api/west${qs ? `?${qs}` : ""}`);
-  },
 
   /**
-   * Zephyr 构建元数据（四个只读端点，按需懒加载）。
+   * 构建产物的只读视图（四个端点，按需懒加载）。
    *
    * ★ 为什么不做成一个大端点：kconfig 739 项 + devicetree 128 节点 + footprint
    *   最多 800 节点，一次全取会拖慢首屏；用户切到哪个 tab 才取哪个。
+   * ★ 路径是**通用工作区 ICD**（`/api/workspaces/{id}/views/{view}`）：
+   *   `current` = 由 `?project=` 决定的工作区，视图名由 provider 声明，
+   *   前端不认识任何生态词汇（P4 / D3）。
    */
-  zephyrRunners: (project: string) =>
+  workspaceViewRunners: (project: string) =>
     req<{
       ok: boolean; path: string;
       runners: string[]; flash_runner: string; debug_runner: string;
       config: Record<string, string | string[]>;
       args: Record<string, string[]>;
-    }>(`/api/zephyr/runners?project=${encodeURIComponent(project)}`),
+    }>(`/api/workspaces/current/views/runners?project=${encodeURIComponent(project)}`),
 
-  zephyrKconfig: (project: string) =>
+  workspaceViewKconfig: (project: string) =>
     req<{
       ok: boolean; path: string; count: number; enabled: number;
       groups: Array<{
         name: string; short?: string;
         items: Array<{ name: string; value: string; enabled: boolean; kind: string }>;
       }>;
-    }>(`/api/zephyr/kconfig?project=${encodeURIComponent(project)}`),
+    }>(`/api/workspaces/current/views/kconfig?project=${encodeURIComponent(project)}`),
 
-  zephyrDevicetree: (project: string) =>
+  workspaceViewDevicetree: (project: string) =>
     req<{
       ok: boolean; path: string; count: number;
       nodes: Array<{
         path: string; name: string; parent: string; source: string;
         props: Array<{ name: string; value: string; source: string }>;
       }>;
-    }>(`/api/zephyr/devicetree?project=${encodeURIComponent(project)}`),
+    }>(`/api/workspaces/current/views/devicetree?project=${encodeURIComponent(project)}`),
 
-  zephyrFootprint: (project: string, depth = 3) =>
+  workspaceViewFootprint: (project: string, depth = 3) =>
     req<{
       ok: boolean;
       targets: Record<string, {
         ok: boolean; path: string; total?: number; truncated?: boolean;
         root?: FpNode;
       }>;
-    }>(`/api/zephyr/footprint?project=${encodeURIComponent(project)}&depth=${depth}`),
+    }>(`/api/workspaces/current/views/footprint?project=${encodeURIComponent(project)}&depth=${depth}`),
 
   /**
    * 只读命令预览（M2「先看命令再执行」）。

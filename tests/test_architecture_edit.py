@@ -87,7 +87,7 @@ def test_unknown_names_rejected(ws):
 
 
 def test_app_yaml_can_be_created(ws):
-    path = ws.zephyr_root / "applications" / "demo_app" / "app.yaml"
+    path = ws.workspace_root / "applications" / "demo_app" / "app.yaml"
     path.unlink()
     assert read_source(ws, "app", "demo_app")["exists"] is False
     write_source(ws, "app", "demo_app", "kind: lab\n")

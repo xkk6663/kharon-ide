@@ -343,7 +343,7 @@ t=   2 s duty= 778 us frame avg=1006 min=1004 max=1024 us late=0 frames=1974
 | CLI 能烧，面板「烧录」是灰的 | 工程没声明 `debug.probe`，或 host 的 `probes:` 里没有这个探针 | 两处都要有：工程 `debug.probe: dap` + host `probes.list` 里有 `dap` |
 | 面板 `monitor` 恒不可用 | 工程没写 `monitor.close_on` | 补一条正则判据（§6） |
 | `west` 命令零输出、立刻退出 | `west.exe` 的 shebang 写死了旧路径 | 一律用 `python -m west`，别直接调 `west.exe` |
-| `POST /api/west` 的 `status` 报 west 不可用（127 / 无版本） | 解释器链里没有能 `-m west` 的 python | 在 `config/host.kharon.profile.yaml` 配 `tools.west_python.path`，或跑 `kharon.cmd bootstrap` 重建 `.deps/venv` |
+| `POST /api/workspaces/current/actions/status` 报 west 不可用（127 / 无版本） | 解释器链里没有能 `-m west` 的 python | 在 `config/host.kharon.profile.yaml` 配 `tools.west_python.path`，或跑 `kharon.cmd bootstrap` 重建 `.deps/venv` |
 | 内存旭日图有一瓣叫 `(no paths)` | 工具链/库无法归因到源文件 | 正常现象，不是漏统计 |
 | `monitor` 报 `ERROR_ACCESS_DENIED`（打开 COMx 被拒） | 驾驶舱面板仍开着这个串口会话——串口是**独占**的 | 面板点「关闭会话」，或先关驾驶舱再跑 CLI |
 

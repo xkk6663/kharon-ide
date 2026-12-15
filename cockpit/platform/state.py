@@ -33,7 +33,6 @@ from elab import run as run_mod                      # noqa: E402
 from elab._winproc import adopt as adopt_proc        # noqa: E402
 from elab import provider as provider_mod            # noqa: E402
 from elab import zephyr_meta as zephyr_meta_mod      # noqa: E402
-from elab import westws as westws_mod                # noqa: E402
 from elab import serialcodec as serialcodec_mod      # noqa: E402
 from elab import serialconsole as serialconsole_mod  # noqa: E402
 from elab import serialcontrol as serialcontrol_mod  # noqa: E402
@@ -170,6 +169,17 @@ def _workspace_view(cfg: Config, *, app: str = "", with_modules: bool = False,
             app_dir = ""
     facts = wszephyr_mod.discover(cfg, app_dir, refresh=refresh)
     out = {"ok": True, "facts": facts.to_dict()}
+    # ★ 通用块（分层解耦 P2）：工作区由 provider 认领，核心只转发
+    #   `id / root / 能力 / 视图声明`，不认识里面住着哪个生态。
+    #   ``facts`` 是生态私有投影 —— 前端迁到 ``workspace`` + ``views`` 之后
+    #   即可删除（P4）。
+    from elab.workspaces.registry import WorkspaceRegistry
+
+    reg = WorkspaceRegistry(cfg)
+    ws = reg.discover(app_dir)
+    if ws is not None:
+        out["workspace"] = ws.to_dict()
+        out["views"] = [v.to_dict() for v in reg.views(ws.id)]
     if with_modules:
         snap = westws_mod2.snapshot(cfg, refresh=refresh, app_dir=app_dir)
         out["modules"] = snap.get("modules") or []

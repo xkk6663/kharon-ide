@@ -17,7 +17,7 @@
 schema_version: 1
 provider_api: 1
 name: zephyr/west
-version: 1.0.0
+version: 1.0.1
 license: Apache-2.0
 description: Zephyr / west（工作区 + SDK 由 host 层声明，provider 只声明命令）
 
@@ -74,7 +74,7 @@ defaults:
     #   `EXTRA_ZEPHYR_MODULES` 同时被 `west boards` 与 CMake 配置期读取，
     #   两块 module 既不用进 west 清单、也不用新建 git 仓。
     #   ★ 必须是**正斜杠**；多路径用 `;` 分隔（zephyr_module.py 按 `;` split）。
-    EXTRA_ZEPHYR_MODULES: "${zephyr_root}/kharon-boards;${zephyr_root}/elab-app-common"
+    EXTRA_ZEPHYR_MODULES: "${workspace_root}/kharon-boards;${workspace_root}/elab-app-common"
   env_prepend_path:
     - "${host:tools.zephyr.cmake_bin_dir}"
     - "${host:tools.zephyr.ninja_bin_dir}"
@@ -112,6 +112,16 @@ steps:
     #   （MCUboot 双镜像），否则该 argv 元素整体消失（run.py 裸模板空展开丢弃）。
     #   不用 west config build.sysbuild：那是工作区全局，会把普通工程一起劫持。
     cmd: ["${env:WEST_PYTHON}", "-m", "west", "build", "-b", "${chip.target}", "${ws:sysbuild_flag}", "${ws:app_arg}", "-d", "${work_dir}", "-DCMAKE_C_COMPILER_LAUNCHER=ccache", "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache", "-DCMAKE_ASM_COMPILER_LAUNCHER=ccache", "--build-opt=-j${host:tools.zephyr.jobs}"]
+    # ★ 增量规则（**数据**，2026-12-15）：缓存已存在时改用一条**不含** -b / 应用
+    #   位置参数 / -D 的命令 —— 那些是 configure 期语义，重跑一次 configure
+    #   实测占 175s。内核只执行这张表，不再认识 `west build` 的 argv 语法。
+    #   carry_prefixes：可直接追加到增量命令的参数前缀（构建期语义）；
+    #   check_prefixes：先与 CMakeCache 比对，同值才丢弃（configure 期语义）。
+    incremental:
+      cache_file: CMakeCache.txt
+      cmd: ["${env:WEST_PYTHON}", "-m", "west", "build", "-d", "${work_dir}", "--build-opt=-j${host:tools.zephyr.jobs}"]
+      carry_prefixes: ["--build-opt="]
+      check_prefixes: ["-D"]
     timeout_s: 1800
   # 用量报告：ram_report + rom_report。产物是 <work_dir>/ram.json 与 rom.json
   # （符号级，不是段级——构建面板的旭日图读的就是这两个）。

@@ -305,11 +305,21 @@ class TestStepOverrides(ProviderTestBase):
         self.assertIn("monitor", str(cm.exception))
 
     def _west_provider(self):
-        """把 fixture provider 的 build 换成 west 模板。"""
+        """把 fixture provider 的 build 换成 west 模板（含增量规则）。
+
+        增量命令由 provider **声明**（数据），内核不再解析 `-b` / 位置参数 ——
+        所以这里必须连 `incremental:` 一起写，才等价于真实 provider.yaml。
+        """
         dest = self.root / "providers" / "installed" / "demo" / "toolchain" / "provider.yaml"
+        inc = ('    incremental:\n'
+               '      cache_file: CMakeCache.txt\n'
+               '      cmd: ["${env:PY}", "-m", "west", "build", "-d", "${work_dir}", "--build-opt=-j8"]\n'
+               '      carry_prefixes: ["--build-opt="]\n'
+               '      check_prefixes: ["-D"]\n')
         text = dest.read_text(encoding="utf-8").replace(
             '  build:\n    cmd: ["${env:PY}", "-c", "print(\'provider build ok\')"]\n',
-            '  build:\n    cmd: ["${env:PY}", "-m", "west", "build", "-b", "demo", "examples/p1", "-d", "${work_dir}", "--build-opt=-j8"]\n')
+            '  build:\n    cmd: ["${env:PY}", "-m", "west", "build", "-b", "demo", '
+            '"examples/p1", "-d", "${work_dir}", "--build-opt=-j8"]\n' + inc)
         dest.write_text(text, encoding="utf-8")
 
     def _make_cache(self, name: str, cache: str = "x\n"):

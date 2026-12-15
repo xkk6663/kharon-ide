@@ -5,9 +5,9 @@
 
 边界（与 ``scripts/app_boundary_check.py`` 同一口径）：
 
-* 产品 YAML 必须落在 ``<zephyr_root>/kharon-manifest/products`` 下，且顶层
+* 产品 YAML 必须落在 ``<workspace_root>/kharon-manifest/products`` 下，且顶层
   ``name`` 与所选产品逐字相同；
-* APP ``app.yaml`` 必须落在 ``<zephyr_root>/applications/<app>`` 下；
+* APP ``app.yaml`` 必须落在 ``<workspace_root>/applications/<app>`` 下；
 * 写入前先解析 YAML，语法错误直接拒绝（不覆盖磁盘上的旧文件）；
 * 采用同目录临时文件 + ``os.replace`` 原子落盘，保留调用方传入的换行。
 """
@@ -52,7 +52,7 @@ def _product_path(cfg: Config, name: str) -> Path:
     if not raw:
         raise ElabError(f"产品 {name} 没有 manifest 路径")
     path = Path(raw)
-    products_root = Path(cfg.zephyr_root) / "kharon-manifest" / "products"
+    products_root = Path(cfg.workspace_root) / "kharon-manifest" / "products"
     if not _inside(path, products_root):
         raise ElabError(f"产品 {name} 的 manifest 不在 {products_root} 下：{path}")
     return path
@@ -60,7 +60,7 @@ def _product_path(cfg: Config, name: str) -> Path:
 
 def _app_yaml_path(cfg: Config, name: str) -> Path:
     name = _safe_name(name)
-    apps_root = Path(cfg.zephyr_root) / "applications"
+    apps_root = Path(cfg.workspace_root) / "applications"
     if not apps_root.is_dir():
         raise ElabError(f"APP 根不存在：{apps_root}")
     hits = [p for p in apps_root.rglob("CMakeLists.txt")
@@ -166,7 +166,7 @@ def _chip_record(cfg: Config, chip_id: str) -> dict:
 
 
 def _product_dir(cfg: Config) -> Path:
-    root = Path(cfg.zephyr_root) / "kharon-manifest" / "products"
+    root = Path(cfg.workspace_root) / "kharon-manifest" / "products"
     sub = root / "kharon"
     return sub if sub.is_dir() else root
 
@@ -203,7 +203,7 @@ def render_project_manifest(cfg: Config, *, name: str, chip_id: str, board: str,
         known = ", ".join(a["name"] for a in arch["apps"]) or "(无)"
         raise ElabError(f"未知 APP {app}；现有：{known}")
 
-    zroot = Path(cfg.zephyr_root)
+    zroot = Path(cfg.workspace_root)
     app_root = Path(app_rec["root"])
     try:
         app_rel = app_root.relative_to(zroot / "applications")

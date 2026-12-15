@@ -57,13 +57,13 @@ class BoardFactsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             cfg = Config(root)
-            cfg._zephyr_root = root / "ws"
+            cfg._workspace_roots = [root / "ws"]
             f = ensure.BoardFacts(
                 name="nucleo_f411re", target="nucleo_f411re", vendor="st",
                 soc="stm32f411xe", arch="arm", board_dir="", board_yml="",
                 board_yaml="", board_cmake="", runners=["openocd"])
             text = ensure._product_text(
-                cfg, f, "nucleo_f411re", cfg.zephyr_root / "zephyr/samples/hello_world",
+                cfg, f, "nucleo_f411re", cfg.workspace_root / "zephyr/samples/hello_world",
                 "dap", "zephyr/framework")
             self.assertIn("pack: zephyr/framework", text)
             self.assertIn("${work_dir}/zephyr/zephyr.elf", text)
@@ -118,8 +118,8 @@ class ApplyInstallToolsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             cfg = Config(root)
-            cfg._zephyr_root = root / "ws"
-            cfg._zephyr_root.mkdir()
+            cfg._workspace_roots = [root / "ws"]
+            cfg._workspace_roots[0].mkdir()
             cfg._host = {}
             f = ensure.BoardFacts(
                 name="demo", target="demo", vendor="st", soc="stm32f411xe",

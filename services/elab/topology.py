@@ -21,6 +21,18 @@ from elab.core.config import Config, ElabError, to_fwd
 _SKIP_DIRS = {"build", ".git", ".west", "zephyr", "modules", "tools"}
 
 
+def _workspace_root(cfg: Config) -> Path:
+    """工作区根 —— 由 provider 认领，核心不猜目录名。
+
+    认领不到（provider 不可用 / 没有工作区）时回落到 ``Config.workspace_root``：
+    架构视图宁可少一块，也不能整页报错。
+    """
+    from elab.workspaces.registry import WorkspaceRegistry
+
+    ws = WorkspaceRegistry(cfg).discover(to_fwd(cfg.workspace_root))
+    return Path(ws.root) if ws is not None else Path(cfg.workspace_root)
+
+
 def _yaml_load(path: Path) -> dict:
     try:
         data = _yaml.load_file(path) or {}
@@ -97,7 +109,7 @@ def _board_record(root: Path, board_yml: Path, source: str) -> dict:
 
 def _upstream_board(cfg: Config, board_id: str) -> dict | None:
     """按产品 target 的板名，到内核仓 ``boards/*/<board>/board.yml`` 找。"""
-    base = Path(cfg.zephyr_root) / "zephyr" / "boards"
+    base = _workspace_root(cfg) / "zephyr" / "boards"
     if not base.is_dir():
         return None
     for bm in sorted(base.glob(f"*/{board_id}/board.yml")):
@@ -128,7 +140,7 @@ def _app_record(app_root: Path, cfg: Config) -> dict:
 
 
 def _app_dirs(cfg: Config) -> list[Path]:
-    root = Path(cfg.zephyr_root) / "applications"
+    root = _workspace_root(cfg) / "applications"
     if not root.is_dir():
         return []
     out: list[Path] = []
@@ -143,7 +155,7 @@ def _app_dirs(cfg: Config) -> list[Path]:
 
 def topology(cfg: Config) -> dict:
     """返回驾驶舱架构视图：boards / apps / products / chips / warnings。"""
-    root = Path(cfg.zephyr_root)
+    root = _workspace_root(cfg)
     boards: dict[str, dict] = {}
     warnings: list[str] = []
 
@@ -251,7 +263,7 @@ def topology(cfg: Config) -> dict:
         key=lambda x: (-len(x["products"]), -len(x["apps"]), x["source"], x["id"]),
     )
     return {
-        "zephyr_root": to_fwd(root),
+        "workspace_root": to_fwd(root),
         "boards": boards_out,
         "apps": sorted(apps.values(), key=lambda x: x["name"]),
         "products": products,

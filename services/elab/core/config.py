@@ -86,46 +86,77 @@ class Config:
         self._pinned_chips: dict[str, dict] = {}
         self._projects = None
         self._packs = None
-        self._zephyr_root = None
+        self._workspace_roots = None
         # Product -> Target 选择（仅本进程有效；CLI run 一次只跑一个 target）
         self._target_selection: dict[str, str] = {}
 
-    # ── 双根：IDE 根 / Zephyr 工作区根 ───────────────────────────
+    # ── 双根：IDE 根 / 工作区根 ─────────────────────────────────
     @property
     def ide_root(self) -> Path:
         """IDE 根（历史 ``ELAB_ROOT`` 的新名字）。"""
         return self.root
 
     @property
-    def zephyr_root(self) -> Path:
-        """Zephyr 工作区根（west topdir）。
+    def workspace_roots(self) -> list[Path]:
+        """**候选**工作区根（有序，第一个是默认根）。
 
-        目标布局：``IDE_ROOT/../zephyr-workspace``；旧布局回落到
-        ``IDE_ROOT/west``。显式环境变量 ``ZEPHYR_ROOT`` / ``ELAB_ZEPHYR_ROOT``
-        优先，保证迁移期与 CI 都能指定。
+        核心不知道工作区里住着哪个生态 —— 它只回答"有哪些候选根可以问
+        provider"，认领与翻译由 provider（``elab.workspaces.providers/**``）
+        负责。
+
+        声明顺序（高 → 低）：
+
+        1. ``WORKSPACE_ROOTS``（``os.pathsep`` 分隔的多根）—— 工具层 / DSH
+           插件注入的通用事实；
+        2. ``WORKSPACE_ROOT`` 单根；
+        3. 历史变量 ``ZEPHYR_ROOT`` / ``ELAB_ZEPHYR_ROOT``：**只读兼容**，
+           保证既有 ``kharon.cmd`` 与 CI 不必同时改；
+        4. 无任何声明时的过渡回落（``IDE_ROOT/../zephyr-workspace`` 存在
+           ``.west/config`` 则用它，否则 ``IDE_ROOT/west``）。
         """
-        if self._zephyr_root is None:
-            raw = (os.environ.get("ZEPHYR_ROOT")
-                   or os.environ.get("ELAB_ZEPHYR_ROOT") or "").strip()
-            if raw:
-                p = Path(raw)
+        if self._workspace_roots is None:
+            raw_list = (os.environ.get("WORKSPACE_ROOTS") or "").strip()
+            raw = (os.environ.get("WORKSPACE_ROOT") or "").strip()
+            legacy = (os.environ.get("ZEPHYR_ROOT")
+                      or os.environ.get("ELAB_ZEPHYR_ROOT") or "").strip()
+            declared = [x for x in raw_list.split(os.pathsep) if x.strip()]
+            if not declared and raw:
+                declared = [raw]
+            if not declared and legacy:
+                declared = [legacy]
+            out: list[Path] = []
+            for item in declared:
+                p = Path(item)
                 if not p.is_absolute():
                     p = self.root / p
-                self._zephyr_root = p.resolve()
-            else:
+                if p.resolve() not in out:
+                    out.append(p.resolve())
+            if not out:
                 target = self.root.parent / "zephyr-workspace"
                 if (target / ".west" / "config").is_file():
-                    self._zephyr_root = target.resolve()
+                    out = [target.resolve()]
                 else:
-                    self._zephyr_root = (self.root / "west").resolve()
-        return self._zephyr_root
+                    out = [(self.root / "west").resolve()]
+            self._workspace_roots = out
+        return self._workspace_roots
+
+    @property
+    def workspace_root(self) -> Path:
+        """默认工作区根（``workspace_roots[0]``）。"""
+        return self.workspace_roots[0]
 
     def root_ctx(self) -> dict:
-        """双根插值上下文；``ELAB_ROOT`` 是 ``IDE_ROOT`` 的兼容别名。"""
+        """双根插值上下文；``ELAB_ROOT`` 是 ``IDE_ROOT`` 的兼容别名。
+
+        ``ZEPHYR_ROOT`` 保留为**数据文件**的插值别名：既有产品 YAML 与
+        ``host.*.profile.yaml`` 写的是 ```${ZEPHYR_ROOT}``，它们是数据不是代码，
+        由 provider / 迁移脚本决定何时改口径。
+        """
         return {
             "IDE_ROOT": to_fwd(self.ide_root),
             "ELAB_ROOT": to_fwd(self.ide_root),
-            "ZEPHYR_ROOT": to_fwd(self.zephyr_root),
+            "WORKSPACE_ROOT": to_fwd(self.workspace_root),
+            "ZEPHYR_ROOT": to_fwd(self.workspace_root),
         }
 
     @property
@@ -137,7 +168,7 @@ class Config:
             if not p.is_absolute():
                 p = self.root / p
             return p.resolve()
-        target = self.zephyr_root / "kharon-manifest" / "products"
+        target = self.workspace_root / "kharon-manifest" / "products"
         if target.is_dir():
             return target.resolve()
         return (self.root / "projects").resolve()
@@ -528,8 +559,8 @@ class Config:
                 return str(ctx[key])
             if key == "IDE_ROOT":
                 return to_fwd(self.ide_root)
-            if key == "ZEPHYR_ROOT":
-                return to_fwd(self.zephyr_root)
+            if key == "WORKSPACE_ROOT" or key == "ZEPHYR_ROOT":
+                return to_fwd(self.workspace_root)
             if key == "ELAB_ROOT":
                 return to_fwd(self.ide_root)
             if key in os.environ:
@@ -840,5 +871,5 @@ class Host:
         env["ELAB_ARM_GCC_ROOT"] = self.gcc_root
         env["ELAB_ROOT"] = to_fwd(self.cfg.ide_root)
         env["IDE_ROOT"] = to_fwd(self.cfg.ide_root)
-        env["ZEPHYR_ROOT"] = to_fwd(self.cfg.zephyr_root)
+        env["WORKSPACE_ROOT"] = to_fwd(self.cfg.workspace_root)
         return env

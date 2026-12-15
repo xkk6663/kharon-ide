@@ -13,8 +13,7 @@
 
 追加覆盖 Zephyr 工作环境的只读读口：
   * ``/api/workspace`` 语义视图（拓扑 / 形态），``?modules=1`` 才出模块清单
-  * ``/api/west`` 面板快照的**契约形状**（无工作区时 ok:false 也要字段齐备）
-  * ``/api/zephyr/{runners,kconfig,devicetree,footprint}`` 四类构建元数据投影
+  * ``/api/workspaces/current/views/{runners,kconfig,devicetree,footprint}`` 四类构建元数据投影
   * kharon profile 下 provider 工具链投影（steps.kind=external / source=zephyr/west@x）
 """
 
@@ -1187,33 +1186,6 @@ class CockpitIntegration(unittest.TestCase):
         for k in ("pack", "west", "repo", "all"):
             self.assertIn(k, d["boards_by_source"])
 
-    def test_west_snapshot_shape(self):
-        """``/api/west`` 的**契约形状**：无工作区（ok:false）时字段也要齐备。
-
-        面板与 agent 都按同一份键读；缺键会让它们走"猜"的分支 —— 那正是
-        三形态改造要消灭的东西（ok 只表示"列不列得出模块"，不是"接口坏没坏"）。
-        """
-        d = self.client.get_json("/api/west")
-        for k in ("ok", "workspace", "zephyr_base", "sdk_path", "topology",
-                  "manifest_path", "manifest_repo", "app_role", "app_dir",
-                  "zephyr_version", "workspace_source",
-                  "facts", "modules", "module_total", "module_present",
-                  "boards", "board_total", "boards_by_source", "sdk", "builds",
-                  "local_targets", "boards_shown", "query"):
-            self.assertIn(k, d)
-        self.assertIsInstance(d["ok"], bool)
-        self.assertIsInstance(d["modules"], list)
-        self.assertEqual(d["module_total"], len(d["modules"]))
-        for k in ("pack", "west", "repo", "all"):
-            self.assertIn(k, d["boards_by_source"])
-        for m in d["modules"]:
-            for k in ("name", "path", "revision", "present"):
-                self.assertIn(k, m)
-        # ok:false 必须**说出原因**（否则前端只能显示一个红点）
-        if not d["ok"]:
-            self.assertTrue(d.get("reason"), d)
-            self.assertTrue(d.get("hint"), d)
-
     def test_zephyr_metadata_for_built_project(self):
         """已构建工程的四类元数据：ok:true 且带可渲染的结构。
 
@@ -1227,25 +1199,25 @@ class CockpitIntegration(unittest.TestCase):
             self.skipTest("本机没有已构建的 zephyr 工程，跳过产物投影断言")
         name, wd = built[0]
 
-        runners = self.client.get_json(f"/api/zephyr/runners?project={name}")
+        runners = self.client.get_json(f"/api/workspaces/current/views/runners?project={name}")
         self.assertTrue(runners["ok"], runners)
         self.assertIn("runners.yaml", runners["path"])
         self.assertTrue(runners["runners"] or runners["flash_runner"], runners)
 
-        kc = self.client.get_json(f"/api/zephyr/kconfig?project={name}")
+        kc = self.client.get_json(f"/api/workspaces/current/views/kconfig?project={name}")
         self.assertTrue(kc["ok"], kc)
         self.assertGreater(kc["count"], 0)
         self.assertGreaterEqual(kc["enabled"], 0)
         self.assertTrue(kc["groups"], "分组不能为空 —— 面板按组渲染")
 
-        dt = self.client.get_json(f"/api/zephyr/devicetree?project={name}")
+        dt = self.client.get_json(f"/api/workspaces/current/views/devicetree?project={name}")
         self.assertTrue(dt["ok"], dt)
         self.assertGreater(dt["count"], 0)
         node = dt["nodes"][0]
         for k in ("path", "name", "parent", "source", "props"):
             self.assertIn(k, node)
 
-        fp = self.client.get_json(f"/api/zephyr/footprint?project={name}")
+        fp = self.client.get_json(f"/api/workspaces/current/views/footprint?project={name}")
         self.assertIn("ram", fp["targets"])
         self.assertIn("rom", fp["targets"])
         for t in ("ram", "rom"):
@@ -1268,7 +1240,7 @@ class CockpitIntegration(unittest.TestCase):
         name, _wd = cands[0]
         for kind in ("runners", "kconfig", "devicetree", "footprint"):
             with self.subTest(kind=kind):
-                d = self.client.get_json(f"/api/zephyr/{kind}?project={name}")
+                d = self.client.get_json(f"/api/workspaces/current/views/{kind}?project={name}")
                 self.assertFalse(d["ok"], f"{name}/{kind}: {d}")
                 self.assertTrue(d.get("path") or d.get("targets"),
                                 "失败时必须回报'期望的产物路径'，否则界面说不清缺什么")
@@ -1277,12 +1249,12 @@ class CockpitIntegration(unittest.TestCase):
         """未知工程 / 缺工程名 → 404（与"未构建"的 ok:false 明确区分开）。"""
         for kind in ("runners", "kconfig", "devicetree", "footprint"):
             with self.subTest(kind=kind):
-                c, r = self.client.get(f"/api/zephyr/{kind}?project=no_such_project")
+                c, r = self.client.get(f"/api/workspaces/current/views/{kind}?project=no_such_project")
                 try:
                     self.assertEqual(r.status, 404)
                 finally:
                     c.close()
-        c, r = self.client.get("/api/zephyr/runners")
+        c, r = self.client.get("/api/workspaces/current/views/runners")
         try:
             self.assertEqual(r.status, 404)
         finally:
@@ -1293,7 +1265,7 @@ class CockpitIntegration(unittest.TestCase):
         known = sorted(self._zephyr_projects())
         if not known:
             self.skipTest("仓库里没有 archetype=zephyr 工程")
-        c, r = self.client.get(f"/api/zephyr/nope?project={known[0]}")
+        c, r = self.client.get(f"/api/workspaces/current/views/nope?project={known[0]}")
         try:
             self.assertEqual(r.status, 404)
         finally:
@@ -1410,16 +1382,6 @@ class CockpitKharonIntegration(unittest.TestCase):
         self.assertIn(f["topology"], ("t1", "t2"))
         self.assertTrue(f["zephyr_base"], "有工作区时必须解析出 ZEPHYR_BASE")
         self.assertTrue(f["west_usable"])
-
-    def test_west_snapshot_lists_modules(self):
-        """``/api/west`` 在 kharon 下真的列得出模块（provider 工具链可用时）。"""
-        d = self.client.get_json("/api/west?refresh=1")
-        if not d.get("ok"):
-            self.skipTest(f"west 快照不可用（工作区/工具链缺失）：{d.get('reason')}")
-        self.assertTrue(d["modules"])
-        self.assertEqual(d["module_total"], len(d["modules"]))
-        self.assertTrue(any(m.get("present") for m in d["modules"]),
-                        "west list 给出的模块应至少有一个真的在磁盘上")
 
 
 if __name__ == "__main__":

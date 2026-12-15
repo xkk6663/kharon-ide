@@ -23,7 +23,7 @@ import { PacksView } from "./rails/PacksView";
 import { Button } from "./primitives/Button";
 import { Pill } from "./primitives/Tag";
 import { Tooltip } from "./primitives/Tooltip";
-import { workspacesFor } from "./workspaces";
+import { panesFor } from "./panes";
 import { WorkspaceTree } from "./workspace/WorkspaceTree";
 import { IconAlert, IconChip, IconMoon, IconMonitor, IconSun, IconTerminal } from "./icons";
 import s from "./App.module.css";
@@ -505,7 +505,7 @@ export default function App() {
   useEffect(() => {
     if (!catalog) return;
     const card = catalog.projects.find((p) => p.name === selected) ?? null;
-    if (workspacesFor(card, caps).some((w) => w.id === layout.ws)) return;
+    if (panesFor(card, caps).some((w) => w.id === layout.ws)) return;
     setWorkspace("build");
   }, [catalog, caps, selected, layout.ws]);
 

@@ -317,7 +317,8 @@ export interface ArchitectureChip {
 }
 
 export interface ArchitectureResponse {
-  zephyr_root: string;
+  /** 工作区根（内核 topology 的通用路径键；不按生态命名） */
+  workspace_root: string;
   boards: ArchitectureBoard[];
   apps: ArchitectureApp[];
   products: ArchitectureProduct[];

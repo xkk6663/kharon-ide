@@ -16,7 +16,7 @@ export type RailId = "projects" | "evidence";
 
 /** 工作区持久化合法值：静态各页 + 统一「工具」页。
  *  ★ 第一版是每工具一页（`tool:<name>`），实测 7 个 Tab 挤爆右列，
- *    已收敛为单一 "tools" 页（workspaces.ts 二次收敛）——
+ *    已收敛为单一 "tools" 页（panes.ts 二次收敛）——
  *    旧持久化值不能把人带到不存在的界面，sanitize 里迁移映射到 "tools"。
  *  ★ Kharon 的三页（dash / matrix / west）与协议页（modbus）也在此列：
  *    漏掉它们的症状很隐蔽 —— 停在「矩阵」刷新一下就被弹回「构建」，

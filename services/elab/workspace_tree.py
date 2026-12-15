@@ -1,7 +1,8 @@
 """工作区树 —— 驾驶舱首屏的只读聚合视图。
 
-它不是第二套事实源：板级/产品来自 ``topology``，依赖来自 ``westws``，
-工具版本来自主机配置与工具自身 ``--version``，芯片包来自 ``Config.packs``。
+它不是第二套事实源：板级/产品来自 ``topology``，依赖来自 provider 的
+``deps`` 视图（经 ``WorkspaceRegistry``），工具版本来自主机配置与工具自身
+``--version``，芯片包来自 ``Config.packs``。
 这里只负责把已有事实拼成一棵 **可逐层展开的树**，并给每个节点留下
 ``project`` 入口 —— 前端点产品/target 后仍回到原来的驾驶舱，不复制执行链。
 """
@@ -15,8 +16,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from elab.core.config import Config, Host, to_fwd
-from elab.platform import westws
+from elab.core.config import Config, ElabError, Host, to_fwd
 from elab.platform._winproc import proc_kwargs
 from elab.topology import topology
 
@@ -128,9 +128,44 @@ def _sdk(cfg: Config, host: Host) -> tuple[str, str]:
     return to_fwd(sdk), version
 
 
+def _workspace_deps(cfg: Config, root: Path) -> list[dict]:
+    """工作区依赖清单 —— 来自 provider 的 ``deps`` 视图（核心不认识 west）。
+
+    provider 不可用时返回空表：首屏宁可少一块「依赖」，也不能整页报错。
+    """
+    from elab.workspaces.registry import WorkspaceRegistry
+
+    try:
+        reg = WorkspaceRegistry(cfg)
+        ws = reg.discover(to_fwd(root))
+        if ws is None:
+            return []
+        return list((reg.view(ws.id, "deps") or {}).get("modules") or [])
+    except ElabError:
+        return []
+
+
+def _west_python(cfg: Config) -> str:
+    """当前工作区的 python（host 声明 → IDE 自带 venv → PATH ``python``）。
+
+    这里只给**候选**，不验证能否 import west —— 调用方本来就会跑
+    ``-m west --version`` 并把结果展示出来，验证一次就够。
+    """
+    host = Host(cfg)
+    explicit = host.tool("west_python")
+    if explicit:
+        return explicit
+    exe = "Scripts/python.exe" if host.is_windows else "bin/python"
+    for cand in (Path(cfg.root) / ".deps" / "venv" / exe,
+                 Path(cfg.root) / ".venv" / exe):
+        if cand.is_file():
+            return to_fwd(cand)
+    return "python"
+
+
 def _environment(cfg: Config) -> dict:
     host = Host(cfg)
-    west_py = westws.west_python(cfg)
+    west_py = _west_python(cfg)
     sdk, sdk_ver = _sdk(cfg, host)
     arm_gcc = ""
     xtensa_gcc = ""
@@ -698,7 +733,7 @@ def _chip_environment_node(recs: list[dict], cfg: Config, modules: list[dict],
         status="ok",
         facts=[_fact("版本", zver or "—"),
                _fact("revision", zrev[:12] if zrev else "—"),
-               _fact("路径", to_fwd(Path(cfg.zephyr_root) / "zephyr"))],
+               _fact("路径", to_fwd(Path(cfg.workspace_root) / "zephyr"))],
     )
     host = _node(
         f"{scope}:env:host", "主机环境", "tool",
@@ -852,13 +887,13 @@ def _project_cards(cfg: Config, cards: list[dict] | None) -> list[dict]:
 
 
 def _build_unccached(cfg: Config, cards: list[dict] | None) -> dict:
-    root = Path(cfg.zephyr_root)
+    root = Path(cfg.workspace_root)
     # 四块事实互不依赖：拓扑 / 项目卡片 / west 依赖 / 工具版本并行取，
     # 把首屏从 ~9s 压到最慢的 west list（~5s）。
     with ThreadPoolExecutor(max_workers=4) as ex:
         f_topo = ex.submit(topology, cfg)
         f_cards = ex.submit(_project_cards, cfg, cards)
-        f_modules = ex.submit(lambda: westws._modules(cfg, workspace=str(root)))
+        f_modules = ex.submit(_workspace_deps, cfg, root)
         f_env = ex.submit(_environment, cfg)
         topo = f_topo.result()
         card_list = f_cards.result()
@@ -916,7 +951,7 @@ def _build_unccached(cfg: Config, cards: list[dict] | None) -> dict:
         subtitle="事实源与当前启用状态",
         facts=[_fact("ELAB_HOST", str(cfg.host_selection.get("profile") or "—")),
                _fact("IDE_ROOT", to_fwd(cfg.root)),
-               _fact("ZEPHYR_ROOT", to_fwd(root)),
+               _fact("WORKSPACE_ROOT", to_fwd(root)),
                _fact("active pack", str((cfg.active_pack or {}).get("name") or "—")),
                _fact("host profile", to_fwd(cfg.host_path))],
         status="ok",

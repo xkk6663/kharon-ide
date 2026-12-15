@@ -1,15 +1,19 @@
 /**
- * 工作区注册表 —— 驾驶舱右列的**单一事实源**。
+ * 页签注册表 —— 驾驶舱右列的**单一事实源**。
+ *
+ * 命名（分层解耦 D4）：内核的"工作区"是 `Workspace`（一个根 + 目标 + 视图），
+ * 右列这些条目是**页签**，所以叫 `Pane`。两者同名不同义会让"加一个页签"与
+ * "加一个生态"看起来像同一件事 —— 那正是本轮要把它们分开的原因。
  *
  * 背景（UI 架构重构，2026-10-08）：此前"加一个 Tab 改 6 处"
  * （LogTab 联合类型 / LogBook ring / clearAll / counts / tabOfEvent /
  * EvidenceRail 四件套），OTA Tab 的白屏事故正是漏改 ring 一处直接崩树。
- * 根治方式：把"工作区"的全部元数据收敛到这一张表 —— 导航项、日志通道、
- * 顶栏快捷动作、置灰理由、空屏文案都从这里派生，**加一个工作区 = 加一条记录**。
+ * 根治方式：把"页签"的全部元数据收敛到这一张表 —— 导航项、日志通道、
+ * 顶栏快捷动作、置灰理由、空屏文案都从这里派生，**加一个页签 = 加一条记录**。
  *
- * 工作区 = "一次作业"：构建、烧录、串口是三个静态作业台；
+ * 页签 = "一次作业"：构建、烧录、串口是三个静态作业台；
  * 项目声明工具（projects/*.yaml 的 tools: 节）按卡片**动态**生成作业台
- * —— 工具的启动按钮就住在自己的工作区里（此前在阶段轨，职责错位）。
+ * —— 工具的启动按钮就住在自己的页签里（此前在阶段轨，职责错位）。
  *
  * 红线：本文件只描述"哪个事件进哪个通道"与"界面长什么样"，
  * 不改任何数据层语义（C24 SSE 单路 / C26 stream/closed / C28 留档非 state）。
@@ -19,7 +23,7 @@ import type { Capabilities, ProjectCard } from "./api/types";
 
 export type WorkspaceId = string;
 
-export interface WorkspaceDef {
+export interface PaneDef {
   id: WorkspaceId;
   /** 导航按钮文案 */
   label: string;
@@ -40,7 +44,7 @@ export interface WorkspaceDef {
 
 /* ── 静态工作区 ─────────────────────────────────────────────── */
 
-const buildWs: WorkspaceDef = {
+const buildWs: PaneDef = {
   id: "build",
   label: "构建",
   channel: "build",
@@ -50,7 +54,7 @@ const buildWs: WorkspaceDef = {
   emptyText: () => "尚无构建输出。点「跑全闭环」或单步「编译」。",
 };
 
-const flashWs: WorkspaceDef = {
+const flashWs: PaneDef = {
   id: "flash",
   label: "烧录",
   channel: "flash",
@@ -60,7 +64,7 @@ const flashWs: WorkspaceDef = {
   emptyText: () => "尚无烧录输出。点「跑全闭环」或单步「烧录」。",
 };
 
-const serialWs: WorkspaceDef = {
+const serialWs: PaneDef = {
   id: "serial",
   label: "串口",
   channel: "serial",
@@ -92,7 +96,7 @@ const serialWs: WorkspaceDef = {
  * 调试工作区（P1–P3）：断点/单步/内存/反汇编/监视/外设(SVD)/RTOS 栈水位。
  * ★ 能力门禁走内核自描述 `capabilities.meta.debug`：缺失 = 内核过旧，置灰并提示同步。
  */
-const debugWs: WorkspaceDef = {
+const debugWs: PaneDef = {
   id: "debug",
   label: "调试",
   channel: "debug",
@@ -120,7 +124,7 @@ const debugWs: WorkspaceDef = {
  * ★ 它挂在**串口会话**上（主站不新开口），所以门禁与串口工作区同源：
  *   串口后端不可用就整体置灰，而不是让用户点进去看一片空表。
  */
-const modbusWs: WorkspaceDef = {
+const modbusWs: PaneDef = {
   id: "modbus",
   label: "Modbus",
   channel: "modbus",
@@ -136,7 +140,7 @@ const modbusWs: WorkspaceDef = {
  * 门禁来自**数据**：只有 Zephyr 工程（`archetype: zephyr`）才有 `matrix:` 语义，
  * 不给非 Zephyr 工程显示一个永远空的页 —— 那会稀释"这工具是干什么的"。
  */
-const matrixWs: WorkspaceDef = {
+const matrixWs: PaneDef = {
   id: "matrix",
   label: "矩阵",
   channel: "matrix",
@@ -154,7 +158,7 @@ const matrixWs: WorkspaceDef = {
  * 即使点了也只会看到"没有 footprint"，那种空页比置灰更伤。
  * 顶栏的「用量报告」是它唯一的写动作（ram_report / rom_report 几十秒）。
  */
-const dashWs: WorkspaceDef = {
+const dashWs: PaneDef = {
   id: "dash",
   label: "构建面板",
   channel: "dash",
@@ -170,7 +174,7 @@ const dashWs: WorkspaceDef = {
  * 只读事实来自 `/api/architecture`，不按工程是否 Zephyr 置灰 —— 它是驾驶舱的
  * 分层地图，选中空工程时也要能看见板级真相和 APP 归属。
  */
-const archWs: WorkspaceDef = {
+const archWs: PaneDef = {
   id: "arch",
   label: "架构",
   channel: "arch",
@@ -181,7 +185,7 @@ const archWs: WorkspaceDef = {
 };
 
 /** 静态工作区（顺序即导航顺序） */
-export const STATIC_WORKSPACES: WorkspaceDef[] = [
+export const STATIC_PANES: PaneDef[] = [
   buildWs, archWs, dashWs, flashWs, serialWs, debugWs, matrixWs, modbusWs,
 ];
 /** 只有 Zephyr 工程才有产物的两个工作区（导航里按 archetype 过滤）。 */
@@ -193,7 +197,7 @@ const ZEPHYR_ONLY = new Set<string>(["dash", "matrix"]);
  * 工作区，日志合进一个通道（step-enter/exit marker 区分是哪次工具），
  * 导航恒为 构建|烧录|串口|工具 四项，永不随工具数量膨胀。
  */
-function toolsWs(card: ProjectCard | null, caps: Capabilities | null): WorkspaceDef | null {
+function toolsWs(card: ProjectCard | null, caps: Capabilities | null): PaneDef | null {
   const tools = (card?.tools ?? []).filter((t) => toolEnabled(t.name, caps));
   if (tools.length === 0) return null;
   return {
@@ -229,12 +233,12 @@ function toolEnabled(name: string, caps: Capabilities | null): boolean {
  * 当前工程的完整工作区列表 = 静态工作区 + 「工具」页（卡片声明了 tools: 才出现），
  * 再按 profile 的 `workspaces` 重排/裁剪（缺省或空 = 内置顺序）。
  */
-export function workspacesFor(
+export function panesFor(
   card: ProjectCard | null,
   caps: Capabilities | null,
-): WorkspaceDef[] {
+): PaneDef[] {
   const tools = toolsWs(card, caps);
-  let defs = tools ? [...STATIC_WORKSPACES, tools] : [...STATIC_WORKSPACES];
+  let defs = tools ? [...STATIC_PANES, tools] : [...STATIC_PANES];
   // Zephyr 专属页对 classic 工程**不显示**（而不是置灰）：三个永远空的 Tab
   // 会把"这工具到底是干嘛的"搅浑。card 为 null（未选工程）时保留，避免闪跳。
   if (card && card.archetype !== "zephyr") {
@@ -244,7 +248,7 @@ export function workspacesFor(
   if (wanted.length === 0) return defs;
   const ordered = wanted
     .map((id) => defs.find((w) => w.id === id))
-    .filter((w): w is WorkspaceDef => w !== undefined);
+    .filter((w): w is PaneDef => w !== undefined);
   // profile 写了未知 id（内核/前端版本不一致）→ 原地回退，不留空右列
   return ordered.length > 0 ? ordered : defs;
 }

@@ -12,12 +12,12 @@ import { api } from "../api/client";
 import s from "./ZephyrDashboard.module.css";
 
 export function RunnerView({ project }: { project: string }) {
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.zephyrRunners>> | null>(null);
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.workspaceViewRunners>> | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     let alive = true;
-    api.zephyrRunners(project)
+    api.workspaceViewRunners(project)
       .then((r) => { if (alive) setData(r); })
       .catch((e: unknown) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };

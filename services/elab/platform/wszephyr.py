@@ -395,7 +395,7 @@ def boards_by_source(cfg: Config, facts: WorkspaceFacts | None = None,
         if board and board not in packs:
             packs.append(board)
 
-    repo_root = Path(cfg.zephyr_root) / "kharon-boards"
+    repo_root = Path(cfg.workspace_root) / "kharon-boards"
     if not repo_root.is_dir():
         # 旧布局兼容：物理拆分前的自研板模块
         repo_root = Path(cfg.root) / "zephyr_modules" / "elab-boards"

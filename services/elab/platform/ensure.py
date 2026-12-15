@@ -208,12 +208,12 @@ def _pack_dir(cfg: Config) -> Path:
 
 
 def _products_dir(cfg: Config) -> Path:
-    return cfg.zephyr_root / "kharon-manifest" / "products" / "kharon"
+    return cfg.workspace_root / "kharon-manifest" / "products" / "kharon"
 
 
 def _workspace_projects(cfg: Config) -> list[Path]:
     """工作区里的项目根（zephyr + 已拉取的 west 模块）。"""
-    ws = cfg.zephyr_root
+    ws = cfg.workspace_root
     out: list[Path] = []
     base = ws / "zephyr"
     if base.is_dir():
@@ -482,7 +482,7 @@ def _openocd_text(f: BoardFacts, oc_target: str) -> str:
 
 def _product_text(cfg: Config, f: BoardFacts, name: str, app: Path,
                   probe: str, chip_pack: str) -> str:
-    root = _expr(cfg.zephyr_root, app)
+    root = _expr(cfg.workspace_root, app)
     work = "${ZEPHYR_ROOT}/build/" + name
     lines = [
         f"# products/kharon/{name}.yaml —— 由 `kharon chip ensure` 生成",
@@ -594,7 +594,7 @@ def _required_modules(f: BoardFacts) -> list[str]:
 
 
 def _modules_info(cfg: Config, f: BoardFacts) -> dict:
-    mods = westws._modules(cfg, workspace=str(cfg.zephyr_root))
+    mods = westws._modules(cfg, workspace=str(cfg.workspace_root))
     present = {m.get("name"): bool(m.get("present")) for m in mods}
     required = _required_modules(f)
     missing_required = [n for n in required if not present.get(n, False)]
@@ -688,7 +688,7 @@ def plan(cfg: Config, *, board: str, app: str = "", product: str = "",
     if app_path and not app_path.is_absolute():
         # 相对路径优先按 Zephyr 工作区解释（`zephyr/samples/hello_world`），
         # 其次才是当前目录；两者都不存在时保留 cwd 解释用于报错定位。
-        cand = [cfg.zephyr_root / app_path, Path.cwd() / app_path]
+        cand = [cfg.workspace_root / app_path, Path.cwd() / app_path]
         app_path = next((p.resolve() for p in cand if p.is_dir()),
                         cand[1].resolve())
     pname = _product_name(f, product)
@@ -733,7 +733,7 @@ def plan(cfg: Config, *, board: str, app: str = "", product: str = "",
                         "path": to_fwd(chip_path)})
         if runner == "openocd":
             actions.append({"kind": "write_openocd", "status": "planned",
-                            "path": to_fwd(cfg.zephyr_root /
+                            "path": to_fwd(cfg.workspace_root /
                                            f"kharon-boards/boards/{f.vendor or 'unknown'}/{f.name}/support/openocd.cfg")})
     if product_status == "generate":
         actions.append({"kind": "write_product", "status": "planned",
@@ -840,7 +840,7 @@ def apply(cfg: Config, *, board: str, app: str = "", product: str = "",
         result["actions"].append({"kind": "write_chip", **res})
         if runner == "openocd":
             oc_rel = Path("kharon-boards") / "boards" / (f.vendor or "unknown") / f.name / "support" / "openocd.cfg"
-            res = _write(cfg.zephyr_root / oc_rel,
+            res = _write(cfg.workspace_root / oc_rel,
                          _openocd_text(f, pv["chip"]["openocd_target"]),
                          force=force, marker=GENERATED_MARK)
             result["actions"].append({"kind": "write_openocd", **res})
@@ -894,7 +894,7 @@ def apply(cfg: Config, *, board: str, app: str = "", product: str = "",
         if kind == "west_update":
             names = [str(n) for n in (item.get("modules") or []) if str(n)]
             run = _run([west_py, "-m", "west", "update", *names],
-                       cwd=cfg.zephyr_root, env=env, timeout=3600, log=log)
+                       cwd=cfg.workspace_root, env=env, timeout=3600, log=log)
         elif kind == "sdk_install":
             sdk_dir = pv["environment"]["sdk"].get("path") or ""
             if not sdk_dir:
@@ -902,7 +902,7 @@ def apply(cfg: Config, *, board: str, app: str = "", product: str = "",
                 sdk_dir = str(Path(cfg.root) / ".deps" / "zephyr-sdk")
             run = _run([west_py, "-m", "west", "sdk", "install",
                         "-t", item["toolchain"], "-d", sdk_dir],
-                       cwd=cfg.zephyr_root, env=env, timeout=3600, log=log)
+                       cwd=cfg.workspace_root, env=env, timeout=3600, log=log)
         else:
             run = {"ok": False, "tail": "未知工具动作"}
         result["actions"].append({"kind": kind,

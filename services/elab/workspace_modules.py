@@ -43,7 +43,7 @@ def _last_line(text: str) -> str:
 
 
 def _workspace(cfg: Config) -> Path:
-    ws = Path(cfg.zephyr_root)
+    ws = Path(cfg.workspace_root)
     if not (ws / ".west").is_dir():
         raise ElabError(f"不是 west 工作区（缺 .west/config）：{ws}")
     try:

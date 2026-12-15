@@ -940,7 +940,7 @@ def default_name(p: Probe) -> str:
 
 def _root_expr(cfg: Config, p: Probe) -> str:
     rp = Path(p.root)
-    zroot = getattr(cfg, "zephyr_root", None)
+    zroot = getattr(cfg, "workspace_root", None)
     if zroot is not None:
         try:
             rel = rp.relative_to(Path(zroot))

@@ -92,6 +92,12 @@ class StepDecl:
     #: 否则只能拼 shell —— 与本项目"不经 shell"的纪律冲突。
     #: ★ 放在**最后**：StepDecl 有位置构造的调用点，中间插字段会静默错位。
     post_cmd: tuple[str, ...] = ()
+    #: 增量规则（**数据**，由 provider 声明，核心只执行）。
+    #:
+    #: 键：``cache_file``（缓存文件名）/ ``cmd``（缓存存在时的命令模板）/
+    #: ``carry_prefixes``（可直接追加到增量命令的参数前缀）/ ``check_prefixes``
+    #: （需要与缓存比对后再决定能否保留的参数前缀）。空 = 该步不支持增量。
+    incremental: Mapping = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -209,6 +215,25 @@ def _check_cmd(step: str, spec) -> list[str]:
         if not isinstance(post, (list, tuple)) or not all(
                 isinstance(a, str) and a.strip() for a in post):
             problems.append(f"steps.{step}.post_cmd 必须是非空字符串列表")
+    # ★ 增量规则是**数据**（内核不解析 argv 语法）：只校验形状，语义归 provider。
+    inc = spec.get("incremental")
+    if inc is not None:
+        if not isinstance(inc, dict):
+            problems.append(f"steps.{step}.incremental 必须是映射")
+        else:
+            icmd = inc.get("cmd")
+            if isinstance(icmd, str):
+                icmd = icmd.split()
+            if not icmd or not isinstance(icmd, (list, tuple)) or not all(
+                    isinstance(a, str) and a.strip() for a in icmd):
+                problems.append(f"steps.{step}.incremental.cmd 必须是非空字符串列表")
+            for key in ("carry_prefixes", "check_prefixes"):
+                val = inc.get(key)
+                if val is not None and (
+                        not isinstance(val, (list, tuple))
+                        or not all(isinstance(a, str) and a for a in val)):
+                    problems.append(
+                        f"steps.{step}.incremental.{key} 必须是字符串列表")
     return problems
 
 
@@ -495,6 +520,7 @@ def _merge_step(step: str, defaults: dict, spec: dict, provider_name: str) -> St
         timeout_s=int(timeout or 0),
         result=dict(spec.get("result") or {}),
         provider=provider_name,
+        incremental=dict(spec.get("incremental") or {}),
     )
 
 
@@ -655,7 +681,7 @@ def _step_override(step: str, base: StepDecl, spec: dict,
         #   jobs / --build-opt / 缓存里已同值的 -D 都能留在增量命令上；
         #   只有真正改变 configure 语义的参数才走全量 reconfigure。
         inc = (_incremental_with_override(proj, base, args, where, clean=clean)
-               if args else _west_incremental(proj, base, clean=clean))
+               if args else _incremental(proj, base, clean=clean))
         if inc is not None:
             cmd = inc.cmd
             note = "增量 + 工程覆盖"
@@ -716,43 +742,33 @@ def _cache_eq(a: str, b: str) -> bool:
     return False
 
 
-def _west_incremental(proj: dict, decl: StepDecl,
-                      clean: bool = False) -> StepDecl | None:
-    """已有 CMakeCache 时去掉 ``-b`` / 应用位置参数，给出增量命令。
+def _incremental(proj: dict, decl: StepDecl,
+                 clean: bool = False) -> StepDecl | None:
+    """缓存已存在时改用 provider 声明的**增量命令模板**。
 
-    ``clean=True``（``--clean``）时缓存马上会被删掉，必须保持全量
-    configure 命令；否则会生成一条“没有 -b / 没有源路径”的残命令。
+    核心不解析 argv 语法（"哪个参数是 configure 期、哪个是构建期"是生态知识），
+    只执行 provider 在 ``steps.<step>.incremental`` 里声明的规则：
 
-    ``west build -b <board> <app> -d <dir>`` 每次都会重新跑一遍 CMake
-    configure；本机实测 F411 工程 4m43s，其中 configure 占 175s。缓存已存在时
-    ``west build -d <dir>`` 会直接复用缓存，实测同样改一处 C 源码只要 5s。
-    模板不匹配返回 None（宁可慢一次，也不猜错参数）。
+    ``cache_file``
+        缓存文件名（相对 ``proj.build.work_dir``）；存在才走增量。
+    ``cmd``
+        缓存存在时的完整命令模板（与 ``cmd`` 走同一套 ``${...}`` 插值）。
+    ``carry_prefixes`` / ``check_prefixes``
+        工程级 ``args_append`` 的参数分类前缀，见 :func:`_incremental_with_override`。
+
+    ``clean=True``（``--clean``）时缓存马上会被删掉，必须保持全量 configure
+    命令；否则会生成一条"缓存已不存在"的残命令。规则为空同样返回 None
+    （该步不支持增量，保持全量）。
     """
-    if clean:
-        return None
-    if decl.kind != "external" or "west" not in decl.cmd or "build" not in decl.cmd:
+    rule = dict(decl.incremental or {})
+    if clean or not rule or not rule.get("cmd"):
         return None
     work_dir = str((proj.get("build") or {}).get("work_dir") or "")
-    if not work_dir or not (Path(work_dir) / "CMakeCache.txt").is_file():
+    cache_file = str(rule.get("cache_file") or "CMakeCache.txt")
+    if not work_dir or not (Path(work_dir) / cache_file).is_file():
         return None
-    cmd = list(decl.cmd)
-    try:
-        i_board = cmd.index("-b")
-        i_dir = cmd.index("-d")
-    except ValueError:
-        return None
-    # 只接受 `west build -b ... <app> -d ...` 这一种模板；顺序变了就不动。
-    if i_board > i_dir or i_board + 1 >= len(cmd):
-        return None
-    inc = cmd[:i_board] + cmd[i_dir:]
-    # 缓存检查用的是 proj.build.work_dir；命令里的 -d 必须跟它一致，
-    # 否则会出现“在这个目录判缓存、去另一个目录构建”的假增量。
-    if i_board + 1 < len(inc):
-        inc[i_board + 1] = work_dir
-    # `-D...` 是 configure 参数；缓存已存在时 west 会把它们当成 source 位置参数
-    # （实测 "source directory -DCMAKE_C_COMPILER_LAUNCHER=ccache does not exist"）。
-    inc = [tok for tok in inc if not tok.startswith("-D")]
-    return replace(decl, cmd=tuple(inc), label=f"{decl.label or 'build'} · 增量")
+    return replace(decl, cmd=tuple(str(a) for a in rule["cmd"]),
+                   label=f"{decl.label or decl.step} · 增量")
 
 
 def _incremental_with_override(proj: dict, base: StepDecl,
@@ -760,25 +776,27 @@ def _incremental_with_override(proj: dict, base: StepDecl,
                               clean: bool = False) -> StepDecl | None:
     """覆盖参数能否留在**增量**命令上；不能则返回 None（走全量 configure）。
 
-    分类依据是 west 的真实语义（`west build --help`），不是“有没有覆盖”这个粗判：
-      - ``--build-opt=...`` → 建筑期参数，缓存存在时完全合法；
-      - ``-Dvar=value`` → configure 期参数：缓存里已是同值就等价于没改，
-        可以丢掉继续增量；不同/不存在则必须重新 configure；
-      - ``--`` / ``-c`` / ``-b`` / 应用位置参数 / ``-p`` / ``--sysbuild`` …
-        → configure 期语义（``--`` 之后的参数是给 CMake 的，且 implies -c），
-        必须走全量。
+    分类依据是 provider 声明的两个前缀表（数据），不是内核里的语法猜测：
+      - ``carry_prefixes``（如 ``--build-opt=``）→ 建筑期参数，缓存存在时合法；
+      - ``check_prefixes``（如 ``-D``）→ configure 期参数：缓存里已是同值就
+        等价于没改，可以丢掉继续增量；不同/不存在则必须重新 configure；
+      - 其余参数一律视为 configure 期语义，必须走全量。
     """
-    inc = _west_incremental(proj, base, clean=clean)
+    inc = _incremental(proj, base, clean=clean)
     if inc is None:
         return None
+    rule = dict(base.incremental or {})
+    carry = tuple(str(p) for p in (rule.get("carry_prefixes") or []))
+    check = tuple(str(p) for p in (rule.get("check_prefixes") or []))
     work_dir = str((proj.get("build") or {}).get("work_dir") or "")
     extra: list[str] = []
     for a in args:
-        if a.startswith("--build-opt="):
+        if any(a.startswith(p) for p in carry):
             extra.append(a)
             continue
-        if a.startswith("-D"):
-            var, sep, value = a[2:].partition("=")
+        prefix = next((p for p in check if a.startswith(p)), "")
+        if prefix:
+            var, sep, value = a[len(prefix):].partition("=")
             cached = _cmake_cache_value(work_dir, var) if var and sep else None
             if cached is None or not _cache_eq(cached, value):
                 return None          # 需要重新 configure
@@ -788,10 +806,10 @@ def _incremental_with_override(proj: dict, base: StepDecl,
                    label=f"{base.label or 'build'} · 增量 + 工程覆盖")
 
 
-def _reuse_west_build(proj: dict, decl: StepDecl,
-                      clean: bool = False) -> StepDecl:
+def _reuse_incremental(proj: dict, decl: StepDecl,
+                       clean: bool = False) -> StepDecl:
     """无覆盖时：有缓存就增量，没有就保持全量命令。"""
-    return _west_incremental(proj, decl, clean=clean) or decl
+    return _incremental(proj, decl, clean=clean) or decl
 
 
 class DataProvider:
@@ -838,7 +856,7 @@ class DataProvider:
                 for k, v in artifacts.items()
             }
         steps = dict(steps)
-        # ★ 增量复用（_reuse_west_build）移到**工程覆盖之后**执行：
+        # ★ 增量复用（_reuse_incremental）移到**工程覆盖之后**执行：
         #   项目自定义了 args_append 时不能再剥 -D / -b，否则用户参数会被
         #   增量逻辑静默吞掉（见全局 resolve() 的 overridden 判定）。
         return ResolvedToolchain(provider=self.ref, steps=steps,
@@ -992,10 +1010,10 @@ def resolve(cfg: Config, project: str,
             steps[step] = base_decl
 
     # ★ 增量复用必须在工程覆盖之后：用户显式写了 args_append/cmd 时，
-    #   `_reuse_west_build` 会剥掉 -D / -b —— 那等于把用户参数静默吞掉。
+    #   `_reuse_incremental` 会剥掉 -D / -b —— 那等于把用户参数静默吞掉。
     #   未覆盖时才做这条优化（首次全量、之后 5s 级增量）。
     if "build" in steps and "build" not in overridden:
-        steps["build"] = _reuse_west_build(proj, steps["build"], clean=clean)
+        steps["build"] = _reuse_incremental(proj, steps["build"], clean=clean)
 
     artifacts = dict(base.artifacts or {})
     for k, v in (proj.get("artifacts") or {}).items():

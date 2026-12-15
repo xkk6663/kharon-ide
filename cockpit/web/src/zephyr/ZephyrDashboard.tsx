@@ -2,8 +2,9 @@
  * 构建面板（Zephyr Dashboard）：内存旭日图 / Kconfig / 设备树。
  *
  * 对标 VS Code 的「IDE for Zephyr」Build Dashboard，但数据口径不同：
- * 那边由插件自己解析构建产物，这边一律走内核只读端点
- * （`/api/zephyr/{footprint,kconfig,devicetree}`），**面板不解析任何文件**。
+ * 那边由插件自己解析构建产物，这边一律走内核只读视图
+ * （`/api/workspaces/current/views/{footprint,kconfig,devicetree}`），
+ * **面板不解析任何文件**。
  *
  * 为什么需要这一页（方案 §4.2）：`west` 本身完全不给视图 —— 想知道
  * 「RAM 这 5.5K 被谁吃了」「我改的 overlay 到底生效没有」，终端里只能翻
@@ -214,7 +215,7 @@ function MemoryView({ project }: { project: string }) {
     let alive = true;
     setBusy(true);
     setErr("");
-    api.zephyrFootprint(project, depth)
+    api.workspaceViewFootprint(project, depth)
       .then((r) => { if (alive) setData(r.targets ?? {}); })
       .catch((e: unknown) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); })
       .finally(() => { if (alive) setBusy(false); });
@@ -294,12 +295,12 @@ function MemoryView({ project }: { project: string }) {
 function KconfigView({ project }: { project: string }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.zephyrKconfig>> | null>(null);
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.workspaceViewKconfig>> | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     let alive = true;
-    api.zephyrKconfig(project)
+    api.workspaceViewKconfig(project)
       .then((r) => { if (alive) setData(r); })
       .catch((e: unknown) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
@@ -380,7 +381,7 @@ function KconfigView({ project }: { project: string }) {
 
 /* ── 设备树 ───────────────────────────────────────────────────── */
 
-type DtsNode = Awaited<ReturnType<typeof api.zephyrDevicetree>>["nodes"][number];
+type DtsNode = Awaited<ReturnType<typeof api.workspaceViewDevicetree>>["nodes"][number];
 interface DtsEntry {
   node: DtsNode;
   children: DtsEntry[];
@@ -471,14 +472,14 @@ function DtsView({ project }: { project: string }) {
   const [mode, setMode] = useState<"tree" | "list">("tree");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [propOpen, setPropOpen] = useState<Record<string, boolean>>({});
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.zephyrDevicetree>> | null>(null);
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.workspaceViewDevicetree>> | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     let alive = true;
     setErr("");
     setData(null);
-    api.zephyrDevicetree(project)
+    api.workspaceViewDevicetree(project)
       .then((r) => { if (alive) setData(r); })
       .catch((e: unknown) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };

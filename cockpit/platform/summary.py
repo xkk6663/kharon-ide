@@ -33,7 +33,6 @@ from elab import run as run_mod                      # noqa: E402
 from elab._winproc import adopt as adopt_proc        # noqa: E402
 from elab import provider as provider_mod            # noqa: E402
 from elab import zephyr_meta as zephyr_meta_mod      # noqa: E402
-from elab import westws as westws_mod                # noqa: E402
 from elab import serialcodec as serialcodec_mod      # noqa: E402
 from elab import serialconsole as serialconsole_mod  # noqa: E402
 from elab import serialcontrol as serialcontrol_mod  # noqa: E402
@@ -76,7 +75,7 @@ def _openocd_cfg(cfg: Config, rel: str, *extra_roots: str) -> str:
     rel = str(rel or "").strip()
     if not rel:
         return ""
-    return resolve_openocd_config(rel, cfg.root, cfg.zephyr_root, *extra_roots)
+    return resolve_openocd_config(rel, cfg.root, cfg.workspace_root, *extra_roots)
 
 
 def project_cards(cfg: Config) -> dict:
