@@ -218,6 +218,31 @@ export interface WorkspaceOpResponse {
   hint?: string;
 }
 
+export interface WorkspaceCandidate extends WorkspaceEntry {
+  registered: boolean;
+  registeredName?: string;
+  platform?: { want: string; have: string; match: boolean };
+}
+
+export interface DiscoverResponse {
+  ok: boolean;
+  roots: string[];
+  depth: number;
+  scanned: number;
+  candidates: WorkspaceCandidate[];
+  platform: string;
+  hint: string;
+}
+
+export interface LaunchResponse {
+  ok: boolean;
+  url: string;
+  port: number;
+  target: string;
+  pid: number;
+  reused: boolean;
+}
+
 export const api = {
   capabilities: () => req<Capabilities>("/api/capabilities"),  projects: () => req<ProjectsResponse>("/api/projects"),
   /** 工作区登记簿：这台机器上有哪些工作区、现在用哪个（切换整个工作区）。 */
@@ -239,6 +264,12 @@ export const api = {
   /** 拉入别人打包的工作区（zip 或目录），只写不存在的文件。 */
   pullWorkspace: (body: { src: string; to?: string; name?: string; use?: boolean }) =>
     post<WorkspaceOpResponse>("/api/workspaces/pull", body, TIMEOUT_PULL_MS),
+  /** 扫描附近的工作区（只认 .west/config；有界、只读）。 */
+  discoverWorkspaces: (depth = 3) =>
+    req<DiscoverResponse>(`/api/workspaces/discover?depth=${depth}`),
+  /** 给某个工作区起一台独立实例（新端口），返回可直接打开的 URL。 */
+  launchWorkspace: (target: string) =>
+    post<LaunchResponse>("/api/workspaces/launch", { target }, TIMEOUT_PULL_MS),
   /** Board / APP / Product 拓扑（只读；板级真相与 APP 归属的驾驶舱事实源） */
   architecture: () => req<ArchitectureResponse>("/api/architecture"),
   /** 首屏全屏工作区树：内核 / 板级 / 产品 / 依赖 / 工具链版本 / 芯片包 */

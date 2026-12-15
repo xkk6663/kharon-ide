@@ -3791,6 +3791,9 @@ function KharonSettings(_props) {
   const [wsFail, setWsFail] = useState("");
   const [wsNotice, setWsNotice] = useState(null);
   const [wsConfirm, setWsConfirm] = useState(false);
+  const [wsCandidates, setWsCandidates] = useState([]);
+  const [wsPkg, setWsPkg] = useState("");
+  const [wsLaunchUrl, setWsLaunchUrl] = useState("");
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
     setError("");
@@ -3935,6 +3938,80 @@ function KharonSettings(_props) {
       setWsFail(`\u6253\u4E0D\u5F00\u7CFB\u7EDF\u76EE\u5F55\u9009\u62E9\u6846\uFF08${msgOf(error2)}\uFF09\u2014\u2014 \u8BF7\u624B\u5DE5\u8F93\u5165\u7EDD\u5BF9\u8DEF\u5F84`);
     }
   }, [wsPath]);
+  const wsDiscover = useCallback(async () => {
+    setWsBusy("scan");
+    setWsFail("");
+    setWsNotice(null);
+    try {
+      const r = await getJson(withSession("/kharon/api/workspaces/discover?depth=3"));
+      const list = r.candidates || [];
+      setWsCandidates(list);
+      if (list.length === 0) setWsNotice({ tone: "ok", text: r.hint || "\u9644\u8FD1\u6CA1\u53D1\u73B0\u5E26 .west/config \u7684\u5DE5\u4F5C\u533A" });
+    } catch (error2) {
+      setWsFail(msgOf(error2));
+    } finally {
+      setWsBusy("");
+    }
+  }, []);
+  const wsAddCandidate = useCallback(async (path) => {
+    setWsBusy(`add:${path}`);
+    setWsFail("");
+    setWsNotice(null);
+    try {
+      const r = await postJson(withSession("/kharon/api/workspaces"), { path, use: true });
+      setWsNotice({ tone: "ok", text: `\u5DF2\u767B\u8BB0 ${r.entry?.name || ""} \u2192 ${path}\uFF0C\u5E76\u8BBE\u4E3A\u5F53\u524D\u5DE5\u4F5C\u533A\u3002${r.hint || ""}` });
+      await loadWs();
+    } catch (error2) {
+      setWsFail(msgOf(error2));
+    } finally {
+      setWsBusy("");
+    }
+  }, [loadWs]);
+  const wsPull = useCallback(async () => {
+    const src = wsPkg.trim();
+    if (src === "") {
+      setWsFail("\u586B\u4E00\u4E2A zip / \u5DF2\u89E3\u538B\u76EE\u5F55\u7684\u7EDD\u5BF9\u8DEF\u5F84");
+      return;
+    }
+    setWsBusy("pull");
+    setWsFail("");
+    setWsNotice(null);
+    try {
+      const r = await postJson(withSession("/kharon/api/workspaces/pull"), { src, use: true });
+      setWsNotice({
+        tone: "ok",
+        text: `\u5DF2\u62C9\u5165\u5230 ${r.target || ""}\uFF08\u65B0\u5199 ${r.created ?? 0} \xB7 \u8DF3\u8FC7 ${r.skipped ?? 0}\uFF09${r.entry ? `\uFF0C\u767B\u8BB0\u4E3A ${r.entry.name}` : ""}\u3002${r.hint || ""}`
+      });
+      await loadWs();
+    } catch (error2) {
+      setWsFail(msgOf(error2));
+    } finally {
+      setWsBusy("");
+    }
+  }, [wsPkg, loadWs]);
+  const wsLaunch = useCallback(async () => {
+    const target = ws?.active || wsPath.trim();
+    if (target === "") {
+      setWsFail("\u5F53\u524D\u8FD8\u6CA1\u6709\u6D3B\u52A8\u5DE5\u4F5C\u533A\uFF1A\u5148\u767B\u8BB0/\u5207\u6362\u4E00\u4E2A");
+      return;
+    }
+    setWsBusy("launch");
+    setWsFail("");
+    setWsNotice(null);
+    try {
+      const r = await postJson(withSession("/kharon/api/workspaces/launch"), { target });
+      setWsLaunchUrl(r.url || "");
+      setWsNotice({
+        tone: "ok",
+        text: `\u5DF2\u5728\u65B0\u7AEF\u53E3\u6253\u5F00\uFF1A${r.url || ""}\uFF08${r.reused ? "\u590D\u7528\u5DF2\u6709\u5B9E\u4F8B" : `\u65B0\u5B9E\u4F8B pid ${r.pid}`}\uFF09`
+      });
+      if (r.url) window.open(r.url, "_blank", "noopener");
+    } catch (error2) {
+      setWsFail(msgOf(error2));
+    } finally {
+      setWsBusy("");
+    }
+  }, [ws?.active, wsPath]);
   const startExamples = useCallback(async () => {
     setExConfirm(false);
     setExBusy("init");
@@ -4411,6 +4488,83 @@ function KharonSettings(_props) {
               entry.path
             )) }) : /* @__PURE__ */ jsx("div", { className: "ks-card-sub", style: { marginTop: 8 }, children: "\u8FD8\u6CA1\u6709\u767B\u8BB0\u4EFB\u4F55\u5DE5\u4F5C\u533A\uFF1A\u5728\u4E0B\u9762\u9009\u4E00\u4E2A\u76EE\u5F55\u300C\u767B\u8BB0\u5E76\u5207\u6362\u300D\uFF0C\u6216\u76F4\u63A5\u300C\u5BFC\u5165\u793A\u4F8B\u300D\u3002" }),
             /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 10 }, children: [
+              /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", disabled: wsBusy !== "", onClick: () => {
+                void wsDiscover();
+              }, children: wsBusy === "scan" ? "\u626B\u63CF\u4E2D\u2026" : "\u626B\u63CF\u9644\u8FD1\u5DE5\u4F5C\u533A" }),
+              /* @__PURE__ */ jsx("span", { className: "ks-card-sub", children: "\u53EA\u8BA4 .west/config\uFF0C\u6700\u591A 3 \u5C42\uFF0C\u4E0D\u6539\u4EFB\u4F55\u4E1C\u897F" })
+            ] }),
+            wsCandidates.length > 0 ? /* @__PURE__ */ jsx("div", { style: { marginTop: 6 }, children: wsCandidates.map((candidate) => /* @__PURE__ */ jsxs(
+              "div",
+              {
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "6px 0",
+                  borderTop: "1px solid var(--ks-line, #e4e7ec)"
+                },
+                children: [
+                  /* @__PURE__ */ jsxs("div", { style: { flex: 1, minWidth: 0 }, children: [
+                    /* @__PURE__ */ jsxs("div", { children: [
+                      candidate.name || candidate.path.split(/[\\/]/).pop(),
+                      candidate.active ? " \xB7 \u5F53\u524D" : ""
+                    ] }),
+                    /* @__PURE__ */ jsx(
+                      "div",
+                      {
+                        className: "ks-mono",
+                        title: candidate.path,
+                        style: { opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+                        children: candidate.path
+                      }
+                    )
+                  ] }),
+                  /* @__PURE__ */ jsxs("span", { className: "ks-mono", style: { opacity: 0.7 }, children: [
+                    candidate.registered ? "\u5DF2\u767B\u8BB0" : "\u672A\u767B\u8BB0",
+                    ` \xB7 apps ${candidate.apps} \xB7 products ${candidate.products}`
+                  ] }),
+                  /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      className: "ks-btn",
+                      type: "button",
+                      disabled: wsBusy !== "" || candidate.active || candidate.registered,
+                      onClick: () => {
+                        void wsAddCandidate(candidate.path);
+                      },
+                      children: "\u767B\u8BB0\u5E76\u5207\u6362"
+                    }
+                  )
+                ]
+              },
+              candidate.path
+            )) }) : null,
+            /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 8 }, children: [
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  value: wsPkg,
+                  onChange: (e) => setWsPkg(e.target.value),
+                  placeholder: "\u6216 zip / \u76EE\u5F55\u7EDD\u5BF9\u8DEF\u5F84\uFF08D:\\pkg\\my-ws.zip\uFF09",
+                  spellCheck: false,
+                  style: {
+                    flex: 1,
+                    minWidth: 220,
+                    height: 28,
+                    padding: "0 8px",
+                    borderRadius: 6,
+                    border: "1px solid var(--ks-line, #d0d5dd)",
+                    background: "transparent",
+                    color: "inherit",
+                    font: "inherit"
+                  }
+                }
+              ),
+              /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", disabled: wsBusy !== "", onClick: () => {
+                void wsPull();
+              }, children: wsBusy === "pull" ? "\u62C9\u5165\u4E2D\u2026" : "\u62C9\u5165\u5E76\u5207\u6362" })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 10 }, children: [
               /* @__PURE__ */ jsx(
                 "input",
                 {
@@ -4447,7 +4601,10 @@ function KharonSettings(_props) {
                   onClick: () => setWsConfirm(true),
                   children: wsBusy === "init" ? "\u5199\u5165\u4E2D\u2026" : "\u5BFC\u5165\u793A\u4F8B\u2026"
                 }
-              )
+              ),
+              /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", disabled: wsBusy !== "", onClick: () => {
+                void wsLaunch();
+              }, children: wsBusy === "launch" ? "\u542F\u52A8\u4E2D\u2026" : "\u5728\u65B0\u7AEF\u53E3\u6253\u5F00" })
             ] }),
             wsConfirm ? /* @__PURE__ */ jsxs("div", { className: "ks-alert", style: { marginTop: 10 }, children: [
               /* @__PURE__ */ jsx("div", { children: "\u628A\u5B98\u65B9\u793A\u4F8B\u5DE5\u4F5C\u533A\uFF08applications/ kharon-boards/ elab-app-common/ kharon-manifest/\uFF09\u5199\u5230\uFF1A" }),
@@ -4462,7 +4619,8 @@ function KharonSettings(_props) {
               ] })
             ] }) : null,
             wsFail !== "" ? /* @__PURE__ */ jsx("div", { className: "ks-alert", style: { marginTop: 10 }, children: wsFail }) : null,
-            wsNotice ? /* @__PURE__ */ jsx("div", { className: "ks-notice", "data-tone": wsNotice.tone, children: wsNotice.text }) : null
+            wsNotice ? /* @__PURE__ */ jsx("div", { className: "ks-notice", "data-tone": wsNotice.tone, children: wsNotice.text }) : null,
+            wsLaunchUrl !== "" ? /* @__PURE__ */ jsx("a", { className: "ks-card-sub ks-mono", href: wsLaunchUrl, target: "_blank", rel: "noreferrer", children: wsLaunchUrl }) : null
           ] })
         ] }),
         /* @__PURE__ */ jsxs("section", { className: "ks-card", children: [

@@ -5,6 +5,29 @@
 
 ---
 
+## [1.1.1] — 2026-12-15
+
+1.1.0 的收尾：把「切换」做成**马上能用**，并把插件纳入 CI。
+
+### 新增
+
+- 工作区面板（Web + DSH）新增 **扫描附近工作区**（`/api/workspaces/discover`，有界只读）
+  与 **拉入 zip / 目录**（`/api/workspaces/pull`，只写不存在的文件）。
+- **在新端口打开**：`POST /api/workspaces/launch` 自动挑 8340–8399 空闲端口起一台独立驾驶舱，
+  同一工作区复用已有实例；MCP `kharon_workspace` 同步新增 `launch`。切换不再只有
+  "重启后生效"一条路。
+- 骨架新增 `kharon-manifest/workspace.yaml`（`name` / `entry.product` / `requires.west_revision`）；
+  `workspace init` 默认按目录名登记；新门禁 `workspace.manifest` 校验 `entry.product` 真实存在、
+  平台版本与 `west.yml` 同值。
+
+### 变更
+
+- CI 新增 `plugin` job：插件 `npm run check` / `npm test` / client 重建 + Web 构建，
+  插件改动不再裸奔。
+- 插件「缺平台包兜底」用例改为环境无关：平台包在场时 skip，真正的拒绝契约由 bridge 单测覆盖。
+
+---
+
 ## [1.1.0] — 2026-12-15
 
 工作区从「一个固定目录」变成**可切换、可分发**的对象：面板上选路径、导入示例，打包给别人，

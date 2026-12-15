@@ -44,7 +44,7 @@ cockpit daemon :8334
 | `kharon_debug` | 调试会话与断点（读动作只读） | 会话、寄存器、栈、断点 |
 | `kharon_matrix` | 多板矩阵 | `groups` |
 | `kharon_board` | 工作区树 / 模块 / 架构拓扑 | `tree`、`modules`、`arch` |
-| `kharon_workspace` | **整个工作区**：发现 / 登记 / 切换 / 导入 | `candidates`、`workspaces`、`restartRequired` |
+| `kharon_workspace` | **整个工作区**：发现 / 登记 / 切换 / 起独立实例 / 导入 | `candidates`、`workspaces`、`url`、`restartRequired` |
 
 推荐的 agent 调用顺序：
 
@@ -63,6 +63,7 @@ kharon_status
 kharon_workspace(action=discover, roots=[...])   # 有界扫描 .west/config，只读
   → kharon_workspace(action=inspect, path=...)
   → kharon_workspace(action=register, path=..., use=true)
+  → kharon_workspace(action=launch, target=...)  # 起独立实例，返回可直接打开的 url
   → 提示 restartRequired：换实例 / 重启后 daemon 才用新根（CLI 下一条命令即生效）
 ```
 
@@ -75,6 +76,8 @@ kharon_workspace(action=discover, roots=[...])   # 有界扫描 .west/config，�
   或解包，属 L3，`KHARON_MCP_REQUIRE_CONFIRM=1` 时必须带 `confirm=true`。
 - **切换 ≠ 当前 daemon 换根**：返回值里的 `restartRequired` 与 `hint` 就是提示；
   agent 要么按提示重启/换实例，要么继续用 CLI（下一条命令即生效）。
+- `launch` 会**起一台新进程**（端口自动挑 8340–8399，同一工作区复用已有实例），
+  返回 `url` 可直接交给用户打开；它不改变当前 daemon 的根。
 
 ## `kharon_ensure` 的边界
 

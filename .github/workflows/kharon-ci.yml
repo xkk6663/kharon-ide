@@ -54,3 +54,40 @@ jobs:
         env:
           PYTHONPATH: services
         run: python -m pytest tests -q
+
+  plugin:
+    # DSH 侧插件有自己的 142 条单测、client 契约与两个前端产物；以前 CI 只跑 Python，
+    # 插件改动等于裸奔（改了 client 源码不重建、写坏兜底路径都没人拦）。
+    # 不缓存 node_modules：仓库不提交 lock 文件，setup-node 的 npm 缓存需要 lock 才生效。
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install plugin deps
+        working-directory: packages/dsh-kharon-cockpit
+        run: npm install --no-audit --no-fund
+
+      - name: Plugin syntax + client contract
+        working-directory: packages/dsh-kharon-cockpit
+        run: npm run check
+
+      - name: Plugin unit tests
+        working-directory: packages/dsh-kharon-cockpit
+        run: npm test
+
+      - name: Rebuild client bundle
+        working-directory: packages/dsh-kharon-cockpit
+        run: npm run build
+
+      - name: Install web deps
+        working-directory: cockpit/web
+        run: npm install --no-audit --no-fund
+
+      - name: Build web
+        working-directory: cockpit/web
+        run: npm run build

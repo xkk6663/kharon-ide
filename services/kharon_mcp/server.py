@@ -667,6 +667,12 @@ def tool_workspace(client: CockpitClient, args: dict, action: str) -> dict:
         })
     if action == "switch":
         return client.post("/api/workspaces/active", {"target": _need(args, "target")})
+    if action == "launch":
+        # 起一台独立实例（新端口）——"切换"从"重启后生效"变成"马上能用"。
+        return client.post("/api/workspaces/launch", {
+            "target": _need(args, "target"),
+            "port": int(args.get("port") or 0),
+        })
     if action == "import":
         src = str(args.get("src") or "").strip()
         if src:
@@ -973,7 +979,8 @@ TOOLS: list[dict] = [
             "整个工作区（Zephyr workspace）的发现与切换："
             "action=discover 在给定根下找 .west/config（有界、只读，返回 apps/products/平台版本是否对齐）；"
             "list 看登记簿与当前根及来源；inspect 体检一个路径；"
-            "register 登记；switch 切当前指针；import 落官方示例骨架（path）或拉别人的工作区包（src）。"
+            "register 登记；switch 切当前指针；launch 给该工作区起一台独立实例（新端口，返回 url）；"
+            "import 落官方示例骨架（path）或拉别人的工作区包（src）。"
             "切换只改本机指针：CLI 下一条命令生效，运行中的 cockpit/daemon 需换实例或重启"
             "（返回值带 restartRequired）。discover/list/inspect 零副作用；"
             "register/switch 只写登记簿与指针；import 会落盘。【写 L2】"),
@@ -982,14 +989,16 @@ TOOLS: list[dict] = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["discover", "list", "inspect", "register", "switch", "import"],
+                    "enum": ["discover", "list", "inspect", "register", "switch", "launch", "import"],
                     "default": "list",
                 },
                 "path": {"type": "string", "description": "工作区目录（inspect/register/import）"},
                 "roots": {"description": "discover 的起始根：数组或 pathsep 分隔字符串；缺省为 IDE 根父目录 + ~/kharon-workspaces",
                           "anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
                 "depth": {"type": "integer", "minimum": 1, "maximum": 6, "default": 3},
-                "target": {"type": "string", "description": "switch 用：登记名或绝对路径"},
+                "target": {"type": "string", "description": "switch / launch 用：登记名或绝对路径"},
+                "port": {"type": "integer", "minimum": 0, "maximum": 65535,
+                         "description": "launch 用：指定端口（0 = 自动挑 8340–8399 空闲端口）"},
                 "name": {"type": "string", "description": "登记名（缺省取 workspace.yaml 的 name / 目录名）"},
                 "use": {"type": "boolean", "description": "register/import 时同时切换（默认 import 切换、register 不切）"},
                 "src": {"type": "string", "description": "import 用：zip 或已解压目录（给了 src 就走 pull）"},

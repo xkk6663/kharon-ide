@@ -174,7 +174,9 @@ def cmd_init(args) -> int:
     print(f"[kharon]   文件 {result['counts']['files']} · 新写 {result['created']} · "
           f"跳过（已存在）{result['skipped']} · 示例 {len(result['examples'])}")
     try:
-        entry = wsregistry.add(ide, dest, name=args.name or "")
+        # 落到新目录时默认用**目录名**登记：骨架自述的 name 是模板名，
+        # 照抄会让两份示例工作区在登记簿里重名。
+        entry = wsregistry.add(ide, dest, name=args.name or dest.name)
     except (FileNotFoundError, ValueError) as exc:
         print(f"[kharon] ! 已落盘但登记失败：{exc}", file=sys.stderr)
         return 1

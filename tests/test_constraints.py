@@ -32,6 +32,17 @@ projects:
   - {{name: hal_stm32, path: modules/hal/stm32, revision: {commit}}}
 """
 
+WORKSPACE_OK = """\
+schema_version: 1
+name: demo-ws
+description: demo workspace
+entry:
+  product: {product}
+  steps: doctor,build
+requires:
+  west_revision: {commit}
+"""
+
 APP_FILES = {
     "CMakeLists.txt": "find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})\nproject(demo)\n",
     "prj.conf": "CONFIG_PRINTK=y\n",
@@ -88,6 +99,8 @@ def _make_skeleton(root: Path, *, commit: str = "a" * 40,
         _write(app_dir / rel, text)
     _write(skel / "kharon-manifest" / "products" / "kharon" / f"{product or app}.yaml",
            PRODUCT_OK.format(name=product or app, family=family))
+    _write(skel / "kharon-manifest" / "workspace.yaml",
+           WORKSPACE_OK.format(product=product or app, commit=commit))
     return skel
 
 
@@ -106,7 +119,30 @@ def test_clean_fixture_passes():
         for app in mod.iter_apps(skel):
             violations += mod.check_app(app, skel)
         violations += mod.check_products(skel)
+        violations += mod.check_workspace_manifest(skel)
         assert violations == []
+
+
+def test_workspace_manifest_must_point_at_real_entry():
+    """自述清单写错 = 拉包的人与 agent 都被带偏，必须红。"""
+    mod = _load_module()
+    with tempfile.TemporaryDirectory() as td:
+        skel = _make_skeleton(Path(td))
+        assert mod.check_workspace_manifest(skel) == []
+
+        # entry.product 指到一个不存在的产品
+        _write(skel / "kharon-manifest" / "workspace.yaml",
+               WORKSPACE_OK.format(product="nope", commit="a" * 40))
+        assert "workspace.manifest" in _rules(mod.check_workspace_manifest(skel))
+
+        # 平台版本与 west.yml 不一致（两处必须同值）
+        _write(skel / "kharon-manifest" / "workspace.yaml",
+               WORKSPACE_OK.format(product="demo", commit="b" * 40))
+        assert "workspace.manifest" in _rules(mod.check_workspace_manifest(skel))
+
+        # 文件根本不存在
+        (skel / "kharon-manifest" / "workspace.yaml").unlink()
+        assert "workspace.manifest" in _rules(mod.check_workspace_manifest(skel))
 
 
 def test_tracked_artifacts_are_rejected():

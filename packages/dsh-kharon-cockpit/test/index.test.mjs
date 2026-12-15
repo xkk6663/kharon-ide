@@ -208,7 +208,11 @@ test('M2：会话根决定实例 —— 会话开在另一套环境时不复用�
   }
 })
 
-test('无 mcp-manager：兜底工具注册（懒加载平台包，缺包只记 warn 不崩）', async () => {
+test('无 mcp-manager：兜底工具注册（缺包只记 warn 不崩）', {
+  // npm 7+ 会自动装 peerDependencies（@deepseek-ai/dsh-tools），本机/CI 装了包时
+  // 这段"缺包"分支根本走不到 —— 那条契约由下面的 bridge 单测覆盖，这里只在真缺包时跑。
+  skip: await import('@deepseek-ai/dsh-tools').then(() => '平台包在场（peer 被自动安装），缺包分支见 bridge 单测').catch(() => false),
+}, async () => {
   const t = fakeCtx({ mcpManager: false })
   const ideRoot = makeIdeRoot()
   apply(t.ctx, { ideRoot })
@@ -218,6 +222,26 @@ test('无 mcp-manager：兜底工具注册（懒加载平台包，缺包只记 w
   await new Promise((r) => setTimeout(r, 50))
   assert.ok(t.warns.some((m) => /兜底工具注册失败/.test(m)), `应记 warn，实际：${JSON.stringify(t.warns)}`)
   assert.equal(t.routes.length, 2, '路由与桥互不影响（前缀 + 工具能力页）')
+})
+
+test('兜底注册被拒（平台包缺失）：warn 一次、不占工具面、桥状态不可用', async () => {
+  const { createBridge } = await import('../src/bridge.mjs')
+  const warns = []
+  const state = { bridge: null }
+  const bridge = createBridge({
+    state,
+    buildEntry: () => ({}),
+    registerFallback: () => Promise.reject(new Error("Cannot find package '@deepseek-ai/dsh-tools'")),
+    logger: { warn: (m) => warns.push(m) },
+  })
+
+  bridge.attach({ mcpManager: null })
+  await new Promise((r) => setTimeout(r, 30))
+
+  const snap = bridge.snapshot()
+  assert.equal(snap.fallback, false, '失败后不能假装有兜底工具')
+  assert.equal(snap.bridge.mode, 'unavailable')
+  assert.ok(warns.some((m) => /兜底工具注册失败/.test(m)), `应记 warn，实际：${JSON.stringify(warns)}`)
 })
 
 test('webServer 不在场：只少一条数据通道，桥与闸照常', () => {

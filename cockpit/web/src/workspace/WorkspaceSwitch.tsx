@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
-import { api, type WorkspaceEntry, type WorkspacesResponse } from "../api/client";
+import { api, type WorkspaceCandidate, type WorkspaceEntry, type WorkspacesResponse } from "../api/client";
 import { Button } from "../primitives/Button";
 import s from "./WorkspaceSwitch.module.css";
 
@@ -26,6 +26,9 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
+  const [scan, setScan] = useState<WorkspaceCandidate[] | null>(null);
+  const [pkg, setPkg] = useState("");
+  const [launchUrl, setLaunchUrl] = useState("");
 
   const load = useCallback(async () => {
     setErr("");
@@ -117,8 +120,81 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
     }
   }
 
-  async function removeEntry(entry: WorkspaceEntry) {
-    if (!window.confirm(`只移除登记，不删目录：\n${entry.path}\n继续？`)) return;
+  async function discover() {
+    setBusy("scan");
+    setErr("");
+    setNotice("");
+    try {
+      const r = await api.discoverWorkspaces();
+      setScan(r.candidates);
+      if (r.candidates.length === 0) setNotice(r.hint || "附近没发现带 .west/config 的工作区");
+    } catch (e) {
+      setErr(errmsg(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function addCandidate(candidate: WorkspaceCandidate) {
+    setBusy(`add:${candidate.path}`);
+    setErr("");
+    setNotice("");
+    try {
+      const r = await api.addWorkspace({ path: candidate.path, use: true });
+      setNotice(`已登记 ${r.entry?.name ?? ""} → ${candidate.path}，并设为当前工作区。\n重启驾驶舱后本页才会用新根。`);
+      await load();
+    } catch (e) {
+      setErr(errmsg(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function pullHere() {
+    const src = pkg.trim();
+    if (!src) {
+      setErr("填一个 zip / 已解压目录的绝对路径");
+      return;
+    }
+    setBusy("pull");
+    setErr("");
+    setNotice("");
+    try {
+      const r = await api.pullWorkspace({ src, use: true });
+      setNotice(
+        `已拉入到 ${r.target}（新写 ${r.created ?? 0} · 跳过 ${r.skipped ?? 0}）` +
+        (r.entry ? `，登记为 ${r.entry.name}` : "") +
+        "\n重启驾驶舱后本页才会用新根。",
+      );
+      await load();
+    } catch (e) {
+      setErr(errmsg(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function launch() {
+    const target = data?.active || path.trim();
+    if (!target) {
+      setErr("当前还没有活动工作区：先登记/切换一个");
+      return;
+    }
+    setBusy("launch");
+    setErr("");
+    try {
+      const r = await api.launchWorkspace(target);
+      setLaunchUrl(r.url);
+      setNotice(`已在新端口打开：${r.url}（${r.reused ? "复用已有实例" : `新实例 pid ${r.pid}`}）`);
+      window.open(r.url, "_blank", "noopener");
+    } catch (e) {
+      setErr(errmsg(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function removeEntry(entry: WorkspaceEntry) {    if (!window.confirm(`只移除登记，不删目录：\n${entry.path}\n继续？`)) return;
     setBusy(`remove:${entry.name}`);
     setErr("");
     try {
@@ -185,6 +261,40 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
+        <div className={s.form} style={{ marginTop: 8 }}>
+          <Button size="sm" variant="outline" disabled={busy !== ""} onClick={() => void discover()}>
+            {busy === "scan" ? "扫描中…" : "扫描附近工作区"}
+          </Button>
+          <span className={s.sub}>只认 .west/config，最多 3 层，不改任何东西</span>
+        </div>
+        {scan && scan.length > 0 ? (
+          <div className={s.list}>
+            {scan.map((candidate) => (
+              <div key={candidate.path} className={`${s.row} ${candidate.active ? s.rowActive : ""}`}>
+                <div className={s.grow}>
+                  <div className={s.name}>
+                    {candidate.name || candidate.path.split(/[\\/]/).pop()}
+                    {candidate.active ? " · 当前" : ""}
+                  </div>
+                  <div className={s.path} title={candidate.path}>{candidate.path}</div>
+                </div>
+                <span className={s.tags}>
+                  {candidate.registered ? "已登记" : "未登记"}
+                  {` · apps ${candidate.apps} · products ${candidate.products}`}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy !== "" || candidate.active || candidate.registered}
+                  onClick={() => void addCandidate(candidate)}
+                >
+                  登记并切换
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
         <label className={s.sub} htmlFor="ws-path">工作区目录（绝对路径）</label>
         <div className={s.form}>
           <input
@@ -208,12 +318,35 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
           />
         </div>
 
+        <label className={s.sub} htmlFor="ws-pkg">或拉入别人打包的工作区（zip / 目录绝对路径）</label>
+        <div className={s.form}>
+          <input
+            id="ws-pkg"
+            className={s.input}
+            value={pkg}
+            onChange={(e) => setPkg(e.currentTarget.value)}
+            placeholder="D:\\pkg\\my-ws.zip"
+            disabled={busy !== ""}
+          />
+          <Button size="sm" variant="outline" disabled={busy !== ""} onClick={() => void pullHere()}>
+            {busy === "pull" ? "拉入中…" : "拉入并切换"}
+          </Button>
+        </div>
+
         {err ? <div className={s.err}>{err}</div> : null}
         {notice ? <div className={s.ok}>{notice}</div> : null}
+        {launchUrl ? (
+          <a className={s.sub} href={launchUrl} target="_blank" rel="noreferrer">
+            {launchUrl}
+          </a>
+        ) : null}
 
         <div className={s.actions}>
           <Button size="sm" variant="outline" disabled={busy !== ""} onClick={onClose}>
             关闭
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy !== ""} onClick={() => void launch()}>
+            {busy === "launch" ? "启动中…" : "在新端口打开"}
           </Button>
           <Button size="sm" variant="toolbar" disabled={busy !== ""} onClick={() => void add(false)}>
             仅登记

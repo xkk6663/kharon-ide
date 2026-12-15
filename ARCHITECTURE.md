@@ -141,6 +141,7 @@ applications/<family>/<app>/ + products/kharon/<product>.yaml
 | `product.serial_baud` | `serial.baud == 115200` | 骨架 §4 |
 | `product.close_on` | `close_on` 非空、kind 合法，且不是启动横幅 | 骨架 C8、§4 |
 | `app.product_pairing` | 工程目录与产品 yaml 一对一，名字与 `root` 对齐 | 骨架 C5 |
+| `workspace.manifest` | 工作区自述齐全：`name`、`entry.product` 指向真实产品、`requires.west_revision` 与 `west.yml` 同值 | 工作区可分发、§2 |
 | `kernel.device_literal` | `services/**` 里不对具体板名 / 芯片包名开分支（AST 比较表达式级别） | I1、§6.2 |
 | `docs.relative_link` | 现行文档（索引 / 教程 / 约束 / 验收 / agent）的相对链接能解析 | 文档可导航 |
 

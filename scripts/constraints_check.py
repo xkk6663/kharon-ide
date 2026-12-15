@@ -13,6 +13,7 @@
   skeleton.layout           骨架必须含可重建的最小结构（I5 推论的「只带源文件」）
   west.single_platform      平台版本只钉一份，且 revision 与 commit 同值（I4）
   west.pinned_module        快照里的 pinned_modules 每项都有钉定 revision
+  workspace.manifest        工作区自述（name / entry.product / requires.west_revision）齐全且与清单一致
   app.four_files            一个工程 = 一个目录 + 四件套（骨架 C1）
   app.no_board_truth        APP 内不出现板级真相（骨架 C1/C3）
   app.portable_source       示例源码不碰板级设备树与 SoC 分支（骨架 C3/C7）
@@ -185,6 +186,64 @@ def check_skeleton_layout(skel: Path) -> list[dict]:
     ]
     return [_v("skeleton.layout", f"{SKELETON_REL}/{rel}", "骨架缺文件")
             for rel in required if not (skel / rel).is_file()]
+
+
+WORKSPACE_MANIFEST_REL = "kharon-manifest/workspace.yaml"
+
+
+def check_workspace_manifest(skel: Path) -> list[dict]:
+    """工作区自述：拉包的人与 agent 读的第一份文件，字段必须能指路。
+
+    判据（对应 ``workspace.yaml`` 注释里写的三件事）：
+      1. ``schema_version: 1`` / ``name`` 非空；
+      2. ``entry.product`` 指向真实存在的产品 yaml；
+      3. ``requires.west_revision`` 是 40 位 commit，且等于 ``west.yml`` 的 ``zephyr.commit``。
+    """
+    rel = f"{SKELETON_REL}/{WORKSPACE_MANIFEST_REL}"
+    path = skel / WORKSPACE_MANIFEST_REL
+    if not path.is_file():
+        return [_v("workspace.manifest", rel,
+                   "工作区缺自述清单（name / entry / requires）",
+                   "按骨架模板补一份；pack/pull 与面板都靠它指路")]
+    data, err = _yaml_or_error(path)
+    if err:
+        return [_v("workspace.manifest", rel, f"自述无法解析：{err}")]
+    out: list[dict] = []
+
+    if data.get("schema_version") != 1:
+        out.append(_v("workspace.manifest", rel,
+                      f"schema_version 应为 1，实际 {data.get('schema_version')!r}"))
+    if not str(data.get("name") or "").strip():
+        out.append(_v("workspace.manifest", rel, "缺 name（工作区登记名取它）"))
+
+    entry = data.get("entry") if isinstance(data.get("entry"), dict) else {}
+    product = str(entry.get("product") or "").strip()
+    if not product:
+        out.append(_v("workspace.manifest", rel,
+                      "缺 entry.product（拉下来第一条命令跑哪个工程）"))
+    elif not (skel / "kharon-manifest" / "products" / "kharon" / f"{product}.yaml").is_file():
+        out.append(_v("workspace.manifest", rel,
+                      f"entry.product={product!r} 在 products/kharon/ 下不存在",
+                      "改成确有的产品名，或补上产品 yaml"))
+
+    requires = data.get("requires") if isinstance(data.get("requires"), dict) else {}
+    revision = str(requires.get("west_revision") or "").strip()
+    if not HEX40.match(revision):
+        out.append(_v("workspace.manifest", rel,
+                      f"requires.west_revision={revision!r} 不是 40 位 commit",
+                      "与 kharon-manifest/west.yml 的 zephyr.commit 同值"))
+
+    west = skel / "kharon-manifest" / "west.yml"
+    if west.is_file():
+        west_data, west_err = _yaml_or_error(west)
+        commit = ""
+        if not west_err and isinstance(west_data.get("zephyr"), dict):
+            commit = str(west_data["zephyr"].get("commit") or "").strip()
+        if commit and revision and revision != commit:
+            out.append(_v("workspace.manifest", rel,
+                          f"requires.west_revision={revision[:12]}… 与 west.yml 的 commit={commit[:12]}… 不一致",
+                          "两处必须同值：一次升级只改这两个位置"))
+    return out
 
 
 def check_west(skel: Path) -> list[dict]:
@@ -480,6 +539,8 @@ def run(repo: Path, only: set[str] | None = None) -> dict:
         violations += check_skeleton_layout(skel)
     if wanted("west.single_platform") or wanted("west.pinned_module"):
         violations += check_west(skel)
+    if wanted("workspace.manifest"):
+        violations += check_workspace_manifest(skel)
     if wanted("app.four_files") or wanted("app.no_board_truth") or wanted("app.portable_source"):
         for app in iter_apps(skel):
             violations += [v for v in check_app(app, skel) if wanted(v["rule"])]

@@ -1,0 +1,13 @@
+# 工作区自述 —— 拉下这份工作区的人（和 agent）先读这里。
+#
+# 只写「这是什么、入口在哪、平台钉在哪」，**不写命令**：
+# 构建/烧录/串口的唯一事实源是 products/kharon/*.yaml，这里抄一份必然漂移。
+# 字段由 scripts/constraints_check.py 的 workspace.manifest 规则校验。
+schema_version: 1
+name: zephyr-workspace-exp
+description: Kharon 默认示例工作区：6 颗芯片各一个最小工程（F103 / F411 / G431 / NRF52840 / ESP32-S3 / ESP32-S3-1）
+entry:
+  product: hello_f411
+  steps: doctor,build
+requires:
+  west_revision: 25851fa15cdc2dc9c395807bce97fa81c46c10ee

@@ -210,6 +210,17 @@ interface WsEntry {
   products: number
 }
 
+interface WsCandidate extends WsEntry {
+  registered: boolean
+  registeredName?: string
+}
+
+interface WsDiscover {
+  ok?: boolean
+  candidates?: WsCandidate[]
+  hint?: string
+}
+
 interface WsBody {
   ok?: boolean
   active?: string
@@ -222,6 +233,10 @@ interface WsBody {
   examples?: string[]
   restartRequired?: boolean
   hint?: string
+  url?: string
+  port?: number
+  reused?: boolean
+  pid?: number
 }
 
 // ── 纯函数：取数 / 派生 ─────────────────────────────────────────────
@@ -465,6 +480,9 @@ export function KharonSettings(_props: KharonSettingsProps) {
   const [wsFail, setWsFail] = useState('')
   const [wsNotice, setWsNotice] = useState<Notice>(null)
   const [wsConfirm, setWsConfirm] = useState(false)
+  const [wsCandidates, setWsCandidates] = useState<WsCandidate[]>([])
+  const [wsPkg, setWsPkg] = useState('')
+  const [wsLaunchUrl, setWsLaunchUrl] = useState('')
 
   const load = useCallback(async (refresh = false) => {
     setLoading(true)
@@ -636,6 +654,93 @@ export function KharonSettings(_props: KharonSettingsProps) {
       setWsFail(`打不开系统目录选择框（${msgOf(error)}）—— 请手工输入绝对路径`)
     }
   }, [wsPath])
+
+  const wsDiscover = useCallback(async () => {
+    setWsBusy('scan')
+    setWsFail('')
+    setWsNotice(null)
+    try {
+      const r = await getJson<WsDiscover>(withSession('/kharon/api/workspaces/discover?depth=3'))
+      const list = r.candidates || []
+      setWsCandidates(list)
+      if (list.length === 0) setWsNotice({ tone: 'ok', text: r.hint || '附近没发现带 .west/config 的工作区' })
+    }
+    catch (error) {
+      setWsFail(msgOf(error))
+    }
+    finally {
+      setWsBusy('')
+    }
+  }, [])
+
+  const wsAddCandidate = useCallback(async (path: string) => {
+    setWsBusy(`add:${path}`)
+    setWsFail('')
+    setWsNotice(null)
+    try {
+      const r = await postJson<WsBody>(withSession('/kharon/api/workspaces'), { path, use: true })
+      setWsNotice({ tone: 'ok', text: `已登记 ${r.entry?.name || ''} → ${path}，并设为当前工作区。${r.hint || ''}` })
+      await loadWs()
+    }
+    catch (error) {
+      setWsFail(msgOf(error))
+    }
+    finally {
+      setWsBusy('')
+    }
+  }, [loadWs])
+
+  const wsPull = useCallback(async () => {
+    const src = wsPkg.trim()
+    if (src === '') {
+      setWsFail('填一个 zip / 已解压目录的绝对路径')
+      return
+    }
+    setWsBusy('pull')
+    setWsFail('')
+    setWsNotice(null)
+    try {
+      const r = await postJson<WsBody>(withSession('/kharon/api/workspaces/pull'), { src, use: true })
+      setWsNotice({
+        tone: 'ok',
+        text: `已拉入到 ${r.target || ''}（新写 ${r.created ?? 0} · 跳过 ${r.skipped ?? 0}）`
+          + `${r.entry ? `，登记为 ${r.entry.name}` : ''}。${r.hint || ''}`,
+      })
+      await loadWs()
+    }
+    catch (error) {
+      setWsFail(msgOf(error))
+    }
+    finally {
+      setWsBusy('')
+    }
+  }, [wsPkg, loadWs])
+
+  const wsLaunch = useCallback(async () => {
+    const target = ws?.active || wsPath.trim()
+    if (target === '') {
+      setWsFail('当前还没有活动工作区：先登记/切换一个')
+      return
+    }
+    setWsBusy('launch')
+    setWsFail('')
+    setWsNotice(null)
+    try {
+      const r = await postJson<WsBody>(withSession('/kharon/api/workspaces/launch'), { target })
+      setWsLaunchUrl(r.url || '')
+      setWsNotice({
+        tone: 'ok',
+        text: `已在新端口打开：${r.url || ''}（${r.reused ? '复用已有实例' : `新实例 pid ${r.pid}`}）`,
+      })
+      if (r.url) window.open(r.url, '_blank', 'noopener')
+    }
+    catch (error) {
+      setWsFail(msgOf(error))
+    }
+    finally {
+      setWsBusy('')
+    }
+  }, [ws?.active, wsPath])
 
   /**
    * 写入示例：POST 必须带 `confirm:true`（L2：往工作区写源码文件）。
@@ -1218,6 +1323,70 @@ export function KharonSettings(_props: KharonSettingsProps) {
           )}
 
           <div className="ks-actions" style={{ marginTop: 10 }}>
+            <button className="ks-btn" type="button" disabled={wsBusy !== ''} onClick={() => { void wsDiscover() }}>
+              {wsBusy === 'scan' ? '扫描中…' : '扫描附近工作区'}
+            </button>
+            <span className="ks-card-sub">只认 .west/config，最多 3 层，不改任何东西</span>
+          </div>
+
+          {wsCandidates.length > 0 ? (
+            <div style={{ marginTop: 6 }}>
+              {wsCandidates.map((candidate) => (
+                <div
+                  key={candidate.path}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    padding: '6px 0', borderTop: '1px solid var(--ks-line, #e4e7ec)',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div>
+                      {candidate.name || candidate.path.split(/[\\/]/).pop()}
+                      {candidate.active ? ' · 当前' : ''}
+                    </div>
+                    <div
+                      className="ks-mono"
+                      title={candidate.path}
+                      style={{ opacity: 0.7, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    >
+                      {candidate.path}
+                    </div>
+                  </div>
+                  <span className="ks-mono" style={{ opacity: 0.7 }}>
+                    {candidate.registered ? '已登记' : '未登记'}
+                    {` · apps ${candidate.apps} · products ${candidate.products}`}
+                  </span>
+                  <button
+                    className="ks-btn"
+                    type="button"
+                    disabled={wsBusy !== '' || candidate.active || candidate.registered}
+                    onClick={() => { void wsAddCandidate(candidate.path) }}
+                  >
+                    登记并切换
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="ks-actions" style={{ marginTop: 8 }}>
+            <input
+              value={wsPkg}
+              onChange={(e) => setWsPkg(e.target.value)}
+              placeholder="或 zip / 目录绝对路径（D:\pkg\my-ws.zip）"
+              spellCheck={false}
+              style={{
+                flex: 1, minWidth: 220, height: 28, padding: '0 8px', borderRadius: 6,
+                border: '1px solid var(--ks-line, #d0d5dd)', background: 'transparent',
+                color: 'inherit', font: 'inherit',
+              }}
+            />
+            <button className="ks-btn" type="button" disabled={wsBusy !== ''} onClick={() => { void wsPull() }}>
+              {wsBusy === 'pull' ? '拉入中…' : '拉入并切换'}
+            </button>
+          </div>
+
+          <div className="ks-actions" style={{ marginTop: 10 }}>
             <input
               value={wsPath}
               onChange={(e) => setWsPath(e.target.value)}
@@ -1244,6 +1413,9 @@ export function KharonSettings(_props: KharonSettingsProps) {
             >
               {wsBusy === 'init' ? '写入中…' : '导入示例…'}
             </button>
+            <button className="ks-btn" type="button" disabled={wsBusy !== ''} onClick={() => { void wsLaunch() }}>
+              {wsBusy === 'launch' ? '启动中…' : '在新端口打开'}
+            </button>
           </div>
 
           {wsConfirm ? (
@@ -1268,6 +1440,11 @@ export function KharonSettings(_props: KharonSettingsProps) {
           ) : null}
           {wsNotice ? (
             <div className="ks-notice" data-tone={wsNotice.tone}>{wsNotice.text}</div>
+          ) : null}
+          {wsLaunchUrl !== '' ? (
+            <a className="ks-card-sub ks-mono" href={wsLaunchUrl} target="_blank" rel="noreferrer">
+              {wsLaunchUrl}
+            </a>
           ) : null}
         </div>
       </section>

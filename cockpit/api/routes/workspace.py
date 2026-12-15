@@ -15,7 +15,11 @@ HTTP ICD"的唯一保证（生态私有的读口与写口已在 P4 删除，不�
 from __future__ import annotations
 
 import os
+import socket
+import subprocess
 import sys
+import time
+import urllib.request
 from collections import deque
 from pathlib import Path
 from urllib.parse import unquote
@@ -94,6 +98,8 @@ def handle_post(h, u, qs):
         return _remove_workspace(h)
     if u.path == "/api/workspaces/init":
         return _init_workspace(h)
+    if u.path == "/api/workspaces/launch":
+        return _launch_workspace(h)
     if u.path == "/api/workspaces/pull":
         return _pull_workspace(h)
     if u.path.startswith(_WORKSPACES):
@@ -329,7 +335,8 @@ def _init_workspace(h):
     if not result.get("ok"):
         return h._err(500, result.get("message") or "骨架不可用")
     try:
-        entry = reg.add(h.cfg.root, target, name=str(body.get("name") or ""))
+        # 与 CLI 同口径：新目录默认用目录名登记（骨架自述的 name 是模板名）
+        entry = reg.add(h.cfg.root, target, name=str(body.get("name") or target.name))
         if body.get("use", True):
             reg.set_active(h.cfg.root, entry["path"])
     except (FileNotFoundError, ValueError) as exc:
@@ -497,3 +504,106 @@ def _project_root(cfg, name: str) -> str:
     except ElabError:
         return ""
     return to_fwd(proj.get("root") or "")
+
+
+# ── 起一台新实例：让「切换」从"重启后生效"变成"马上能用" ──────────────
+_LANCHED: dict[str, dict] = {}
+_PORT_FIRST, _PORT_LAST = 8340, 8399
+
+
+def _port_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def _pick_port() -> int:
+    for port in range(_PORT_FIRST, _PORT_LAST + 1):
+        if _port_free(port):
+            return port
+    raise OSError(f"{_PORT_FIRST}-{_PORT_LAST} 没有空闲端口")
+
+
+def _ready(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/capabilities", timeout=1) as res:
+            return 200 <= res.status < 300
+    except Exception:                                  # noqa: BLE001 - 就绪探测只看通不通
+        return False
+
+
+def _launch_workspace(h):
+    """给某个工作区起一台独立驾驶舱（新端口），返回可直接打开的 URL。
+
+    ★ 为什么不在本进程换根：``Config`` 在启动时固化根，硬换会让 workspace_tree /
+      provider 注册 / run 登记簿处在半新半旧的状态。起新进程 = 干净的新实例。
+    """
+    reg = _registry_mod()
+    body = h._body()
+    if not isinstance(body, dict):
+        return h._err(400, "请求体必须是 JSON 对象")
+    target = str(body.get("target") or body.get("path") or "").strip()
+    if not target:
+        return h._err(400, "缺 target（登记名或工作区绝对路径）")
+    entry = reg.find(h.cfg.root, target)
+    if entry is None:
+        return h._err(404, f"没有找到工作区 {target!r}：先登记")
+    root = Path(entry["path"]).resolve()
+    if not root.is_dir():
+        return h._err(400, f"工作区目录不存在：{root}")
+
+    key = str(root).lower()
+    cached = _LANCHED.get(key)
+    if cached and _ready(cached["port"]):
+        return h._json({"ok": True, "url": cached["url"], "port": cached["port"],
+                        "target": str(root), "pid": cached["pid"], "reused": True})
+
+    try:
+        port = int(body.get("port") or 0) or _pick_port()
+    except (OSError, ValueError) as exc:
+        return h._err(500, str(exc))
+    if not _port_free(port):
+        return h._err(409, f"端口 {port} 已被占用：换一个 port，或先关掉占用它的进程")
+
+    ide_root = Path(h.cfg.root)
+    env = os.environ.copy()
+    # 本进程的根是旧工作区：必须剥掉这些变量，否则子进程仍按旧值解析。
+    for name in ("ZEPHYR_ROOT", "ELAB_ZEPHYR_ROOT", "WORKSPACE_ROOT"):
+        env.pop(name, None)
+    env["WORKSPACE_ROOTS"] = str(root)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(ide_root / "services")]
+        + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+    cmd = [sys.executable, "-m", "kharon", "cockpit", "--port", str(port)]
+    flags = 0
+    if os.name == "nt":
+        flags = 0x00000008 | 0x00000200                 # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    try:
+        proc = subprocess.Popen(                        # noqa: S603 - argv 固定，只有整数端口
+            cmd, cwd=str(ide_root), env=env,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags, close_fds=True)
+    except OSError as exc:
+        return h._err(500, f"起实例失败：{exc}")
+
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        if _ready(port):
+            url = f"http://127.0.0.1:{port}/"
+            _LANCHED[key] = {"port": port, "pid": proc.pid, "url": url}
+            return h._json({"ok": True, "url": url, "port": port,
+                            "target": str(root), "pid": proc.pid, "reused": False})
+        if proc.poll() is not None:
+            break
+        time.sleep(0.25)
+
+    try:
+        proc.terminate()
+    except OSError:
+        pass
+    return h._err(500, (
+        f"实例没在 20s 内就绪（端口 {port}）：手工跑 kharon cockpit --port {port} 看输出；"
+        "常见原因是该工作区还没 bootstrap（缺 zephyr/）"))

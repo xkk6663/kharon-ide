@@ -352,6 +352,10 @@ class McpContractTest(unittest.TestCase):
                         {"action": "switch", "target": "demo"})
         self.assertIn(("POST", "/api/workspaces/active"), self.client.calls)
 
+        server.dispatch(self.client, "kharon_workspace",
+                        {"action": "launch", "target": "demo"})
+        self.assertIn(("POST", "/api/workspaces/launch"), self.client.calls)
+
         self.client.calls.clear()
         self._call("kharon_workspace", {"action": "import", "path": "D:/new"})
         self.assertIn(("POST", "/api/workspaces/init"), self.client.calls)
@@ -370,6 +374,7 @@ class McpContractTest(unittest.TestCase):
         self.assertEqual(lvl({"action": "inspect"}), "L0")
         self.assertEqual(lvl({"action": "register"}), "L2")
         self.assertEqual(lvl({"action": "switch"}), "L2")
+        self.assertEqual(lvl({"action": "launch"}), "L2")
         self.assertEqual(lvl({"action": "import"}), "L3")
 
     def test_workspace_import_requires_confirm_when_gate_is_on(self):
