@@ -40,8 +40,13 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 .\kharon.cmd workspace use my-ws                   # 写 .kharon/active-workspace
 .\kharon.cmd workspace current                     # 当前根 + 它从哪来
 .\kharon.cmd workspace list                        # 已登记的全部工作区
+
+.\kharon.cmd workspace init D:\new-ws --use        # 落官方骨架（6 个示例）并切过去
+.\kharon.cmd workspace pack --out my-ws.zip        # 打包（白名单：只收源文件与清单）
+.\kharon.cmd workspace pull my-ws.zip --use        # 拉别人的工作区（只写不存在的文件）
 ```
 
+面板等价入口：Web 顶栏「工作区」、DSH 设置页「工作区」卡（选路径 / 浏览 / 导入示例 / 切换）。
 优先级：`WORKSPACE_ROOTS` > `WORKSPACE_ROOT` > `ZEPHYR_ROOT` > 指针 > 目录回落。
 已在跑的驾驶舱 / DSH 实例**不会**自动换根（根在进程启动时固化）：换实例或重启才生效。
 
@@ -68,7 +73,7 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 ## 4. 命令速查（真实存在的子命令）
 
 `kharon` 自有：`deps [--check]` · `bootstrap [--check|--full|--pinned|--learning|--dry-run|--write-local|--env|--sdk|--tools|--offline]` ·
-`examples [--check|--init [--dry-run]]` · `workspace [list|add|use|current|remove]` · `where` · `env [--out P]` · `adapt APP [--write]` ·
+`examples [--check|--init [--dry-run]]` · `workspace [list|add|use|current|remove|init|pack|pull]` · `where` · `env [--out P]` · `adapt APP [--write]` ·
 `cockpit [--port N]` · `mcp [--url URL]` · `chip ensure|scan|resolve|onboard`。
 
 转发给 `elab`：`list` · `doctor [-p <p>] [--deep] [--workspace]` · `ws [-p <p>|--app <dir>] [--modules]` ·

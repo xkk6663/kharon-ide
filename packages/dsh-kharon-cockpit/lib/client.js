@@ -3617,6 +3617,27 @@ async function getJson(path) {
   }
   return body;
 }
+async function postJson(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body ?? {})
+  });
+  const text = await res.text();
+  let parsed = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!res.ok) {
+    const record = parsed && typeof parsed === "object" ? parsed : {};
+    throw new Error(String(record.message || record.error || `HTTP ${res.status}`));
+  }
+  return parsed;
+}
 function flatten(nodes) {
   const out = [];
   const walk = (list) => {
@@ -3764,6 +3785,12 @@ function KharonSettings(_props) {
   const [exConfirm, setExConfirm] = useState(false);
   const [exFail, setExFail] = useState("");
   const [exNotice, setExNotice] = useState(null);
+  const [ws, setWs] = useState(null);
+  const [wsPath, setWsPath] = useState("");
+  const [wsBusy, setWsBusy] = useState("");
+  const [wsFail, setWsFail] = useState("");
+  const [wsNotice, setWsNotice] = useState(null);
+  const [wsConfirm, setWsConfirm] = useState(false);
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
     setError("");
@@ -3822,6 +3849,92 @@ function KharonSettings(_props) {
   useEffect(() => {
     void loadEx();
   }, [loadEx]);
+  const loadWs = useCallback(async () => {
+    try {
+      const body = await getJson(withSession("/kharon/api/workspaces"));
+      setWs(body);
+      setWsPath((prev) => prev || body.active || body.root || "");
+      setWsFail("");
+      return body;
+    } catch (error2) {
+      setWsFail(`\u8BFB\u5DE5\u4F5C\u533A\u767B\u8BB0\u7C3F\u5931\u8D25\uFF1A${msgOf(error2)}`);
+      return null;
+    }
+  }, []);
+  useEffect(() => {
+    void loadWs();
+  }, [loadWs]);
+  const wsUse = useCallback(async (target) => {
+    setWsBusy(`use:${target}`);
+    setWsFail("");
+    setWsNotice(null);
+    try {
+      const r = await postJson(withSession("/kharon/api/workspaces/active"), { target });
+      setWsNotice({ tone: "ok", text: `\u5DF2\u5207\u6362\u6307\u9488 \u2192 ${r.active || target}\u3002${r.hint || ""}` });
+      await loadWs();
+    } catch (error2) {
+      setWsFail(msgOf(error2));
+    } finally {
+      setWsBusy("");
+    }
+  }, [loadWs]);
+  const wsAdd = useCallback(async (use) => {
+    const path = wsPath.trim();
+    if (path === "") {
+      setWsFail("\u5148\u586B/\u9009\u4E00\u4E2A\u5DE5\u4F5C\u533A\u76EE\u5F55\uFF08\u7EDD\u5BF9\u8DEF\u5F84\uFF09");
+      return;
+    }
+    setWsBusy(use ? "add:use" : "add");
+    setWsFail("");
+    setWsNotice(null);
+    try {
+      const r = await postJson(withSession("/kharon/api/workspaces"), { path, use });
+      setWsNotice({
+        tone: "ok",
+        text: `\u5DF2\u767B\u8BB0 ${r.entry?.name || ""} \u2192 ${r.entry?.path || path}${use ? "\uFF0C\u5E76\u8BBE\u4E3A\u5F53\u524D\u5DE5\u4F5C\u533A" : ""}\u3002${r.hint || ""}`
+      });
+      await loadWs();
+    } catch (error2) {
+      setWsFail(msgOf(error2));
+    } finally {
+      setWsBusy("");
+    }
+  }, [wsPath, loadWs]);
+  const wsInit = useCallback(async () => {
+    const path = wsPath.trim();
+    if (path === "") {
+      setWsFail("\u5148\u586B/\u9009\u4E00\u4E2A\u76EE\u5F55\uFF0C\u793A\u4F8B\u4F1A\u5199\u5230\u8FD9\u4E2A\u76EE\u5F55");
+      return;
+    }
+    setWsBusy("init");
+    setWsFail("");
+    setWsNotice(null);
+    setWsConfirm(false);
+    try {
+      const r = await postJson(withSession("/kharon/api/workspaces/init"), { path, use: true });
+      setWsNotice({
+        tone: "ok",
+        text: `\u5DF2\u5199\u5165 ${r.created ?? 0} \u4E2A\u6587\u4EF6\uFF08\u8DF3\u8FC7 ${r.skipped ?? 0} \u4E2A\u5DF2\u5B58\u5728\uFF09\u5230 ${path}${r.examples?.length ? `\uFF1B\u793A\u4F8B\uFF1A${r.examples.join(" / ")}` : ""}\u3002${r.hint || ""}`
+      });
+      await loadWs();
+    } catch (error2) {
+      setWsFail(msgOf(error2));
+    } finally {
+      setWsBusy("");
+    }
+  }, [wsPath, loadWs]);
+  const wsBrowse = useCallback(async () => {
+    setWsFail("");
+    try {
+      const r = await postJson(
+        withSession("/kharon/api/pick-folder"),
+        { initial: wsPath }
+      );
+      if (r.path) setWsPath(r.path);
+    } catch (error2) {
+      setWsFail(`\u6253\u4E0D\u5F00\u7CFB\u7EDF\u76EE\u5F55\u9009\u62E9\u6846\uFF08${msgOf(error2)}\uFF09\u2014\u2014 \u8BF7\u624B\u5DE5\u8F93\u5165\u7EDD\u5BF9\u8DEF\u5F84`);
+    }
+  }, [wsPath]);
   const startExamples = useCallback(async () => {
     setExConfirm(false);
     setExBusy("init");
@@ -4223,6 +4336,133 @@ function KharonSettings(_props) {
               ] })
             ] }) : null,
             bootNotice ? /* @__PURE__ */ jsx("div", { className: "ks-notice", "data-tone": bootNotice.tone, children: bootNotice.text }) : null
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs("section", { className: "ks-card", children: [
+          /* @__PURE__ */ jsxs("div", { className: "ks-card-head", children: [
+            /* @__PURE__ */ jsxs("div", { children: [
+              /* @__PURE__ */ jsx("div", { className: "ks-card-title", children: "\u5DE5\u4F5C\u533A" }),
+              /* @__PURE__ */ jsxs("div", { className: "ks-card-sub", children: [
+                "\u767B\u8BB0\u5E76\u5207\u6362\u6574\u4E2A\u5DE5\u4F5C\u533A\uFF08applications/ + kharon-manifest/ \u7684\u90A3\u4E2A\u6839\uFF09\uFF0C\u4E5F\u53EF\u4EE5\u628A\u5B98\u65B9\u793A\u4F8B\u5BFC\u5165\u5230\u4EFB\u610F\u76EE\u5F55\u3002 \u5207\u6362\u53EA\u6539\u672C\u673A\u6307\u9488\uFF1ACLI \u4E0B\u4E00\u6761\u547D\u4EE4\u5373\u751F\u6548\uFF0C",
+                /* @__PURE__ */ jsx("b", { children: "\u672C\u9762\u677F\u8981\u91CD\u542F\u5185\u6838\u540E\u624D\u6362\u6839" })
+              ] })
+            ] }),
+            /* @__PURE__ */ jsx("div", { className: "ks-spacer" }),
+            /* @__PURE__ */ jsx(Badge, { tone: "ok", children: `${(ws?.workspaces || []).length} \u4E2A\u5DF2\u767B\u8BB0` }),
+            /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", disabled: wsBusy !== "", onClick: () => {
+              void loadWs();
+            }, children: "\u5237\u65B0" })
+          ] }),
+          /* @__PURE__ */ jsxs("div", { className: "ks-card-body", children: [
+            /* @__PURE__ */ jsxs("div", { className: "ks-facts", children: [
+              /* @__PURE__ */ jsxs("div", { className: "ks-fact", title: ws?.root || "", children: [
+                /* @__PURE__ */ jsx("div", { className: "ks-fact-label", children: "\u5F53\u524D\u6839" }),
+                /* @__PURE__ */ jsx("div", { className: "ks-fact-value ks-mono", children: ws?.root || "\u2014" })
+              ] }),
+              /* @__PURE__ */ jsxs("div", { className: "ks-fact", children: [
+                /* @__PURE__ */ jsx("div", { className: "ks-fact-label", children: "\u6765\u6E90" }),
+                /* @__PURE__ */ jsx("div", { className: "ks-fact-value", children: ws?.source === "registry:active-workspace" ? "\u767B\u8BB0\u7C3F\u6307\u9488" : ws?.source || "\u2014" })
+              ] })
+            ] }),
+            (ws?.workspaces || []).length > 0 ? /* @__PURE__ */ jsx("div", { style: { marginTop: 10 }, children: (ws?.workspaces || []).map((entry) => /* @__PURE__ */ jsxs(
+              "div",
+              {
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "6px 0",
+                  borderTop: "1px solid var(--ks-line, #e4e7ec)"
+                },
+                children: [
+                  /* @__PURE__ */ jsxs("div", { style: { flex: 1, minWidth: 0 }, children: [
+                    /* @__PURE__ */ jsxs("div", { children: [
+                      entry.name,
+                      entry.active ? " \xB7 \u5F53\u524D" : ""
+                    ] }),
+                    /* @__PURE__ */ jsx(
+                      "div",
+                      {
+                        className: "ks-mono",
+                        title: entry.path,
+                        style: { opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+                        children: entry.path
+                      }
+                    )
+                  ] }),
+                  /* @__PURE__ */ jsxs("span", { className: "ks-mono", style: { opacity: 0.7 }, children: [
+                    entry.exists ? entry.west ? "west" : "\u65E0 .west" : "\u76EE\u5F55\u4E0D\u5B58\u5728",
+                    ` \xB7 apps ${entry.apps} \xB7 products ${entry.products}`
+                  ] }),
+                  /* @__PURE__ */ jsx(
+                    "button",
+                    {
+                      className: "ks-btn",
+                      type: "button",
+                      disabled: wsBusy !== "" || !entry.exists || entry.active,
+                      onClick: () => {
+                        void wsUse(entry.name);
+                      },
+                      children: "\u5207\u6362"
+                    }
+                  )
+                ]
+              },
+              entry.path
+            )) }) : /* @__PURE__ */ jsx("div", { className: "ks-card-sub", style: { marginTop: 8 }, children: "\u8FD8\u6CA1\u6709\u767B\u8BB0\u4EFB\u4F55\u5DE5\u4F5C\u533A\uFF1A\u5728\u4E0B\u9762\u9009\u4E00\u4E2A\u76EE\u5F55\u300C\u767B\u8BB0\u5E76\u5207\u6362\u300D\uFF0C\u6216\u76F4\u63A5\u300C\u5BFC\u5165\u793A\u4F8B\u300D\u3002" }),
+            /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 10 }, children: [
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  value: wsPath,
+                  onChange: (e) => setWsPath(e.target.value),
+                  placeholder: "D:\\\\my-ws\uFF08\u7EDD\u5BF9\u8DEF\u5F84\uFF09",
+                  spellCheck: false,
+                  style: {
+                    flex: 1,
+                    minWidth: 220,
+                    height: 28,
+                    padding: "0 8px",
+                    borderRadius: 6,
+                    border: "1px solid var(--ks-line, #d0d5dd)",
+                    background: "transparent",
+                    color: "inherit",
+                    font: "inherit"
+                  }
+                }
+              ),
+              /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", disabled: wsBusy !== "", onClick: () => {
+                void wsBrowse();
+              }, children: "\u6D4F\u89C8\u2026" }),
+              /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", disabled: wsBusy !== "", onClick: () => {
+                void wsAdd(true);
+              }, children: "\u767B\u8BB0\u5E76\u5207\u6362" }),
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  className: "ks-btn",
+                  type: "button",
+                  "data-variant": "primary",
+                  disabled: wsBusy !== "",
+                  onClick: () => setWsConfirm(true),
+                  children: wsBusy === "init" ? "\u5199\u5165\u4E2D\u2026" : "\u5BFC\u5165\u793A\u4F8B\u2026"
+                }
+              )
+            ] }),
+            wsConfirm ? /* @__PURE__ */ jsxs("div", { className: "ks-alert", style: { marginTop: 10 }, children: [
+              /* @__PURE__ */ jsx("div", { children: "\u628A\u5B98\u65B9\u793A\u4F8B\u5DE5\u4F5C\u533A\uFF08applications/ kharon-boards/ elab-app-common/ kharon-manifest/\uFF09\u5199\u5230\uFF1A" }),
+              /* @__PURE__ */ jsx("div", { className: "ks-mono", children: wsPath || "\uFF08\u5148\u9009\u76EE\u5F55\uFF09" }),
+              /* @__PURE__ */ jsx("div", { children: "\xB7 \u53EA\u5199\u4E0D\u5B58\u5728\u7684\u6587\u4EF6\uFF0C\u5DF2\u6709\u5DE5\u7A0B\u4E00\u4E2A\u90FD\u4E0D\u52A8\uFF1B" }),
+              /* @__PURE__ */ jsx("div", { children: "\xB7 \u5199\u5B8C\u4F1A\u767B\u8BB0\u5E76\u8BBE\u4E3A\u5F53\u524D\u5DE5\u4F5C\u533A\uFF08CLI \u7ACB\u5373\u751F\u6548\uFF1B\u672C\u9762\u677F\u91CD\u542F\u5185\u6838\u540E\u624D\u6362\u6839\uFF09\u3002" }),
+              /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 8 }, children: [
+                /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", "data-variant": "danger", disabled: wsBusy !== "", onClick: () => {
+                  void wsInit();
+                }, children: "\u786E\u8BA4\u5199\u5165\uFF08L2\uFF09" }),
+                /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", onClick: () => setWsConfirm(false), children: "\u53D6\u6D88" })
+              ] })
+            ] }) : null,
+            wsFail !== "" ? /* @__PURE__ */ jsx("div", { className: "ks-alert", style: { marginTop: 10 }, children: wsFail }) : null,
+            wsNotice ? /* @__PURE__ */ jsx("div", { className: "ks-notice", "data-tone": wsNotice.tone, children: wsNotice.text }) : null
           ] })
         ] }),
         /* @__PURE__ */ jsxs("section", { className: "ks-card", children: [

@@ -28,7 +28,10 @@ def handle_post(h, u, qs) -> bool:
 
 
 def handle_delete(h, u, qs) -> bool:
-    return debug.handle_delete(h, u, qs) is not False
+    for fn in (debug.handle_delete, workspace.handle_delete):
+        if fn(h, u, qs) is not False:
+            return True
+    return False
 
 
 def static_fallback(h, path):

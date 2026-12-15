@@ -25,6 +25,7 @@ import { Pill } from "./primitives/Tag";
 import { Tooltip } from "./primitives/Tooltip";
 import { panesFor } from "./panes";
 import { WorkspaceTree } from "./workspace/WorkspaceTree";
+import { WorkspaceSwitch } from "./workspace/WorkspaceSwitch";
 import { IconAlert, IconChip, IconMoon, IconMonitor, IconSun, IconTerminal } from "./icons";
 import s from "./App.module.css";
 
@@ -86,6 +87,7 @@ export default function App() {
   const [conn, setConn] = useState<"idle" | "connecting" | "open" | "reconnecting" | "dead">("idle");
   /** 芯片适配包视图（市场 / 已安装；与 DSH 面板同形）。 */
   const [packsOpen, setPacksOpen] = useState(false);
+  const [wsOpen, setWsOpen] = useState(false);
   /** 窄屏（<820px）工程轨隐藏后，顶栏仍要能改名/移除当前工程。 */
   const [manageOpen, setManageOpen] = useState(false);
   const [manageName, setManageName] = useState("");
@@ -547,6 +549,9 @@ export default function App() {
       <Button size="sm" variant="outline" onClick={() => setView("tree")}>
         工作区树
       </Button>
+      <Button size="sm" variant="outline" onClick={() => setWsOpen(true)}>
+        工作区
+      </Button>
       <span className={s.brand}>elab cockpit</span>
       <Pill tone={conn === "open" ? "green" : conn === "idle" ? "neutral" : conn === "dead" ? "red" : "blue"}>
         {conn === "idle" ? "空闲"
@@ -693,6 +698,8 @@ export default function App() {
           onActivated={() => void loadAll(false)}
         />
       ) : null}
+
+      {wsOpen ? <WorkspaceSwitch onClose={() => setWsOpen(false)} /> : null}
 
       {manageOpen ? (
         <div className={s.manageOverlay} role="presentation"

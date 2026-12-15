@@ -58,6 +58,10 @@ def handle_get(h, path, qs):
                          in ("1", "true", "yes"),
             refresh=(qs.get("refresh") or ["0"])[0].lower() in ("1", "true", "yes"),
         ))
+    if path == "/api/workspaces":
+        return _list_workspaces(h)
+    if path == "/api/workspaces/check":
+        return _check_workspace(h, _first(qs, "path"))
     if path.startswith(_WORKSPACES):
         return _get_view(h, path, qs)
     if path == "/api/packs":
@@ -78,9 +82,196 @@ def handle_get(h, path, qs):
 
 
 def handle_post(h, u, qs):
+    if u.path == "/api/workspaces":
+        return _add_workspace(h)
+    if u.path == "/api/workspaces/active":
+        return _use_workspace(h)
+    if u.path == "/api/workspaces/remove":
+        return _remove_workspace(h)
+    if u.path == "/api/workspaces/init":
+        return _init_workspace(h)
+    if u.path == "/api/workspaces/pull":
+        return _pull_workspace(h)
     if u.path.startswith(_WORKSPACES):
         return _post_action(h, u.path, qs)
     return False
+
+
+def handle_delete(h, u, qs):
+    if u.path == "/api/workspaces/remove":
+        return _remove_workspace(h)
+    return False
+
+
+# ── 工作区登记簿（切换整个工作区） ──────────────────────────────
+# 与 `/api/workspace`（当前工作区事实）分工不同：这里管"这台机器上有哪些、
+# 现在用哪个"。判据全部落在 `.kharon/`（wsregistry），不复制一份到内存。
+def _registry_mod():
+    from elab.core import wsregistry
+
+    return wsregistry
+
+
+def _restart_hint() -> str:
+    return ("已在运行的驾驶舱/DSH 实例根在启动时固化：换实例或重启后生效")
+
+
+def _list_workspaces(h):
+    reg = _registry_mod()
+    resolved = reg.resolution(h.cfg.root)
+    active = reg.active(h.cfg.root)
+    rows = []
+    for entry in reg.entries(h.cfg.root):
+        info = reg.describe(entry.get("path") or "")
+        rows.append({
+            **info,
+            # 登记名优先：describe() 的 name 来自 workspace.yaml（可能为空）
+            "name": entry.get("name") or info["name"],
+            "path": entry.get("path"),
+            "active": bool(active) and info["path"].lower() == str(active).replace("\\", "/").lower(),
+        })
+    return h._json({
+        "ok": True,
+        "registry": str(reg.registry_path(h.cfg.root)),
+        "active": str(active) if active else "",
+        "source": resolved["source"],
+        "root": str(resolved["root"]),
+        "workspaces": rows,
+    })
+
+
+def _check_workspace(h, path: str):
+    reg = _registry_mod()
+    raw = str(path or "").strip()
+    if not raw:
+        return h._err(400, "缺 ?path=<工作区目录>")
+    target = Path(raw).expanduser()
+    return h._json({"ok": True, **reg.describe(target)})
+
+
+def _path_arg(body: dict) -> str:
+    return str(body.get("path") or "").strip()
+
+
+def _add_workspace(h):
+    reg = _registry_mod()
+    body = h._body()
+    if not isinstance(body, dict):
+        return h._err(400, "请求体必须是 JSON 对象")
+    raw = _path_arg(body)
+    target = Path(raw).expanduser()
+    if not raw or not target.is_absolute():
+        return h._err(400, "path 必须是绝对路径（浏览器拿不到就调 POST /api/pick-folder）")
+    try:
+        entry = reg.add(h.cfg.root, target, name=str(body.get("name") or ""))
+        if body.get("use"):
+            reg.set_active(h.cfg.root, entry["path"])
+    except (FileNotFoundError, ValueError) as exc:
+        return h._err(400, str(exc))
+    except OSError as exc:
+        return h._err(500, f"写登记簿失败（{h.cfg.root}）：{exc}")
+    return h._json({"ok": True, "entry": entry, "restartRequired": True,
+                    "hint": _restart_hint()})
+
+
+def _use_workspace(h):
+    reg = _registry_mod()
+    body = h._body()
+    if not isinstance(body, dict):
+        return h._err(400, "请求体必须是 JSON 对象")
+    target = str(body.get("target") or body.get("name") or "").strip()
+    if not target:
+        return h._err(400, "缺 target（登记名或工作区绝对路径）")
+    entry = reg.find(h.cfg.root, target)
+    if entry is None:
+        return h._err(404, f"没有找到工作区 {target!r}：先 POST /api/workspaces 登记")
+    try:
+        reg.set_active(h.cfg.root, entry["path"])
+    except (FileNotFoundError, ValueError) as exc:
+        return h._err(400, str(exc))
+    except OSError as exc:
+        return h._err(500, f"写指针失败：{exc}")
+    return h._json({"ok": True, "active": entry["path"], "entry": entry,
+                    "restartRequired": True, "hint": _restart_hint()})
+
+
+def _remove_workspace(h):
+    reg = _registry_mod()
+    body = h._body()
+    target = ""
+    if isinstance(body, dict):
+        target = str(body.get("target") or body.get("name") or "").strip()
+    if not target:
+        return h._err(400, "缺 target（登记名或工作区绝对路径）")
+    entry = reg.remove(h.cfg.root, target)
+    if entry is None:
+        return h._err(404, f"没有找到工作区 {target!r}")
+    return h._json({"ok": True, "removed": entry,
+                    "active": str(reg.active(h.cfg.root) or ""),
+                    "restartRequired": True, "hint": _restart_hint()})
+
+
+def _init_workspace(h):
+    """把官方骨架写到指定目录（导入示例工作区），只补缺、不覆盖。"""
+    reg = _registry_mod()
+    from kharon import examples
+
+    body = h._body()
+    if not isinstance(body, dict):
+        return h._err(400, "请求体必须是 JSON 对象")
+    raw = _path_arg(body)
+    target = Path(raw).expanduser()
+    if not raw or not target.is_absolute():
+        return h._err(400, "path 必须是绝对路径")
+    result = examples.apply(target)
+    if not result.get("ok"):
+        return h._err(500, result.get("message") or "骨架不可用")
+    try:
+        entry = reg.add(h.cfg.root, target, name=str(body.get("name") or ""))
+        if body.get("use", True):
+            reg.set_active(h.cfg.root, entry["path"])
+    except (FileNotFoundError, ValueError) as exc:
+        return h._err(400, str(exc))
+    except OSError as exc:
+        return h._err(500, f"写登记簿失败：{exc}")
+    return h._json({
+        "ok": True,
+        "target": result["target"],
+        "created": result["created"],
+        "skipped": result["skipped"],
+        "examples": [e["product"] for e in result["examples"]],
+        "entry": entry,
+        "restartRequired": True,
+        "hint": _restart_hint(),
+    })
+
+
+def _pull_workspace(h):
+    """拉 zip / 目录到指定落点（只写不存在的文件），并登记。"""
+    reg = _registry_mod()
+    from kharon import wspack
+
+    body = h._body()
+    if not isinstance(body, dict):
+        return h._err(400, "请求体必须是 JSON 对象")
+    src = str(body.get("src") or "").strip()
+    if not src or not Path(src).expanduser().is_absolute():
+        return h._err(400, "src 必须是绝对路径（zip 或已解压目录）")
+    name = str(body.get("name") or "").strip()
+    dest_raw = str(body.get("to") or "").strip()
+    dest = (Path(dest_raw).expanduser() if dest_raw
+            else (Path(h.cfg.root).parent / (name or Path(src).stem)))
+    try:
+        info = wspack.pull(src, dest, overwrite=bool(body.get("overwrite")))
+        entry = reg.add(h.cfg.root, dest, name=name or info.get("name") or "")
+        if body.get("use"):
+            reg.set_active(h.cfg.root, entry["path"])
+    except (FileNotFoundError, ValueError) as exc:
+        return h._err(400, str(exc))
+    except OSError as exc:
+        return h._err(500, f"拉取失败：{exc}")
+    return h._json({"ok": True, **info, "entry": entry,
+                    "restartRequired": True, "hint": _restart_hint()})
 
 
 # ── GET /api/workspaces/{id}/views/{view} ───────────────────────

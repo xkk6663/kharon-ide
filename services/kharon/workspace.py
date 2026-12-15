@@ -13,15 +13,19 @@
     kharon workspace use my-ws
     kharon workspace current [--json]
     kharon workspace remove my-ws
+    kharon workspace init D:\\new-ws [--use]
+    kharon workspace pack [--root R] [--out my-ws.zip]
+    kharon workspace pull my-ws.zip [--to D:\\my-ws] [--use]
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from elab.core import wsregistry
-from kharon import roots
+from kharon import roots, wspack
 
 
 def _ide_root():
@@ -155,6 +159,87 @@ def cmd_remove(args) -> int:
     return 0
 
 
+def cmd_init(args) -> int:
+    """把官方骨架写到指定目录（导入示例工作区），只补缺、不覆盖。"""
+    from kharon import examples
+
+    ide = _ide_root()
+    dest = Path(args.path).expanduser().resolve()
+    result = examples.apply(dest)
+    if not result.get("ok"):
+        print(f"[kharon] ✗ {result.get('message') or '骨架不可用'}", file=sys.stderr)
+        print(f"[kharon]   {result.get('hint') or ''}", file=sys.stderr)
+        return 2
+    print(f"[kharon] ✓ 已写入示例工作区：{result['target']}")
+    print(f"[kharon]   文件 {result['counts']['files']} · 新写 {result['created']} · "
+          f"跳过（已存在）{result['skipped']} · 示例 {len(result['examples'])}")
+    try:
+        entry = wsregistry.add(ide, dest, name=args.name or "")
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[kharon] ! 已落盘但登记失败：{exc}", file=sys.stderr)
+        return 1
+    if args.use:
+        wsregistry.set_active(ide, entry["path"])
+        print(f"[kharon] ✓ 当前工作区 → {entry['path']}")
+    product = (result["examples"][0]["product"] if result["examples"] else "")
+    print(f"[kharon] 下一步：kharon bootstrap --check"
+          + (f" && kharon run -p {product} --steps doctor,build" if product else ""))
+    return 0
+
+
+def cmd_pack(args) -> int:
+    """把当前（或指定）工作区打成 zip：白名单 + 只要源文件。"""
+    ide = _ide_root()
+    root = Path(args.root).expanduser().resolve() if args.root else wsregistry.resolution(ide)["root"]
+    try:
+        info = wspack.pack(root, args.out or None)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[kharon] ✗ {exc}", file=sys.stderr)
+        return 1
+    print(f"[kharon] ✓ 已打包 {info['files']} 个文件 → {info['zip']}（{info['bytes'] / 1024:.1f} KiB）")
+    if info["generatedManifest"]:
+        print("[kharon] ! 源里没有 kharon-manifest/workspace.yaml：已只往包里生成一份（未回写你的工作区）")
+    if info.get("westRevision"):
+        print(f"[kharon]   平台版本要求：{info['westRevision']}")
+    print("[kharon] 分发：zip 发给对方 → kharon workspace pull <zip> --use；"
+          "或用 git 推自己的仓（工作区不入发布仓，但可以有自己的仓）")
+    return 0
+
+
+def cmd_pull(args) -> int:
+    """拉别人的工作区：只写不存在的文件，版本不一致只告警不静默升级。"""
+    ide = _ide_root()
+    src = Path(args.src).expanduser().resolve()
+    name = args.name or (src.stem if src.suffix.lower() == ".zip" else src.name)
+    dest = Path(args.to).expanduser().resolve() if args.to else (ide.parent / name)
+    try:
+        info = wspack.pull(src, dest, overwrite=args.overwrite)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[kharon] ✗ {exc}", file=sys.stderr)
+        return 1
+    print(f"[kharon] ✓ 已拉到 {info['target']}（新写 {info['created']} · 跳过 {info['skipped']}）")
+    try:
+        entry = wsregistry.add(ide, dest, name=args.name or info.get("name") or "")
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"[kharon] ! 登记失败：{exc}", file=sys.stderr)
+        return 1
+    print(f"[kharon] ✓ 已登记工作区 {entry['name']} → {entry['path']}")
+    want = str(info.get("westRevision") or "")
+    have = wspack.platform_revision(ide)
+    if want and have and want != have:
+        print(f"[kharon] ! 平台版本不一致：包要 {want[:12]}…，本机 manifest 是 {have[:12]}…")
+        print("[kharon]   对齐：kharon bootstrap --pinned（或按包的 west.yml 手工钉）")
+    if args.use:
+        wsregistry.set_active(ide, entry["path"])
+        print(f"[kharon] ✓ 当前工作区 → {entry['path']}")
+    if info.get("entry"):
+        print(f"[kharon] 下一步：kharon run -p {info['entry']} --steps doctor,build --dry-run")
+    else:
+        print("[kharon] 下一步：kharon workspace use {0}；kharon list 看工程".format(entry["name"]))
+    print("[kharon] ! 已经在跑的驾驶舱与 DSH 实例需要换实例或重启才会用新根")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="kharon workspace",
@@ -182,6 +267,25 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("remove", help="移除登记（若正是当前工作区，指针一并作废）")
     sp.add_argument("target", help="登记名或目录路径")
     sp.set_defaults(fn=cmd_remove)
+
+    sp = sub.add_parser("init", help="把官方骨架（6 个示例）写到指定目录并登记")
+    sp.add_argument("path", help="工作区落点目录（不存在会自动建；已有文件一律跳过）")
+    sp.add_argument("--name", help="登记名（默认取目录名）")
+    sp.add_argument("--use", action="store_true", help="写完立即切过去")
+    sp.set_defaults(fn=cmd_init)
+
+    sp = sub.add_parser("pack", help="打包工作区（白名单，只收源文件与清单）")
+    sp.add_argument("--root", help="要打包的工作区（默认当前活动工作区）")
+    sp.add_argument("--out", help="输出 zip 路径（默认 ./<目录名>.zip）")
+    sp.set_defaults(fn=cmd_pack)
+
+    sp = sub.add_parser("pull", help="拉入别人打包的工作区（只写不存在的文件）")
+    sp.add_argument("src", help="zip 或已解压的目录")
+    sp.add_argument("--to", help="落点目录（默认 IDE 根的兄弟目录/<名字>）")
+    sp.add_argument("--name", help="登记名（默认取包内 workspace.yaml 的 name）")
+    sp.add_argument("--use", action="store_true", help="拉完立即切过去")
+    sp.add_argument("--overwrite", action="store_true", help="覆盖已存在的文件（默认跳过）")
+    sp.set_defaults(fn=cmd_pull)
 
     args = ap.parse_args(argv)
     return args.fn(args)

@@ -184,9 +184,61 @@ export interface FpNode {
   children?: FpNode[];
 }
 
+/** 工作区登记簿里的一条（切换整个工作区的输入）。 */
+export interface WorkspaceEntry {
+  name: string;
+  path: string;
+  active?: boolean;
+  exists: boolean;
+  west: boolean;
+  apps: number;
+  products: number;
+  description?: string;
+}
+
+export interface WorkspacesResponse {
+  ok: boolean;
+  registry: string;
+  active: string;
+  /** 当前根从哪来：env:WORKSPACE_ROOTS / registry:active-workspace / fallback … */
+  source: string;
+  root: string;
+  workspaces: WorkspaceEntry[];
+}
+
+export interface WorkspaceOpResponse {
+  ok: boolean;
+  entry?: WorkspaceEntry;
+  active?: string;
+  target?: string;
+  created?: number;
+  skipped?: number;
+  examples?: string[];
+  restartRequired?: boolean;
+  hint?: string;
+}
+
 export const api = {
-  capabilities: () => req<Capabilities>("/api/capabilities"),
-  projects: () => req<ProjectsResponse>("/api/projects"),
+  capabilities: () => req<Capabilities>("/api/capabilities"),  projects: () => req<ProjectsResponse>("/api/projects"),
+  /** 工作区登记簿：这台机器上有哪些工作区、现在用哪个（切换整个工作区）。 */
+  workspaces: () => req<WorkspacesResponse>("/api/workspaces"),
+  /** 只读预览：这个路径能不能当工作区（west / 工程数 / 产品数）。 */
+  checkWorkspace: (path: string) =>
+    req<WorkspaceEntry & { ok: boolean }>(
+      `/api/workspaces/check?path=${encodeURIComponent(path)}`),
+  /** 登记一个工作区；`use=true` 时同时切换（当前进程仍需重启才换根）。 */
+  addWorkspace: (body: { path: string; name?: string; use?: boolean }) =>
+    post<WorkspaceOpResponse>("/api/workspaces", body),
+  useWorkspace: (target: string) =>
+    post<WorkspaceOpResponse>("/api/workspaces/active", { target }),
+  removeWorkspace: (target: string) =>
+    post<WorkspaceOpResponse>("/api/workspaces/remove", { target }),
+  /** 把官方骨架（6 个示例）写到指定目录：只补缺、不覆盖。 */
+  initWorkspace: (body: { path: string; name?: string; use?: boolean }) =>
+    post<WorkspaceOpResponse>("/api/workspaces/init", body, TIMEOUT_PULL_MS),
+  /** 拉入别人打包的工作区（zip 或目录），只写不存在的文件。 */
+  pullWorkspace: (body: { src: string; to?: string; name?: string; use?: boolean }) =>
+    post<WorkspaceOpResponse>("/api/workspaces/pull", body, TIMEOUT_PULL_MS),
   /** Board / APP / Product 拓扑（只读；板级真相与 APP 归属的驾驶舱事实源） */
   architecture: () => req<ArchitectureResponse>("/api/architecture"),
   /** 首屏全屏工作区树：内核 / 板级 / 产品 / 依赖 / 工具链版本 / 芯片包 */

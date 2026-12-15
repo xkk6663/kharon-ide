@@ -60,6 +60,8 @@ export const GET_ALLOW = new Set([
   'serial/widgets',
   'workspace',
   'workspace/tree',
+  // 工作区登记簿（切换整个工作区 / 导入示例到指定路径）；`workspaces/{id}/…` 走前缀
+  'workspaces',
 ])
 
 /**
@@ -130,6 +132,8 @@ export const POST_ALLOW = new Set([
   'workspace/modules/pull',
   // 工作区树里「缺失工具链」的安装入口（202 + 用 pkg/job 轮询）
   'workspace/tools/install',
+  // 工作区登记簿写口：登记 / 切换指针 / 导入示例 / 拉包 / 移除（全部有副作用）
+  'workspaces',
 ])
 
 /** DELETE：只有「关闭调试会话」一个合法端点。 */

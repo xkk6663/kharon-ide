@@ -16,10 +16,13 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /** IDE 根的判据：内核自己就是靠 `parents[3]` 定位到它的。 */
 const IDE_MARKER = path.join('services', 'elab', 'core', 'config.py')
 const WORKSPACE_MARKER = path.join('.west', 'config')
+/** 插件包根：骨架随包发布，装在 node_modules 时 IDE 根下没有它。 */
+const PKG_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
 const STDERR_TAIL_LINES = 20
 const READY_TIMEOUT_MS = 20_000
@@ -169,6 +172,10 @@ export function createKernelHost(opts) {
     // 通用契约：候选工作区根用 `path.delimiter` 分隔（只有一个也照样是这个形状），
     // 内核侧 `WORKSPACE_ROOTS` 优先于任何单一根。宿主不再替 provider 指定生态根。
     if (workspaceRoot) env.WORKSPACE_ROOTS = workspaceRoot
+    // 骨架路径显式给内核：`kharon workspace init` / 面板「导入示例」都靠它，
+    // 插件装在 node_modules 时 IDE 根下并没有 zephyr-workspace-exp。
+    const templateDir = path.join(PKG_ROOT, 'zephyr-workspace-exp')
+    if (fs.existsSync(templateDir)) env.KHARON_WORKSPACE_TEMPLATE = templateDir
     env.ELAB_HOST = env.ELAB_HOST || 'kharon'
     env.PYTHONIOENCODING = 'utf-8'
     env.PYTHONUNBUFFERED = '1'

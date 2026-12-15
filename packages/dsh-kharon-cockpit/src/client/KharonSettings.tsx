@@ -198,6 +198,32 @@ interface ExBody {
 
 type Notice = { tone: 'ok' | 'fail', text: string } | null
 
+// ── 工作区登记簿（切换整个工作区） ──────────────────────────────────
+
+interface WsEntry {
+  name: string
+  path: string
+  active?: boolean
+  exists: boolean
+  west: boolean
+  apps: number
+  products: number
+}
+
+interface WsBody {
+  ok?: boolean
+  active?: string
+  source?: string
+  root?: string
+  workspaces?: WsEntry[]
+  entry?: WsEntry
+  created?: number
+  skipped?: number
+  examples?: string[]
+  restartRequired?: boolean
+  hint?: string
+}
+
 // ── 纯函数：取数 / 派生 ─────────────────────────────────────────────
 
 function msgOf(error: unknown): string {
@@ -222,6 +248,29 @@ async function getJson<T>(path: string): Promise<T> {
     throw new Error(String(detail))
   }
   return body as T
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
+  const text = await res.text()
+  let parsed: unknown = null
+  if (text) {
+    try {
+      parsed = JSON.parse(text)
+    }
+    catch {
+      parsed = null
+    }
+  }
+  if (!res.ok) {
+    const record = parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {}
+    throw new Error(String(record.message || record.error || `HTTP ${res.status}`))
+  }
+  return parsed as T
 }
 
 function flatten(nodes: TreeNode[] | undefined): TreeNode[] {
@@ -409,6 +458,14 @@ export function KharonSettings(_props: KharonSettingsProps) {
   const [exFail, setExFail] = useState('')
   const [exNotice, setExNotice] = useState<Notice>(null)
 
+  // ── 工作区登记簿（切换整个工作区；`/kharon/api/workspaces` 转发内核） ────
+  const [ws, setWs] = useState<WsBody | null>(null)
+  const [wsPath, setWsPath] = useState('')
+  const [wsBusy, setWsBusy] = useState('')
+  const [wsFail, setWsFail] = useState('')
+  const [wsNotice, setWsNotice] = useState<Notice>(null)
+  const [wsConfirm, setWsConfirm] = useState(false)
+
   const load = useCallback(async (refresh = false) => {
     setLoading(true)
     setError('')
@@ -478,6 +535,107 @@ export function KharonSettings(_props: KharonSettingsProps) {
   useEffect(() => {
     void loadEx()
   }, [loadEx])
+
+  // ── 工作区登记簿：列表 / 切换 / 导入示例到任意路径 ──────────────────────
+  const loadWs = useCallback(async () => {
+    try {
+      const body = await getJson<WsBody>(withSession('/kharon/api/workspaces'))
+      setWs(body)
+      setWsPath((prev) => prev || body.active || body.root || '')
+      setWsFail('')
+      return body
+    }
+    catch (error) {
+      setWsFail(`读工作区登记簿失败：${msgOf(error)}`)
+      return null
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadWs()
+  }, [loadWs])
+
+  const wsUse = useCallback(async (target: string) => {
+    setWsBusy(`use:${target}`)
+    setWsFail('')
+    setWsNotice(null)
+    try {
+      const r = await postJson<WsBody>(withSession('/kharon/api/workspaces/active'), { target })
+      setWsNotice({ tone: 'ok', text: `已切换指针 → ${r.active || target}。${r.hint || ''}` })
+      await loadWs()
+    }
+    catch (error) {
+      setWsFail(msgOf(error))
+    }
+    finally {
+      setWsBusy('')
+    }
+  }, [loadWs])
+
+  const wsAdd = useCallback(async (use: boolean) => {
+    const path = wsPath.trim()
+    if (path === '') {
+      setWsFail('先填/选一个工作区目录（绝对路径）')
+      return
+    }
+    setWsBusy(use ? 'add:use' : 'add')
+    setWsFail('')
+    setWsNotice(null)
+    try {
+      const r = await postJson<WsBody>(withSession('/kharon/api/workspaces'), { path, use })
+      setWsNotice({
+        tone: 'ok',
+        text: `已登记 ${r.entry?.name || ''} → ${r.entry?.path || path}`
+          + `${use ? '，并设为当前工作区' : ''}。${r.hint || ''}`,
+      })
+      await loadWs()
+    }
+    catch (error) {
+      setWsFail(msgOf(error))
+    }
+    finally {
+      setWsBusy('')
+    }
+  }, [wsPath, loadWs])
+
+  const wsInit = useCallback(async () => {
+    const path = wsPath.trim()
+    if (path === '') {
+      setWsFail('先填/选一个目录，示例会写到这个目录')
+      return
+    }
+    setWsBusy('init')
+    setWsFail('')
+    setWsNotice(null)
+    setWsConfirm(false)
+    try {
+      const r = await postJson<WsBody>(withSession('/kharon/api/workspaces/init'), { path, use: true })
+      setWsNotice({
+        tone: 'ok',
+        text: `已写入 ${r.created ?? 0} 个文件（跳过 ${r.skipped ?? 0} 个已存在）到 ${path}`
+          + `${r.examples?.length ? `；示例：${r.examples.join(' / ')}` : ''}。${r.hint || ''}`,
+      })
+      await loadWs()
+    }
+    catch (error) {
+      setWsFail(msgOf(error))
+    }
+    finally {
+      setWsBusy('')
+    }
+  }, [wsPath, loadWs])
+
+  const wsBrowse = useCallback(async () => {
+    setWsFail('')
+    try {
+      const r = await postJson<{ path?: string, cancelled?: boolean }>(
+        withSession('/kharon/api/pick-folder'), { initial: wsPath })
+      if (r.path) setWsPath(r.path)
+    }
+    catch (error) {
+      setWsFail(`打不开系统目录选择框（${msgOf(error)}）—— 请手工输入绝对路径`)
+    }
+  }, [wsPath])
 
   /**
    * 写入示例：POST 必须带 `confirm:true`（L2：往工作区写源码文件）。
@@ -984,6 +1142,132 @@ export function KharonSettings(_props: KharonSettingsProps) {
 
           {bootNotice ? (
             <div className="ks-notice" data-tone={bootNotice.tone}>{bootNotice.text}</div>
+          ) : null}
+        </div>
+      </section>
+
+      {/* ⓪ 工作区：登记 / 切换整根 + 把官方示例导入到任意路径（`.kharon/workspaces.json`） */}
+      <section className="ks-card">
+        <div className="ks-card-head">
+          <div>
+            <div className="ks-card-title">工作区</div>
+            <div className="ks-card-sub">
+              登记并切换整个工作区（applications/ + kharon-manifest/ 的那个根），也可以把官方示例导入到任意目录。
+              切换只改本机指针：CLI 下一条命令即生效，<b>本面板要重启内核后才换根</b>
+            </div>
+          </div>
+          <div className="ks-spacer" />
+          <Badge tone="ok">{`${(ws?.workspaces || []).length} 个已登记`}</Badge>
+          <button className="ks-btn" type="button" disabled={wsBusy !== ''} onClick={() => { void loadWs() }}>
+            刷新
+          </button>
+        </div>
+        <div className="ks-card-body">
+          <div className="ks-facts">
+            <div className="ks-fact" title={ws?.root || ''}>
+              <div className="ks-fact-label">当前根</div>
+              <div className="ks-fact-value ks-mono">{ws?.root || '—'}</div>
+            </div>
+            <div className="ks-fact">
+              <div className="ks-fact-label">来源</div>
+              <div className="ks-fact-value">
+                {ws?.source === 'registry:active-workspace' ? '登记簿指针' : (ws?.source || '—')}
+              </div>
+            </div>
+          </div>
+
+          {(ws?.workspaces || []).length > 0 ? (
+            <div style={{ marginTop: 10 }}>
+              {(ws?.workspaces || []).map((entry) => (
+                <div
+                  key={entry.path}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    padding: '6px 0', borderTop: '1px solid var(--ks-line, #e4e7ec)',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div>{entry.name}{entry.active ? ' · 当前' : ''}</div>
+                    <div
+                      className="ks-mono"
+                      title={entry.path}
+                      style={{ opacity: 0.7, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    >
+                      {entry.path}
+                    </div>
+                  </div>
+                  <span className="ks-mono" style={{ opacity: 0.7 }}>
+                    {entry.exists ? (entry.west ? 'west' : '无 .west') : '目录不存在'}
+                    {` · apps ${entry.apps} · products ${entry.products}`}
+                  </span>
+                  <button
+                    className="ks-btn"
+                    type="button"
+                    disabled={wsBusy !== '' || !entry.exists || entry.active}
+                    onClick={() => { void wsUse(entry.name) }}
+                  >
+                    切换
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="ks-card-sub" style={{ marginTop: 8 }}>
+              还没有登记任何工作区：在下面选一个目录「登记并切换」，或直接「导入示例」。
+            </div>
+          )}
+
+          <div className="ks-actions" style={{ marginTop: 10 }}>
+            <input
+              value={wsPath}
+              onChange={(e) => setWsPath(e.target.value)}
+              placeholder="D:\\my-ws（绝对路径）"
+              spellCheck={false}
+              style={{
+                flex: 1, minWidth: 220, height: 28, padding: '0 8px', borderRadius: 6,
+                border: '1px solid var(--ks-line, #d0d5dd)', background: 'transparent',
+                color: 'inherit', font: 'inherit',
+              }}
+            />
+            <button className="ks-btn" type="button" disabled={wsBusy !== ''} onClick={() => { void wsBrowse() }}>
+              浏览…
+            </button>
+            <button className="ks-btn" type="button" disabled={wsBusy !== ''} onClick={() => { void wsAdd(true) }}>
+              登记并切换
+            </button>
+            <button
+              className="ks-btn"
+              type="button"
+              data-variant="primary"
+              disabled={wsBusy !== ''}
+              onClick={() => setWsConfirm(true)}
+            >
+              {wsBusy === 'init' ? '写入中…' : '导入示例…'}
+            </button>
+          </div>
+
+          {wsConfirm ? (
+            <div className="ks-alert" style={{ marginTop: 10 }}>
+              <div>把官方示例工作区（applications/ kharon-boards/ elab-app-common/ kharon-manifest/）写到：</div>
+              <div className="ks-mono">{wsPath || '（先选目录）'}</div>
+              <div>· 只写不存在的文件，已有工程一个都不动；</div>
+              <div>· 写完会登记并设为当前工作区（CLI 立即生效；本面板重启内核后才换根）。</div>
+              <div className="ks-actions" style={{ marginTop: 8 }}>
+                <button className="ks-btn" type="button" data-variant="danger" disabled={wsBusy !== ''} onClick={() => { void wsInit() }}>
+                  确认写入（L2）
+                </button>
+                <button className="ks-btn" type="button" onClick={() => setWsConfirm(false)}>
+                  取消
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {wsFail !== '' ? (
+            <div className="ks-alert" style={{ marginTop: 10 }}>{wsFail}</div>
+          ) : null}
+          {wsNotice ? (
+            <div className="ks-notice" data-tone={wsNotice.tone}>{wsNotice.text}</div>
           ) : null}
         </div>
       </section>

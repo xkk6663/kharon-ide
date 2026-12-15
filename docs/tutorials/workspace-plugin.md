@@ -131,6 +131,27 @@ kharon.cmd run -p demo_board --steps doctor,build
 - `use` 一个没登记过的路径会顺手登记；工作区自述写在 `kharon-manifest/workspace.yaml`
   （`name` / `description`），`add` 不带 `--name` 时就用它。
 
+**分发与拉取**（把整个工作区推给别人，或从别人那里拉一份）：
+
+```powershell
+.\kharon.cmd workspace pack --out my-ws.zip      # 只收 src/清单，产物与本机配置一律不进包
+.\kharon.cmd workspace pull my-ws.zip --use      # 只写不存在的文件；版本不一致只告警
+.\kharon.cmd workspace init D:\new-ws --use      # 从零开始：落官方骨架（6 个示例）
+```
+
+- 包里的 `kharon-manifest/workspace.yaml` 是**工作区自述**：`name` / `description` /
+  `entry.product`（拉下来第一条命令跑哪个）/ `requires.west_revision`（平台版本）。
+  源里没有就只往包里生成一份，**不回写**你的工作区。
+- 拉完 `pull` 会自动登记；平台版本不一致时提示 `bootstrap --pinned` 对齐，不静默升级。
+- 也可以直接 `git clone` 别人的工作区仓，再 `kharon workspace add <目录>` ——
+  「工作区不入库」指的是**发布仓**不收用户工程，不限制用户自己给工作区建仓。
+
+**面板入口**（同一条登记簿，不用记命令）：
+
+- Web 驾驶舱：顶栏 **工作区** → 选路径（浏览…弹出系统目录选择框）/ 登记并切换 / 导入示例到这里；
+- DSH 面板：设置 → Kharon 开发环境 → **工作区** 卡，操作同上。
+- 界面会明确提示：切换只改本机指针，**正在运行的驾驶舱/DSH 要重启内核才换根**。
+
 ## 4. 接一颗新芯片：一句话，落的是同一套格式
 
 ```powershell
