@@ -6,7 +6,8 @@
 
 一条命令，一份内核，四层事实源。CLI 与 Web 驾驶舱共用同一份状态与事件流。
 
-![version](https://img.shields.io/badge/version-4.0.0-2F6FEB?style=flat-square)
+![npm](https://img.shields.io/npm/v/dsh-kharon-cockpit?style=flat-square&label=dsh-kharon-cockpit)
+![CI](https://img.shields.io/github/actions/workflow/status/xkk6663/kharon-ide/kharon-ci.yml?branch=main&style=flat-square&label=CI)
 ![Zephyr](https://img.shields.io/badge/Zephyr-4.5.99-6A5ACD?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square)
 ![Windows 11 + pwsh 7](https://img.shields.io/badge/Windows%2011-pwsh%207-0078D4?style=flat-square)
@@ -41,6 +42,16 @@
 | CLI + Web 驾驶舱，共用内核与事件流 | 两套各自实现的界面 |
 | 应用可独立、产品可登记、工作区可识别 | 把所有人的工程塞进一个 `applications/` 大目录 |
 | 芯片差异是包、工具链是 provider 数据 | 把每家 IDE 的私有构建脚本搬进来 |
+
+### 一句话装进 DSH
+
+```powershell
+dsh plugin --profile web add dsh-kharon-cockpit@^1.0.1
+```
+
+装完重启 DSH，右栏 `开始 → 更多 → Kharon 驾驶舱`。插件随包带内核 + 默认工作区骨架，点两下
+（**环境准备** → **示例工作区**）就能开工；面板和 CLI 读的是**同一份 run**，所以“agent 说烧好了”
+和你屏幕上看到的是同一件事。插件细节见 [`packages/dsh-kharon-cockpit/README.md`](packages/dsh-kharon-cockpit/README.md)。
 
 ## 一张图看清边界
 
@@ -100,12 +111,12 @@ kharon.cmd ───────────────┐
 | 能力 | 入口 | 说明 |
 |---|---|---|
 | 芯片包 | `pkg` | 搜索 / 安装 / 卸载 / 校验；芯片差异不进内核 |
-| 自动配芯片 | `chip ensure` | 查 board → 生成 chip 描述 / overlay 包 / 产品 → 预检 west/SDK/OpenOCD |
+| 自动配芯片 | `chip onboard <型号>` / `chip ensure` | 料号 → 候选板 → 生成芯片描述 / overlay 包 / 产品 → 预检 west/SDK/OpenOCD（`onboard` 一路跑到构建） |
 | 工具链 | `provider` | 声明式数据包，列出命令模板与主机路径 |
 | 版本锁 | `lock` | 按当前安装回填 / 校验 `elab.lock.yaml` |
 | 外来工程 | `adapt <dir>` | 识别 `find_package(Zephyr)` / `prj.conf` / overlay，生成产品 yaml |
 | 平台 Skill | `skill` | 从 `chips/*.yaml` 生成按平台聚合的 AI skill |
-| Agent MCP | `mcp` | stdio 7 工具：status / projects / plan / run / run_status / cancel / ensure，复用 cockpit |
+| Agent MCP | `mcp` | stdio **12 个**意图级工具：status / projects / board / matrix / plan / run / run_status / cancel / log / serial / debug / ensure，复用同一份 cockpit |
 | 运行产物 | `runs prune --dry-run` | 盘点 / 清理历史 run 与事件流 |
 
 > 能力边界：Windows 是唯一验收基线；Linux / macOS 未作为主路径验证。ESP32-S31 依赖工作区的 `pr-s31` 分支，IDE 本身不提供 SoC 支持。
@@ -213,16 +224,19 @@ notepad host.local.yaml      # SDK / gdb / openocd 的本机绝对路径
 ### 4. 看事实、编译、判闭环
 
 ```powershell
-.\kharon.cmd ws -p f411_breath
-.\kharon.cmd run -p f411_breath --steps doctor,build
-.\kharon.cmd run -p f411_breath --steps flash
-.\kharon.cmd monitor -p f411_breath --seconds 5
+.\kharon.cmd ws -p hello_f411
+.\kharon.cmd run -p hello_f411 --steps doctor,build
+.\kharon.cmd run -p hello_f411 --steps flash
+.\kharon.cmd monitor -p hello_f411 --seconds 5
 ```
+
+`hello_f411` 是第 1 步复制出来的**随包示例**（6 颗芯片各一个）——换成你自己的产品名同样成立；
+`kharon list` 能列出工作区里全部可用产品名。
 
 不确定命令会做什么时，先加 `--dry-run`：只打印即将执行的命令，不执行任何东西。
 
 ```powershell
-.\kharon.cmd run -p f411_breath --steps doctor,build --dry-run
+.\kharon.cmd run -p hello_f411 --steps doctor,build --dry-run
 ```
 
 ### 5. 打开驾驶舱
@@ -239,9 +253,9 @@ notepad host.local.yaml      # SDK / gdb / openocd 的本机绝对路径
 |---|---|---|
 | 1 | `kharon where` | `ide_root` / `zephyr_root` / `sdk` 都指向真实路径 |
 | 2 | `bootstrap --check` | 无 `[fail]`；模块缺口、SDK、west 都有明确结论 |
-| 3 | `ws -p f411_breath` | 识别为 `workspace`，并打印 build cwd / 默认 build 目录 |
+| 3 | `ws -p hello_f411` | 识别为 `workspace`，并打印 build cwd / 默认 build 目录 |
 | 4 | `run --steps doctor,build` | doctor 全绿（或只剩串口 auto 歧义），生成 `zephyr.elf` |
-| 5 | 驾驶舱 | 工程轨出现 `f411_breath`，用量报告有 RAM/ROM 数据 |
+| 5 | 驾驶舱 | 工程轨出现 `hello_f411`，用量报告有 RAM/ROM 数据 |
 
 ---
 
@@ -312,7 +326,7 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 
 | 形态 | 例子 | `ws` 结果 |
 |---|---|---|
-| 工作区应用 | `zephyr-workspace/applications/stm32f4/f411_breath` | `app_role=workspace` |
+| 工作区应用 | `zephyr-workspace/applications/stm32f4/hello_f411` | `app_role=workspace` |
 | west 树内官方样例 | `zephyr-workspace/zephyr/samples/hello_world` | `app_role=repo` |
 | 外来工程 | 任意含 `find_package(Zephyr)` 的目录 | `kharon adapt <dir>` 生成产品 yaml |
 
@@ -328,11 +342,11 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 .\kharon.cmd bootstrap --check
 .\kharon.cmd bootstrap --full --dry-run   # 环境包计划（零网络请求）
 .\kharon.cmd bootstrap --full             # venv + 工作区 + SDK + 工具链（装到 ~/.kharon/env）
-.\kharon.cmd doctor -p f411_breath
-.\kharon.cmd doctor -p f411_breath --workspace
+.\kharon.cmd doctor -p hello_f411
+.\kharon.cmd doctor -p hello_f411 --workspace
 
 # 工作区与工程
-.\kharon.cmd ws -p f411_breath
+.\kharon.cmd ws -p hello_f411
 .\kharon.cmd adapt D:\work\my_zephyr_app
 .\kharon.cmd adapt D:\work\my_zephyr_app --write
 
@@ -343,11 +357,11 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 .\kharon.cmd chip scan --json       # 全部 board：已有描述 / 可自动生成 / 需人工
 
 # 闭环
-.\kharon.cmd run -p f411_breath --steps doctor,build
-.\kharon.cmd run -p f411_breath --steps doctor,build,flash,debug_verify,monitor
-.\kharon.cmd loop -p f411_breath
-.\kharon.cmd monitor -p f411_breath --seconds 5
-.\kharon.cmd serial -p f411_breath --data "PING"
+.\kharon.cmd run -p hello_f411 --steps doctor,build
+.\kharon.cmd run -p hello_f411 --steps doctor,build,flash,debug_verify,monitor
+.\kharon.cmd loop -p hello_f411
+.\kharon.cmd monitor -p hello_f411 --seconds 5
+.\kharon.cmd serial -p hello_f411 --data "PING"
 
 # 产物与扩展
 .\kharon.cmd runs prune --dry-run
@@ -356,7 +370,7 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 .\kharon.cmd provider list
 .\kharon.cmd lock --check
 
-# Agent 接入（stdio MCP，7 个意图级工具）
+# Agent 接入（stdio MCP，12 个意图级工具；插件把它桥给 DSH）
 .\kharon.cmd mcp                  # 默认复用/拉起 127.0.0.1:8334 的 cockpit
 .\kharon.cmd mcp --no-autostart   # 只连现有 cockpit，不自动拉起
 ```
@@ -389,8 +403,8 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 产品登记就是一个 `app × board × targets[]` 的契约：
 
 ```yaml
-name: f411_breath
-root: ${ZEPHYR_ROOT}/applications/stm32f4/f411_breath
+name: hello_f411
+root: ${ZEPHYR_ROOT}/applications/stm32f4/hello_f411
 pack: zephyr/framework
 chip: blackpill_f411ce
 archetype: zephyr
@@ -422,7 +436,7 @@ provider: zephyr/west@>=1 <2
 | `cockpit/server.py` | 驾驶舱 HTTP 面 + SSE + 串口自描述 |
 | `cockpit/web/**` | 驾驶舱前端（产物在 `dist/`） |
 | `packages/cockpit-ui-core/**` | 驾驶舱前端共用组件 |
-| `packages/dsh-kharon-cockpit/**` | DSH 右栏插件（宿主，不认识 Zephyr） |
+| `packages/dsh-kharon-cockpit/**` | DSH 右栏插件（宿主，不认识 Zephyr）；npm `dsh-kharon-cockpit@1.0.1` |
 | `providers/official/zephyr/**` | Zephyr 工具链 provider（声明式数据） |
 | `packs/official/zephyr/**` | Zephyr 框架包 / 芯片事实 |
 | `manifests/zephyr.west.yml` | west 允许清单（zephyr commit + module revisions） |
@@ -452,7 +466,7 @@ provider: zephyr/west@>=1 <2
 | 设计约束 | [`docs/design/`](docs/design/) |
 | 全部文档索引 | [`docs/README.md`](docs/README.md) |
 
-外部入口：[Kharon 根仓](https://github.com/xkk6663/kharon) · [默认工作区骨架](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md) · [DSH 插件](packages/dsh-kharon-cockpit/README.md)
+外部入口：[Kharon 根仓](https://github.com/xkk6663/kharon) · [npm](https://www.npmjs.com/package/dsh-kharon-cockpit) · [默认工作区骨架](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md) · [DSH 插件](packages/dsh-kharon-cockpit/README.md)
 
 ---
 
@@ -464,5 +478,5 @@ provider: zephyr/west@>=1 <2
 ---
 
 <div align="center">
-<sub>kharon-ide 4.0.0 · 最后更新 2026-12-05 · 版本与边界以 <a href="docs/current/README.md">docs/current</a> 为准</sub>
+<sub>内核 0.1.x · DSH 插件 1.0.1 · 最后更新 2026-12-15 · 版本与边界以 <a href="docs/current/README.md">docs/current</a> 为准</sub>
 </div>
