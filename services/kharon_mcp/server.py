@@ -1,11 +1,14 @@
-"""Kharon MCP —— 面向 agent 的 6 个意图级工具（stdio）。
+"""Kharon MCP —— 面向 agent 的 12 个意图级工具（stdio）。
 
 设计约束（与 `docs/IDE功能核查` 的结论一致）：
   * **不重写执行逻辑**：所有动作都走已存在的 cockpit HTTP API；
   * **不复制 daemon**：MCP 进程只是客户端，默认复用/拉起 8334 的 cockpit；
-  * **不做 29 个叶子命令的 1:1 映射**：只暴露 status/projects/plan/run/
-    run_status/cancel 六个意图；
-  * **错误统一成 envelope**：agent 不需要解析 CLI 的纯文本 stderr。
+  * **不做 29 个叶子命令的 1:1 映射**：只暴露 12 个意图
+    （status/projects/plan/run/run_status/cancel/ensure + log/serial/debug/matrix/board）；
+  * **错误统一成 envelope**：agent 不需要解析 CLI 的纯文本 stderr；
+  * **写级单一事实源**：每个描述结尾带 `【只读】/【写 L1】/【写 L2】/【写 L3】` 标记。
+    标记同时对模型可见；DSH 插件按同一套标记解析（它拿不到 MCP annotations）。
+    另可用 `KHARON_MCP_REQUIRE_CONFIRM=1` 让 L2/L3 必须带 `confirm=true`（无 UI 部署用）。
 
 启动：
     kharon mcp
@@ -29,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 SERVER_NAME = "kharon"
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "0.2.0"
 DEFAULT_URL = "http://127.0.0.1:8334"
 PROTOCOL_VERSION = "2025-06-18"
 
@@ -88,6 +91,10 @@ class CockpitClient:
     def post(self, path: str, body: dict, **kwargs) -> Any:
         self.ensure()
         return self._request("POST", path, body, **kwargs)
+
+    def delete(self, path: str, body: dict, **kwargs) -> Any:
+        self.ensure()
+        return self._request("DELETE", path, body, **kwargs)
 
     # ── 生命周期 ──────────────────────────────────────────────────
     def ensure(self) -> None:
@@ -343,16 +350,360 @@ def _steps_list(value) -> list[str]:
     return [x.strip() for x in text.split(",") if x.strip()]
 
 
+
+# ── 写级（单一事实源：描述结尾的标记） ─────────────────────────────
+# 标记同时对模型可见 —— 等于把「这步会真烧板」写进提示。
+# 细化规则（按 args）与 DSH 插件侧逐条一致，见 docs §3.2.3。
+LEVEL_MARK = {
+    "L0": "【只读】",
+    "L1": "【写 L1】",
+    "L2": "【写 L2】",
+    "L3": "【写 L3】",
+}
+
+BASE_LEVEL = {
+    "kharon_status": "L0",
+    "kharon_projects": "L0",
+    "kharon_plan": "L0",
+    "kharon_run": "L1",
+    "kharon_run_status": "L0",
+    "kharon_cancel": "L1",
+    "kharon_ensure": "L3",
+    "kharon_log": "L0",
+    "kharon_serial": "L2",
+    "kharon_debug": "L2",
+    "kharon_matrix": "L0",
+    "kharon_board": "L0",
+}
+
+SERIAL_READ: dict[str, tuple[str, tuple[str, ...]]] = {
+    "console": ("/api/serial/console", ("limit",)),
+    "bytes": ("/api/serial/monitor/bytes", ("after", "dir", "limit")),
+    "decoded": ("/api/serial/monitor/decoded", ("after",)),
+    "frames": ("/api/serial/frames", ("project",)),
+    "stats": ("/api/serial/monitor/stats", ()),
+    "issues": ("/api/serial/monitor/issues", ()),
+    "control": ("/api/serial/control", ("project",)),
+    "profiles": ("/api/serial/log-profiles", ("project",)),
+    "widgets": ("/api/serial/widgets", ("project",)),
+    "job": ("/api/serial/widget/job", ("id",)),
+}
+
+SERIAL_WRITE: dict[str, str] = {
+    "write": "/api/serial",
+    "monitor": "/api/serial/monitor",
+    "capture": "/api/serial/capture",
+    "loop": "/api/serial/loop",
+    "widget_run": "/api/serial/widget/run",
+    "widget_cancel": "/api/serial/widget/cancel",
+    "widget_pause": "/api/serial/widget/pause",
+}
+
+SERIAL_REQUIRED: dict[str, tuple[str, ...]] = {
+    "write": ("data",),
+    "loop": ("data",),
+    "monitor": ("action",),
+    "widget_run": ("project", "id"),
+    "widget_cancel": ("id",),
+    "widget_pause": ("id",),
+}
+
+DEBUG_READ: dict[str, tuple[str, tuple[str, ...]]] = {
+    "session": ("/api/debug/session", ("debug_session",)),
+    "stack": ("/api/debug/stack", ("debug_session", "thread")),
+    "variables": ("/api/debug/variables", ("debug_session", "frame", "scope", "var")),
+    "registers": ("/api/debug/registers", ("debug_session", "group", "format")),
+    "breakpoints": ("/api/debug/breakpoints", ("debug_session",)),
+    "memory": ("/api/debug/memory", ("debug_session", "addr", "count")),
+    "source": ("/api/debug/source", ("debug_session", "file", "start", "count")),
+    "disasm": ("/api/debug/disasm", ("debug_session", "addr", "count", "mode")),
+    "watch": ("/api/debug/watch", ("debug_session",)),
+    "peripherals": ("/api/debug/peripherals", ("debug_session", "path", "read")),
+    "rtos": ("/api/debug/rtos", ("debug_session",)),
+    "zephyr": ("/api/debug/zephyr", ("debug_session",)),
+    "audit": ("/api/debug/audit", ("limit",)),
+}
+
+DEBUG_WRITE: dict[str, tuple[str, tuple[str, ...]]] = {
+    "open": ("/api/debug/session", ("project",)),
+    "control": ("/api/debug/control", ("debug_session", "action")),
+    "write_registers": ("/api/debug/registers", ("debug_session", "items")),
+    "breakpoint": ("/api/debug/breakpoints", ("debug_session", "op")),
+    "watch_op": ("/api/debug/watch", ("debug_session", "op")),
+    "evaluate": ("/api/debug/evaluate", ("debug_session", "expr")),
+    "write": ("/api/debug/write", ("debug_session", "target")),
+}
+
+DEBUG_DELETE: dict[str, tuple[str, tuple[str, ...]]] = {
+    "close": ("/api/debug/session", ("debug_session",)),
+}
+
+
+def _onhw_steps(client: CockpitClient) -> set[str]:
+    try:
+        caps = client.get("/api/capabilities")
+    except CockpitError:
+        return set()
+    return set(((caps.get("steps") or {}).get("onhw")) or [])
+
+
+def effective_level(name: str, args: dict,
+                    client: CockpitClient | None = None) -> str:
+    """静态写级 + 按 args 细化。未知工具保守当 L2。"""
+    if name == "kharon_run":
+        steps = set(_steps_list(args.get("steps")))
+        if steps and client is not None and steps & _onhw_steps(client):
+            return "L2"
+        return "L1"
+    if name == "kharon_ensure":
+        write = args.get("apply") is True or args.get("install_tools") is True
+        return "L3" if write else "L0"
+    if name == "kharon_serial":
+        action = str(args.get("action") or "").strip().lower()
+        return "L0" if action in SERIAL_READ else "L2"
+    if name == "kharon_debug":
+        action = str(args.get("action") or "").strip().lower()
+        return "L0" if action in DEBUG_READ else "L2"
+    return BASE_LEVEL.get(name, "L2")
+
+
+def _confirm_required() -> bool:
+    raw = str(os.environ.get("KHARON_MCP_REQUIRE_CONFIRM", "")).strip().lower()
+    return raw in ("1", "true", "yes", "on")
+
+
+def _confirm_ok(args: dict) -> bool:
+    if args.get("confirm") is True:
+        return True
+    params = args.get("params")
+    return isinstance(params, dict) and params.get("confirm") is True
+
+
+# ── 事件 → 日志通道（镜像 cockpit-ui-core/channels.ts，debug 独立成通道） ──
+LOG_CHANNELS = ("build", "flash", "debug", "serial", "tools")
+
+_LOGISH_TOPICS = frozenset({
+    "proc/stdout", "proc/stderr", "proc/stdout-batch",
+    "run/step-enter", "run/step-exit",
+})
+
+_EVENT_KEEP = (
+    "seq", "ts", "topic", "step", "line", "ok", "detail",
+    "index", "total", "steps", "steps_ok", "steps_failed",
+)
+
+
+def channel_of_step(step: str) -> str:
+    if step.startswith("tool:"):
+        return "tools"
+    if step == "flash":
+        return "flash"
+    if step == "debug_verify":
+        return "debug"
+    if step == "monitor":
+        return "serial"
+    return "build"
+
+
+def channel_of_event(ev: dict) -> str | None:
+    """None = 不属于任何日志通道（run/start、心跳等）。"""
+    topic = str(ev.get("topic") or "")
+    step = str(ev.get("step") or "")
+    if topic.startswith("serial/"):
+        return "serial"
+    if topic not in _LOGISH_TOPICS or step == "":
+        return None
+    return channel_of_step(step)
+
+
+def tool_log(client: CockpitClient, args: dict) -> dict:
+    run_id = _need(args, "run")
+    channel = str(args.get("channel") or "all").strip().lower()
+    if channel != "all" and channel not in LOG_CHANNELS:
+        raise CockpitError(
+            f"channel 必须是 all 或 {'/'.join(LOG_CHANNELS)}：{channel!r}")
+    after = int(args.get("after") or 0)
+    limit = min(max(int(args.get("limit") or 200), 1), 1000)
+    ev = client.get("/api/run-events?" + urllib.parse.urlencode(
+        {"run": run_id, "from": after}))
+    fetched = ev.get("events") or []
+    # last_seq 取**未过滤**流的尾：agent 下次拿它当 after 才不会漏事件。
+    last_seq = fetched[-1].get("seq") if fetched else after
+    matched = [e for e in fetched
+               if channel == "all" or channel_of_event(e) == channel]
+    trimmed = [{k: e[k] for k in _EVENT_KEEP if k in e}
+               for e in matched[-limit:]]
+    return {
+        "run": run_id,
+        "channel": channel,
+        "fetched": len(fetched),
+        "matched": len(matched),
+        "event_count": len(trimmed),
+        "last_seq": last_seq,
+        "events": trimmed,
+        "truncated": len(matched) > limit,
+    }
+
+
+def tool_matrix(client: CockpitClient, args: dict) -> dict:
+    group = str(args.get("group") or "").strip()
+    path = "/api/matrix"
+    if group:
+        path += "?" + urllib.parse.urlencode({"group": group})
+    return client.get(path)
+
+
+_BOARD_MAX_NODES = 300
+_BOARD_REFRESH_MIN_S = 300.0
+_board_last_refresh = 0.0
+
+
+def _prune(node: dict, depth: int, budget: list[int]) -> dict:
+    out = {k: v for k, v in node.items() if k != "children"}
+    kids = node.get("children") or []
+    budget[0] -= 1
+    if depth <= 0 or not kids:
+        if kids:
+            out["children_omitted"] = len(kids)
+        out["children"] = []
+        return out
+    kept: list[dict] = []
+    for kid in kids:
+        if budget[0] <= 0:
+            out["children_omitted"] = len(kids) - len(kept)
+            break
+        kept.append(_prune(kid, depth - 1, budget))
+    out["children"] = kept
+    return out
+
+
+def _find_node(nodes: list, node_id: str) -> dict | None:
+    for node in nodes:
+        if node.get("id") == node_id:
+            return node
+        found = _find_node(node.get("children") or [], node_id)
+        if found is not None:
+            return found
+    return None
+
+
+def tool_board(client: CockpitClient, args: dict) -> dict:
+    global _board_last_refresh
+    action = str(args.get("action") or "tree").strip().lower()
+    if action not in ("tree", "modules", "arch"):
+        raise CockpitError(f"action 必须是 tree/modules/arch：{action!r}")
+    if action == "arch":
+        return client.get("/api/architecture")
+
+    refresh = args.get("refresh") is True
+    refresh_applied = False
+    if refresh:
+        now = time.monotonic()
+        if now - _board_last_refresh >= _BOARD_REFRESH_MIN_S:
+            _board_last_refresh = now
+            refresh_applied = True
+    path = "/api/workspace/tree" + ("?refresh=1" if refresh_applied else "")
+    # 树是全套端点里最贵的一个（4 路并发，首屏 5–9 s），给足超时。
+    data = client.get(path, timeout=90)
+
+    nodes = data.get("tree") or []
+    node_id = str(args.get("node") or "").strip()
+    if action == "modules":
+        node_id = node_id or "shared:modules"
+    if node_id:
+        target = _find_node(nodes, node_id)
+        if target is None:
+            raise CockpitError(f"树里没有节点：{node_id}", 404)
+        nodes = [target]
+
+    depth = min(max(int(args.get("depth") or 2), 1), 3)
+    budget = [_BOARD_MAX_NODES]
+    pruned = [_prune(n, depth, budget) for n in nodes]
+    out = {
+        "action": action,
+        "node": node_id or None,
+        "depth": depth,
+        "refresh_applied": refresh_applied,
+        "root": data.get("root"),
+        "stats": data.get("stats"),
+        "tree": pruned,
+        "node_budget_left": budget[0],
+        "truncated": budget[0] <= 0,
+    }
+    if action == "tree" and not node_id:
+        out["environment"] = data.get("environment")
+    return out
+
+
+def _params_of(args: dict) -> dict:
+    params = args.get("params")
+    if params is None:
+        return {}
+    if not isinstance(params, dict):
+        raise CockpitError("params 必须是对象")
+    return params
+
+
+def _query(path: str, params: dict, keys: tuple[str, ...]) -> str:
+    q = {k: params[k] for k in keys
+         if k in params and params[k] is not None and params[k] != ""}
+    return path + ("?" + urllib.parse.urlencode(q) if q else "")
+
+
+def _require_params(action: str, params: dict, keys: tuple[str, ...]) -> None:
+    for key in keys:
+        value = params.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            raise CockpitError(f"{action} 需要 params.{key}")
+
+
+def tool_serial(client: CockpitClient, args: dict) -> dict:
+    action = str(args.get("action") or "").strip().lower()
+    params = _params_of(args)
+    if action in SERIAL_READ:
+        path, keys = SERIAL_READ[action]
+        return client.get(_query(path, params, keys))
+    if action in SERIAL_WRITE:
+        _require_params(action, params, SERIAL_REQUIRED.get(action, ()))
+        body = dict(params)
+        body.setdefault("actor", str(args.get("actor") or "agent"))
+        return client.post(SERIAL_WRITE[action], body, timeout=120)
+    known = sorted(set(SERIAL_READ) | set(SERIAL_WRITE))
+    raise CockpitError(f"未知 action：{action!r}；可用：{'/'.join(known)}")
+
+
+def tool_debug(client: CockpitClient, args: dict) -> dict:
+    action = str(args.get("action") or "").strip().lower()
+    params = _params_of(args)
+    if action in DEBUG_READ:
+        path, keys = DEBUG_READ[action]
+        return client.get(_query(path, params, keys))
+    if action in DEBUG_WRITE:
+        path, keys = DEBUG_WRITE[action]
+        _require_params(action, params, keys)
+        body = dict(params)
+        body.setdefault("actor", str(args.get("actor") or "agent"))
+        return client.post(path, body, timeout=120)
+    if action in DEBUG_DELETE:
+        path, keys = DEBUG_DELETE[action]
+        _require_params(action, params, keys)
+        body = dict(params)
+        body.setdefault("actor", str(args.get("actor") or "agent"))
+        return client.delete(path, body, timeout=120)
+    known = sorted(set(DEBUG_READ) | set(DEBUG_WRITE) | set(DEBUG_DELETE))
+    raise CockpitError(f"未知 action：{action!r}；可用：{'/'.join(known)}")
+
+
 TOOLS: list[dict] = [
     {
         "name": "kharon_status",
-        "description": "Kharon 是否在线、工作区/串口/活跃 run 的概览。只读。",
+        "description": "Kharon 是否在线、工作区/串口/活跃 run 的概览。【只读】",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     },
     {
         "name": "kharon_projects",
-        "description": "列出/搜索 Kharon 工程，返回芯片、target、当前可执行/被阻断的步骤。只读。",
+        "description": "列出/搜索 Kharon 工程，返回芯片、target、当前可执行/被阻断的步骤。【只读】",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -366,7 +717,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "kharon_plan",
-        "description": "只读预览：不执行任何东西，返回每步命令、effects、blockers 与 executable。先 plan 再 run。",
+        "description": "只读预览：不执行任何东西，返回每步命令、effects、blockers 与 executable。先 plan 再 run。【只读】",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -384,7 +735,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "kharon_run",
-        "description": "起一次 Kharon 闭环（build/flash/debug/monitor）。会真实执行命令；先 kharon_plan 确认。",
+        "description": ("起一次 Kharon 闭环（build/flash/debug/monitor）。会真实执行命令；先 kharon_plan 确认。"
+                       "steps 含 flash/debug_verify/monitor 时会动硬件（按 L2 对待）。【写 L1】"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -405,7 +757,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "kharon_run_status",
-        "description": "查活跃 run；给 run 时返回事件流快照（可按 after seq 增量读）。只读。",
+        "description": "查活跃 run；给 run 时返回事件流快照（可按 after seq 增量读）。【只读】",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -419,7 +771,7 @@ TOOLS: list[dict] = [
     },
     {
         "name": "kharon_cancel",
-        "description": "取消一个正在跑的 run（kill 进程树并落事件）。",
+        "description": "取消一个正在跑的 run（kill 进程树并落事件）。【写 L1】",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -438,7 +790,8 @@ TOOLS: list[dict] = [
             "从 Zephyr board 事实自动配齐芯片：查询 board、生成 chip 描述、"
             "登记产品、预检 west/SDK/OpenOCD/模块。默认只读；apply=true 才写盘；"
             "install_tools=true 才执行 west update / sdk install。"
-            "all_boards=true 可扫描全部 board 的三分类。"),
+            "all_boards=true 可扫描全部 board 的三分类。"
+            "apply=false 时是只读预览；apply/install_tools=true 才写盘或装工具（【写 L3】）。"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -459,6 +812,112 @@ TOOLS: list[dict] = [
         "annotations": {"readOnlyHint": False, "destructiveHint": True,
                         "idempotentHint": True, "openWorldHint": True},
     },
+    {
+        "name": "kharon_log",
+        "description": (
+            "按通道取某个 run 的日志尾：channel=all/build/flash/debug/serial/tools。"
+            "after=seq 增量读，返回的 last_seq 是下一次该用的 after（按未过滤流算）。【只读】"),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string", "description": "run id"},
+                "channel": {"type": "string",
+                            "enum": ["all", "build", "flash", "debug", "serial", "tools"],
+                            "default": "all"},
+                "after": {"type": "integer", "minimum": 0, "default": 0},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200},
+            },
+            "required": ["run"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_serial",
+        "description": (
+            "串口门面：action 选动作，params 按端点要求原样透传。"
+            "读动作（console/bytes/decoded/frames/stats/issues/control/profiles/widgets/job）只读；"
+            "写动作（write/monitor/capture/loop/widget_run/widget_cancel/widget_pause）"
+            "会真写串口或改监视状态，按 L2 对待。【写 L2】"),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["console", "bytes", "decoded", "frames", "stats", "issues",
+                             "control", "profiles", "widgets", "job",
+                             "write", "monitor", "capture", "loop",
+                             "widget_run", "widget_cancel", "widget_pause"],
+                    "description": "读动作只读；写动作按 L2 对待",
+                },
+                "params": {"type": "object", "additionalProperties": True,
+                           "description": "动作参数，键名与 cockpit API 一致"},
+                "actor": {"type": "string", "enum": ["agent", "human"], "default": "agent"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": True,
+                        "idempotentHint": False, "openWorldHint": True},
+    },
+    {
+        "name": "kharon_debug",
+        "description": (
+            "调试门面：action 选动作，params 按端点要求原样透传（会话 id 键名 debug_session）。"
+            "读动作（session/stack/variables/registers/breakpoints/memory/source/disasm/watch/"
+            "peripherals/rtos/zephyr/audit）只读；写动作（open/close/control/write_registers/"
+            "breakpoint/watch_op/evaluate/write）动硬件或改会话，按 L2 对待。【写 L2】"),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["session", "stack", "variables", "registers", "breakpoints",
+                             "memory", "source", "disasm", "watch", "peripherals", "rtos",
+                             "zephyr", "audit",
+                             "open", "close", "control", "write_registers", "breakpoint",
+                             "watch_op", "evaluate", "write"],
+                    "description": "读动作只读；写动作按 L2 对待",
+                },
+                "params": {"type": "object", "additionalProperties": True,
+                           "description": "动作参数，键名与 cockpit API 一致"},
+                "actor": {"type": "string", "enum": ["agent", "human"], "default": "agent"},
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": True,
+                        "idempotentHint": False, "openWorldHint": True},
+    },
+    {
+        "name": "kharon_matrix",
+        "description": "多板对照矩阵：按 projects yaml 的 matrix: 分组聚合（只读留档 + 构建产物）。【只读】",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"group": {"type": "string", "description": "只取某个分组"}},
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "kharon_board",
+        "description": (
+            "板级/工作区事实源门面：action=tree 取工作区树（裁到 depth，节点上限 300）、"
+            "modules 取 shared:modules 子树、arch 取架构拓扑；node 指定树节点 id 时只回该子树。"
+            "refresh=true 绕过 5 分钟缓存，但服务端限频（300 s 一次，未生效会回 refresh_applied=false）。"
+            "【只读】"),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["tree", "modules", "arch"], "default": "tree"},
+                "node": {"type": "string", "description": "树节点 id，如 shared:modules"},
+                "depth": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2},
+                "refresh": {"type": "boolean", "default": False},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
 ]
 
 
@@ -477,6 +936,16 @@ def dispatch(client: CockpitClient, name: str, args: dict) -> dict:
         return tool_cancel(client, args)
     if name == "kharon_ensure":
         return tool_ensure(client, args)
+    if name == "kharon_log":
+        return tool_log(client, args)
+    if name == "kharon_serial":
+        return tool_serial(client, args)
+    if name == "kharon_debug":
+        return tool_debug(client, args)
+    if name == "kharon_matrix":
+        return tool_matrix(client, args)
+    if name == "kharon_board":
+        return tool_board(client, args)
     raise KeyError(name)
 
 
@@ -514,6 +983,20 @@ def handle(client: CockpitClient, msg: dict) -> dict | None:
             args = params.get("arguments") or {}
             if not isinstance(args, dict):
                 return _response(rid, error={"code": -32602, "message": "arguments 必须是对象"})
+            if _confirm_required():
+                level = effective_level(name, args, client)
+                if level in ("L2", "L3") and not _confirm_ok(args):
+                    return _response(rid, {
+                        "content": [{"type": "text", "text": json.dumps({
+                            "error": {
+                                "message": (f"{name} 是 {level} 写操作，"
+                                            "需要 confirm=true 才执行"
+                                            "（KHARON_MCP_REQUIRE_CONFIRM 已开启）"),
+                                "level": level,
+                            },
+                        }, ensure_ascii=False, indent=2)}],
+                        "isError": True,
+                    })
             try:
                 data = dispatch(client, name, args)
             except KeyError:
