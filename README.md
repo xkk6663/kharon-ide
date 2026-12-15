@@ -35,7 +35,7 @@ agent 时代的 Zephyr 开发插件 · 一句话完成任意芯片的环境与�
 | ![设备树](assets/shots/devicetree.png) | ![Kconfig](assets/shots/kconfig.png) |
 | **设备树**：读本次构建的 `zephyr.dts`，带 dtsi 来源行 | **Kconfig**：只看真编进去的那一份，可筛选 |
 | ![调试](assets/shots/debug.png) | ![串口](assets/shots/serial.png) |
-| **源码级调试**：断点 / 单步 / 栈 / 变量 / 寄存器 / 内存 | **串口**：`live` 之后是真实活动会话，心跳可回看 |
+| **源码级调试**：断点 / 单步 / 栈 / 变量 / 寄存器 / 内存 | **串口**：`监视中 COM10@115200`，`[alive] test tick=N` 心跳逐行滚动 |
 
 ## 给 agent 的 12 把扳手（MCP）
 
