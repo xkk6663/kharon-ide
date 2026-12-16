@@ -13,6 +13,8 @@
 | GET  | `/api/platform/versions?refresh=1` | 版本列表 + 芯片候选项 + 当前 lock |
 | GET  | `/api/platform/preview?ref=&mode=&chip=` | 影响预览（`use --dry-run`，零写盘） |
 | POST | `/api/platform/use` | 切版（必须 `{confirm:true}`；同步，前端 10 分钟超时） |
+| POST | `/api/platform/prepare` | 一键拉取 Zephyr 模块（job；`bootstrap` 默认通道，不含 SDK） |
+| GET  | `/api/platform/prepare?job=<id>` | 拉取进度尾 |
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -40,6 +43,8 @@ def _env(cfg) -> dict:
     if services not in parts:
         parts.insert(0, services)
     env["PYTHONPATH"] = os.pathsep.join(parts)
+    # 子进程 stdout 是管道：不关缓冲的话，拉取日志要等进程结束才一次性出现
+    env["PYTHONUNBUFFERED"] = "1"
     return env
 
 
@@ -144,7 +149,107 @@ def _active(cfg) -> dict:
     }
 
 
+# ── 一键拉取（bootstrap 默认通道：只拉 Zephyr 模块，不含 SDK/工具链）──────
+# 为什么 job 化：全量通道会拉几十个模块，HTTP 同步等几分钟不可接受；
+# 前端轮询尾部输出，与 DSH 插件的切版 job 同一套交互。
+
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+_CURRENT = {"id": ""}
+_SEQ = {"n": 0}
+TAIL_LINES = 400
+
+
+def _job_snapshot(job: dict) -> dict:
+    return {
+        "id": job["id"],
+        "status": job["status"],
+        "code": job["code"],
+        "startedAt": job["startedAt"],
+        "endedAt": job["endedAt"],
+        "lineCount": job["lineCount"],
+        "lines": job["lines"][-TAIL_LINES:],
+    }
+
+
+def _start_prepare(cfg) -> dict:
+    with _JOBS_LOCK:
+        current = _JOBS.get(_CURRENT["id"])
+        if current and current["status"] == "running":
+            return {"ok": False, "code": "busy",
+                    "message": f"已有一轮拉取在跑（job {current['id']}）",
+                    "job": _job_snapshot(current)}
+        _SEQ["n"] += 1
+        job = {
+            "id": f"pf-{int(datetime.now().timestamp())}-{_SEQ['n']}",
+            "status": "running",
+            "code": None,
+            "startedAt": datetime.now().isoformat(timespec="seconds"),
+            "endedAt": "",
+            "lines": [],
+            "lineCount": 0,
+            "proc": None,
+        }
+        _JOBS[job["id"]] = job
+        _CURRENT["id"] = job["id"]
+        for key in [k for k, v in _JOBS.items()
+                    if v["status"] != "running"][:-6]:
+            _JOBS.pop(key, None)
+
+    try:
+        from elab import _winproc
+
+        extra = _winproc.proc_kwargs()
+    except Exception:                                  # noqa: BLE001
+        extra = {}
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "kharon", "bootstrap"],
+            cwd=str(cfg.root), env=_env(cfg),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace",
+            bufsize=1, **extra)
+    except OSError as exc:
+        job["status"] = "failed"
+        job["code"] = -1
+        job["endedAt"] = datetime.now().isoformat(timespec="seconds")
+        job["lines"] = [f"启动 kharon bootstrap 失败：{exc}"]
+        job["lineCount"] = 1
+        return {"ok": False, "code": "spawn-failed",
+                "message": f"启动 kharon bootstrap 失败：{exc}", "job": _job_snapshot(job)}
+
+    job["proc"] = proc
+
+    def pump() -> None:
+        try:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                text = line.rstrip()
+                if text:
+                    job["lines"].append(text)
+                    job["lineCount"] += 1
+                    if len(job["lines"]) > TAIL_LINES:
+                        job["lines"] = job["lines"][-TAIL_LINES:]
+        finally:
+            rc = proc.wait()
+            job["code"] = rc
+            job["status"] = "ok" if rc == 0 else "failed"
+            job["endedAt"] = datetime.now().isoformat(timespec="seconds")
+
+    threading.Thread(target=pump, daemon=True).start()
+    return {"ok": True, "job": _job_snapshot(job)}
+
+
 def handle_get(h, path, qs):
+    if path == "/api/platform/prepare":
+        job_id = (qs.get("job") or [""])[0].strip()
+        if job_id == "":
+            return h._err(400, "缺 job：先用 POST /api/platform/prepare 启动")
+        job = _JOBS.get(job_id)
+        if not job:
+            return h._err(404, f"没有这个 job：{job_id}")
+        return h._json({"ok": True, "job": _job_snapshot(job)})
+
     if path == "/api/platform/versions":
         refresh = (qs.get("refresh") or [""])[0] in ("1", "true", "yes")
         args = ["versions", "--json"] + (["--refresh"] if refresh else ["--offline"])
@@ -181,7 +286,13 @@ def handle_get(h, path, qs):
 
 
 def handle_post(h, u, qs):
-    if getattr(u, "path", u) != "/api/platform/use":
+    path = getattr(u, "path", u)
+    if path == "/api/platform/prepare":
+        body = h._body()
+        if not isinstance(body, dict) or body.get("confirm") is not True:
+            return h._err(400, "一键拉取会写工作区并拉模块：请求体需要 {confirm: true}")
+        return h._json(_start_prepare(h.cfg))
+    if path != "/api/platform/use":
         return False
     body = h._body()
     if not isinstance(body, dict) or body.get("confirm") is not True:

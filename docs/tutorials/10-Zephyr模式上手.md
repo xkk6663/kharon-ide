@@ -130,6 +130,60 @@ host 只管路径，芯片包只管名字映射，`runners.yaml` 是构建产物
 
 ---
 
+## 2.5 先让工作区拉对版本：驾驶舱「一键拉取 Zephyr」（图文实测）
+
+Zephyr 版本不再写死在四个地方：版本、模块闭包、lock、工具链兼容范围都在设置里选。
+Web 驾驶舱和 DSH 插件读的是同一套 `kharon platform` 事实，操作路径不同、结果一致。
+
+### 2.5.1 入口：首屏右下角的「工作区」
+
+![工作区入口：首屏右下角浮钮](assets/web-pull/01-workspace.png)
+
+点开后会看到两组东西：上半部分是本机已登记的工作区；下半部分是
+**「当前工作区 · Zephyr 版本」**。没有 `platform.lock.json` 时会明确写「还没有」，
+不会假装已经锁过版本。
+
+### 2.5.2 选版本、选模式、看影响
+
+![版本 / 模式 / 芯片与影响预览](assets/web-pull/02-zephyr-version.png)
+
+- **版本**：首项固定是「作者实测基线 4.5.99」，下面才是官方 tag（RC 折叠、LTS 标记）。
+  首次打开只读本地缓存，点「刷新列表」才联网；缓存过期会标出来。
+- **模式**：默认**全量**，与 Zephyr 教程一致；要省盘可切「按需（芯片）」，
+  只拉该芯片必需模块 + 公共最小集。
+- **影响预览**：选中即算，不写盘也不联网。会列出将要改的 `west.yml` /
+  `platform.lock.json` / `workspace.yaml`，以及模块条数、SDK 映射。
+- **未实测版本**：会多出一个勾选框，不勾就切不了——不是禁止，而是要求你知情。
+
+如果网络需要代理，这里会直接显示一句可执行的提示（检测 `HTTPS_PROXY` 与
+`git http.proxy`；只配了 git 代理时会明确提醒「Python 下载不会用它」）。
+
+### 2.5.3 切版本 → 一键拉取
+
+先点「切到该版本」，确认后只写清单与 lock 并 `git checkout`；然后点
+**「一键拉取 Zephyr」**，按当前 lock 的通道拉模块（**不含** SDK / 工具链）。
+
+![拉取进行中：尾部实时输出](assets/web-pull/03-pulling.png)
+
+拉取是 job 化的，弹窗里直接滚尾部输出，不用守着终端。完成时：
+
+![拉取完成：模块 7/7，检查全绿](assets/web-pull/04-pull-done.png)
+
+判据不是「按钮变绿」，而是尾部这几行：
+
+```text
+[ok] zephyr.commit          HEAD=25851fa15cdc 期望=25851fa15cdc
+[ok] modules                7/7 钉版本模块就绪
+[ok] modules.pin            7/7 与清单一致
+Zephyr 拉取完成：可以打开示例或新建工程了
+```
+
+> SDK 与 arm-gcc / cmake / ninja 不在这条链里：它们体积大、还要跑安装器，
+> 仍用 `kharon.cmd bootstrap --env`（约 1.4 GB）。没有代理时优先用
+> `KHARON_GITHUB_MIRROR` 或手动归档，见 [DEV-GUIDE](../../DEV-GUIDE.md) 的网络章节。
+
+切完版本后建议重启驾驶舱（或重新打开工作区），让板级 target / 模块列表重新读一遍。
+
 ## 3. 第一次跑通：doctor → build → report
 
 ```bash

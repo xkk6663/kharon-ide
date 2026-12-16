@@ -39,6 +39,9 @@
 - 网络失败可诊断：下载 / `git ls-remote` / `git fetch` 失败会带一句代理提示
   （检测 `HTTPS_PROXY` 等环境变量与 `git http.proxy`；没检测到就给可直接复制的设置步骤），
   `bootstrap --env --dry-run` 先打印网络提示；面板与 Web 端同步展示。
+- Web 端「一键拉取 Zephyr」：切版后按 lock 通道拉模块（job 化 + 实时日志尾，
+  子进程 `PYTHONUNBUFFERED=1`），接口 `POST/GET /api/platform/prepare`；
+  上手教程新增图文实测章节 `docs/tutorials/10-Zephyr模式上手.md#25`。
 - 无代理储备通道：`KHARON_GITHUB_MIRROR`（GitHub 直链走镜像，官方源兜底）、
   `KHARON_ENVPACKS`（内网 / 离线清单，URL 可写 `file://`）、手动归档复用
   （把包存成 `<toolId>.<ext>` 即跳过下载，仍校验 sha256）、整目录拷贝

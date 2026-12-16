@@ -118,3 +118,16 @@
   color: var(--elab-c-green-600, #2f9e44);
   white-space: pre-wrap;
 }
+
+.console {
+  max-height: 180px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 8px;
+  border: 1px solid var(--elab-border);
+  border-radius: 6px;
+  background: var(--elab-bg-sunken);
+  color: var(--elab-fg-primary);
+  font: 500 11px/1.5 var(--elab-font-mono, monospace);
+  white-space: pre-wrap;
+}

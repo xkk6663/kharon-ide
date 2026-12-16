@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   api,
+  type PlatformJob,
   type PlatformPlan,
   type PlatformVersionsResponse,
   type WorkspaceCandidate,
@@ -48,6 +49,7 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
   const [platAccept, setPlatAccept] = useState(false);
   const [platBusy, setPlatBusy] = useState("");
   const [platErr, setPlatErr] = useState("");
+  const [platJob, setPlatJob] = useState<PlatformJob | null>(null);
 
   const loadPlat = useCallback(async (refresh = false) => {
     setPlatErr("");
@@ -96,6 +98,60 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
       alive = false;
     };
   }, [platRef, platMode, platChip]);
+
+  // 一键拉取的进度轮询（1s 一拍；结束刷新版本 / lock 摘要）
+  const platJobId = platJob?.id ?? "";
+  const platJobStatus = platJob?.status ?? "";
+  useEffect(() => {
+    if (platJobId === "" || platJobStatus !== "running") return;
+    let alive = true;
+    const timer = setInterval(() => {
+      void (async () => {
+        try {
+          const r = await api.platformPrepareStatus(platJobId);
+          if (!alive || !r.job) return;
+          setPlatJob(r.job);
+          if (r.job.status === "running") return;
+          if (r.job.status === "ok") {
+            setNotice("Zephyr 拉取完成：可以打开示例或新建工程了");
+            setPlatErr("");
+          } else {
+            setPlatErr(`拉取未完成（退出码 ${r.job.code ?? "?"}），看下面的尾部输出`);
+          }
+          await loadPlat();
+        } catch {
+          /* 下一拍再试 */
+        }
+      })();
+    }, 1000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [platJobId, platJobStatus, loadPlat]);
+
+  async function prepareZephyr() {
+    const ok = window.confirm(
+      "按当前 lock 的通道拉取 Zephyr 模块（全量可能 1 GB+；不含 SDK / 工具链）。\n\n继续？",
+    );
+    if (!ok) return;
+    setPlatBusy("prepare");
+    setPlatErr("");
+    setNotice("");
+    setPlatJob(null);
+    try {
+      const r = await api.platformPrepare();
+      if (!r.ok || !r.job) {
+        setPlatErr(r.message || r.code || "启动拉取失败");
+        return;
+      }
+      setPlatJob(r.job);
+    } catch (e) {
+      setPlatErr(errmsg(e));
+    } finally {
+      setPlatBusy("");
+    }
+  }
 
   const load = useCallback(async () => {
     setErr("");
@@ -460,8 +516,21 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
           >
             {platBusy === "use" ? "切换中…" : "切到该版本"}
           </Button>
-          <span className={s.sub}>只切版本与 lock；模块 / 工具链仍需「一键准备」</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={platBusy !== "" || platJobStatus === "running"}
+            onClick={() => void prepareZephyr()}
+          >
+            {platJobStatus === "running" ? "拉取中…" : "一键拉取 Zephyr"}
+          </Button>
+          <span className={s.sub}>切版本只写清单 / lock；模块走「一键拉取」，SDK 与工具链用 kharon bootstrap --env</span>
         </div>
+        {platJob ? (
+          <pre className={s.console}>
+            {(platJob.lines ?? []).join("\n") || "等第一行输出…"}
+          </pre>
+        ) : null}
 
         <div className={s.form} style={{ marginTop: 8 }}>
           <Button size="sm" variant="outline" disabled={busy !== ""} onClick={() => void discover()}>

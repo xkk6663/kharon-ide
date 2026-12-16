@@ -329,6 +329,23 @@ export interface PlatformUseResponse {
   active?: PlatformLockSummary;
 }
 
+export interface PlatformJob {
+  id: string;
+  status: "running" | "ok" | "failed";
+  code?: number | null;
+  startedAt?: string;
+  endedAt?: string;
+  lineCount?: number;
+  lines?: string[];
+}
+
+export interface PlatformPrepareResponse {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  job?: PlatformJob;
+}
+
 export const api = {
   capabilities: () => req<Capabilities>("/api/capabilities"),  projects: () => req<ProjectsResponse>("/api/projects"),
   /** 工作区登记簿：这台机器上有哪些工作区、现在用哪个（切换整个工作区）。 */
@@ -375,6 +392,13 @@ export const api = {
     acceptUnverified?: boolean;
     confirm: true;
   }) => post<PlatformUseResponse>("/api/platform/use", body, TIMEOUT_PULL_MS),
+  /** 一键拉取 Zephyr 模块（job 化；不含 SDK / 工具链下载）。 */
+  platformPrepare: () =>
+    post<PlatformPrepareResponse>("/api/platform/prepare", { confirm: true }, TIMEOUT_LONG_MS),
+  /** 拉取进度尾（1s 轮询）。 */
+  platformPrepareStatus: (jobId: string) =>
+    req<PlatformPrepareResponse>(
+      `/api/platform/prepare?job=${encodeURIComponent(jobId)}`, undefined, TIMEOUT_LONG_MS),
   /** Board / APP / Product 拓扑（只读；板级真相与 APP 归属的驾驶舱事实源） */
   architecture: () => req<ArchitectureResponse>("/api/architecture"),
   /** 首屏全屏工作区树：内核 / 板级 / 产品 / 依赖 / 工具链版本 / 芯片包 */
