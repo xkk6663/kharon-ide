@@ -227,4 +227,4 @@ west flash -d <build 目录> -r <runner>        # openocd / esp32 / uf2
 | 想按章精读 | [Zephyr 教程目录](zephyr/README.md) |
 | 想查具体事实（管脚 / 版本 / 坑） | [参考/](zephyr/参考/README.md) |
 | 想把 CAN 节点做成成品 | [CT117E · CAN 上车实战](can/CT117E-CAN总线-上车实战教程.md) |
-| 想让 agent 接管编译烧录 | 仓库首页 [12 个 MCP 工具](../../README.md#给-agent-的-12-把扳手mcp) |
+| 想让 agent 接管编译烧录 | 仓库首页 [13 个 MCP 工具](../../README.md#给-agent-的-13-把扳手mcp) |

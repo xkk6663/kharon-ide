@@ -39,7 +39,7 @@ agent 时代的 Zephyr 开发插件 · 一句话完成任意芯片的环境与�
 | ![调试](assets/shots/debug.png) | ![串口](assets/shots/serial.png) |
 | **源码级调试**：断点 / 单步 / 栈 / 变量 / 寄存器 / 内存 | **串口**：`监视中 COM10@115200`，`[alive] test tick=N` 心跳逐行滚动 |
 
-## 给 agent 的 12 把扳手（MCP）
+## 给 agent 的 13 把扳手（MCP）
 
 | 工具 | 干什么 | 闸 |
 |---|---|---|
@@ -55,6 +55,7 @@ agent 时代的 Zephyr 开发插件 · 一句话完成任意芯片的环境与�
 | `kharon_board` | 工作区树 / modules / 架构拓扑 | L0 |
 | `kharon_matrix` | 多板对照矩阵 | L0 |
 | `kharon_ensure` | 芯片接入：型号 → 候选板 → 适配包 | L3 |
+| `kharon_workspace` | 工作区：发现 / 列表 / 检查 / 登记 / 切换 / 导入 / 打包 / 新端口启动 | 读 L0 · 写 L2 |
 
 写级只有四档：L0 只读直通、L1 进程级（编译 / 取消，不打扰）、**L2 动硬件一定弹卡**、L3 写工作区或装工具再弹一次。
 

@@ -133,7 +133,7 @@ kharon.cmd ───────────────┐
 | 版本锁 | `lock` | 按当前安装回填 / 校验 `elab.lock.yaml` |
 | 外来工程 | `adapt <dir>` | 识别 `find_package(Zephyr)` / `prj.conf` / overlay，生成产品 yaml |
 | 平台 Skill | `skill` | 从 `chips/*.yaml` 生成按平台聚合的 AI skill |
-| Agent MCP | `mcp` | stdio **12 个**意图级工具（含 17 个串口动作、20 个调试动作），每个都标了写级 L0–L3；复用同一份 cockpit。能力表见[首页 README](README.md#给-agent-的-12-把扳手mcp) |
+| Agent MCP | `mcp` | stdio **13 个**意图级工具（含 17 个串口动作、20 个调试动作），每个都标了写级 L0–L3；复用同一份 cockpit。能力表见[首页 README](README.md#给-agent-的-13-把扳手mcp) |
 | 运行产物 | `runs prune --dry-run` | 盘点 / 清理历史 run 与事件流 |
 
 > 能力边界：Windows 是唯一验收基线；Linux / macOS 未作为主路径验证。ESP32-S31 依赖工作区的 `pr-s31` 分支，IDE 本身不提供 SoC 支持。
@@ -413,7 +413,7 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 .\kharon.cmd provider list
 .\kharon.cmd lock --check
 
-# Agent 接入（stdio MCP，12 个意图级工具；插件把它桥给 DSH）
+# Agent 接入（stdio MCP，13 个意图级工具；插件把它桥给 DSH）
 .\kharon.cmd mcp                  # 默认复用/拉起 127.0.0.1:8334 的 cockpit
 .\kharon.cmd mcp --no-autostart   # 只连现有 cockpit，不自动拉起
 ```

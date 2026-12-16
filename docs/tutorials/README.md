@@ -70,7 +70,7 @@
 |---|---|
 | **新人上手**（半天） | [zephyr-101](zephyr-101.md) → [zephyr/02](zephyr/02-配置开发环境.md) → [zephyr/10](zephyr/10-Zephyr应用-阶段0到4.md) → [ide-101](ide-101.md) → 跑一次六步闭环 |
 | **换芯片**（已有跑通的工程） | [zephyr/15](zephyr/15-Zephyr跨芯片/README.md) → [zephyr/18 现状校准](zephyr/18-现状校准-2026-11-20.md) → [IDE 101 §6 chip onboard](ide-101.md#6-接一颗新芯片料号--候选板--适配包) |
-| **agent 接管** | [IDE 101 §7](ide-101.md#7-给-agent-的-12-把扳手mcp) → 首页 [12 把扳手](../../README.md#给-agent-的-12-把扳手mcp) → `kharon mcp` |
+| **agent 接管** | [IDE 101 §7](ide-101.md#7-给-agent-的-13-把扳手mcp) → 首页 [13 把扳手](../../README.md#给-agent-的-13-把扳手mcp) → `kharon mcp` |
 
 ---
 

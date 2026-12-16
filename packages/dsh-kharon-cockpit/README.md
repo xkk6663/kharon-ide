@@ -209,7 +209,7 @@ kharon.cmd run -p hello_f411 --steps doctor,build,report,flash,debug_verify,moni
 | **真实串口** | 打开/关闭监视、暂停、清空、发一条；实时看到 `live COM10 @ 115200 · pyserial` 与固件输出 |
 | **交互调试** | 调试页启动会话，看寄存器、调用栈、变量、内存、反汇编、断点；`调试校验` 可一键验证“能断到 main” |
 | **不止代码** | 串口日志之外还有 Modbus 点表、设备树 / Kconfig / 内存分区 / 工作区只读树 |
-| **与 agent 同源** | 12 个 `mcp__kharon__kharon_*` 工具与面板共享同一个 Kharon cockpit；agent 起的 run 面板自动认领，进程内面板触发也走同一份审计 |
+| **与 agent 同源** | 13 个 `mcp__kharon__kharon_*` 工具与面板共享同一个 Kharon cockpit；agent 起的 run 面板自动认领，进程内面板触发也走同一份审计 |
 | **人在回路** | 写操作经过平台原生审批或人在面板里点击；`L0` 只读工具直接可用，不会偷跑烧录 |
 | **首启引导** | 设置页两步走：环境准备（四行状态 + 一键补齐）→ 示例工作区（5 颗芯片各一个最小工程，写入前弹确认） |
 
@@ -288,7 +288,7 @@ kharon.cmd run -p hello_f411 --steps doctor,build,report,flash,debug_verify,moni
 | “打开 `f411_breath` 的调试会话，读一下 PC、SP 和 USART1 寄存器” | `kharon_debug` |
 | “看下 `f411_modbus` 的工程状态和构建步骤” | `kharon_projects` / `kharon_plan`；Modbus 点表在右栏 `Modbus` 页看 |
 
-插件把 Kharon 的 **12 个意图级 MCP 工具**原样桥接给 DSH（名字带 `mcp__kharon__` 前缀）：
+插件把 Kharon 的 **13 个意图级 MCP 工具**原样桥接给 DSH（名字带 `mcp__kharon__` 前缀）：
 
 | 意图 | 工具 | 写级 / 说明 |
 |---|---|---|
@@ -300,6 +300,7 @@ kharon.cmd run -p hello_f411 --steps doctor,build,report,flash,debug_verify,moni
 | 串口 | `kharon_serial` | 读 action 只读；写 / 监视控制按 L2 |
 | 调试 | `kharon_debug` | 读 action 只读；`open/control/写寄存器等`按 L2 |
 | 芯片接入 | `kharon_ensure` | 默认只读；`apply=true` 写盘属于 L3 |
+| 工作区 | `kharon_workspace` | 读动作只读；登记 / 切换 / 导入 / 打包 / 新端口启动按 L2 |
 
 **权限与审批（重要）**
 
@@ -469,7 +470,7 @@ serial:
 | 不是通配反向代理 | 宿主 `/kharon/api` 仅放行 **方法 + 路径双白名单**（含 6 条 `pkg/*` 写端点）；`bootstrap` / `examples` 是插件本地端点（宿主自己执行，不转发内核，也不进内核白名单）；非白名单 404，且只连 loopback |
 | 不内嵌独立网页 | 右栏全部是插件自己的原生 React 组件；不打包 `kharon-ide/cockpit/web`，不带 iframe，不污染宿主 CSS |
 | 主工作区树写入口只在设置页 | 右栏「设备树 → 工作区」是只读投影；拉模块等写动作只挂 `Kharon 开发环境` 设置页 |
-| 不重复造工具契约 | 契约唯一事实源是 kharon MCP server 的 12 个工具；只有无 `mcp-manager` 时临时兜底 2 个只读原生工具，桥回来即下线 |
+| 不重复造工具契约 | 契约唯一事实源是 kharon MCP server 的 13 个工具；只有无 `mcp-manager` 时临时兜底 2 个只读原生工具，桥回来即下线 |
 | 不给 agent 改工具面的入口 | `restrict / register / bridge-off` 等热插拔动作只在人工设置页，agent 调 `toolface` 返回 403 并留痕 |
 | 实机覆盖范围 | 记录内真机验收完成到 **F411 / f411_breath**（烧录、断到 main、实时串口、调试 API）；其它芯片家族与 Modbus 真实总线读写未纳入本轮记录 |
 | 示例工程覆盖 | 骨架只给 **5 颗上游支持芯片各 1 个最小工程**（F4 / F1 / G4 / nRF52 / S3），且只保证「编 + 串口心跳」；其中 F4 与 S3 两个示例在本机实编通过，其余按同一份代码与芯片包生成，换板请走「接入」页 |
@@ -483,7 +484,7 @@ serial:
 一套工具、两侧同源；面板走宿主同源代理，agent 走 MCP 桥，最终都落到同一个 Kharon cockpit。
 
 ```text
-DSH agent ── mcp__kharon__kharon_*（12 个）──► kharon MCP server ──► Kharon cockpit :8334
+DSH agent ── mcp__kharon__kharon_*（13 个）──► kharon MCP server ──► Kharon cockpit :8334
     ▲                                              ▲                     │
     │ tools/pre-execute 写级闸（L2/L3 → 审批卡）      │                     ├─ west / cmake / ninja
     │ tools/result 审计（一行一条，不记参数）          │                     ├─ OpenOCD / gdb（SWD）
