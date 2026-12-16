@@ -26,6 +26,14 @@
 7z / .exe 安装器（如 Zephyr SDK）**不硬解**：下载 + 校验 + 打印"请运行安装器"
 后标记为跳过 —— 假装成功比报错更贵。
 
+没有代理时的储备通道（按省事程度排序）：
+
+1. ``KHARON_GITHUB_MIRROR``：GitHub 直链走镜像（前缀或含 ``{url}`` 的模板），官方源兜底；
+2. ``KHARON_ENVPACKS``：指向内网/离线 ``envpacks.json``，URL 可写 ``file://`` 本地包；
+3. 整目录拷贝 ``%USERPROFILE%\\.kharon\\env``（含 ``env-state.json``），到新机器设
+   ``KHARON_ENV_ROOT`` 指过去，已装工具直接跳过；
+4. ``bootstrap --offline``：不联网，只体检与复用已有目录；模块靠已有工作区/手工 clone。
+
 通道语义
 --------
 - ``learning``：跟 Zephyr 教程/官方文档一致。``west init`` 不钉分支，``west update``
@@ -713,6 +721,12 @@ def write_local() -> int:
 
 ENVPACKS = ROOT / "services" / "kharon" / "envpacks.json"
 ENV_ROOT_ENV = "KHARON_ENV_ROOT"
+#: 清单覆盖：企业内网/离线包可以指向自己的 envpacks.json（URL 可写 file:// 或镜像）
+ENVPACKS_ENV = "KHARON_ENVPACKS"
+#: GitHub 下载镜像前缀：`https://ghproxy.net` → 前缀拼接；含 `{url}` 按模板替换。
+#: 只作用于 GitHub 直链，官方源永远作为兜底再试一次。
+GITHUB_MIRROR_ENV = "KHARON_GITHUB_MIRROR"
+GITHUB_PREFIX = "https://github.com/"
 HOST_OVERLAY = ROOT / "kharon.local.yaml"
 ENV_STATE_NAME = "env-state.json"
 
@@ -762,7 +776,7 @@ def _platform_key() -> str:
 
 
 def load_envpacks(path: Path | None = None) -> dict:
-    p = Path(path or ENVPACKS)
+    p = Path(path or os.environ.get(ENVPACKS_ENV) or ENVPACKS)
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -854,26 +868,52 @@ def _download_once(url: str, dest: Path, timeout: int = 60) -> tuple[bool, str, 
     return True, "", digest.hexdigest()
 
 
-def _download(url: str, dest: Path) -> tuple[bool, str, str]:
-    """下载（失败重试一次）；任何失败都删掉半成品。
+def _sha256_file(path: Path, chunk: int = 1 << 20) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(chunk), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
-    为什么重试一次：代理链路上首个连接被掐断很常见（ECONNRESET / IncompleteRead），
-    重跑就好。为什么必须删半成品：留着会让下一次 sha256 校验把"坏文件"判成
-    "版本对不上"，把排查引到错误方向。
+
+def _mirror_url(url: str) -> str:
+    """``KHARON_GITHUB_MIRROR`` → 镜像 URL（未配置 / 非 GitHub 返回空）。
+
+    两种写法：
+      - 前缀：``https://ghproxy.net`` + 原 URL；
+      - 模板：``https://mirror.example.com/{url}``（把原 URL 塞进去）。
+    """
+    base = (os.environ.get(GITHUB_MIRROR_ENV) or "").strip()
+    if not base or not url.startswith(GITHUB_PREFIX):
+        return ""
+    if "{url}" in base:
+        return base.replace("{url}", url)
+    return base.rstrip("/") + "/" + url
+
+
+def _download(url: str, dest: Path) -> tuple[bool, str, str]:
+    """下载；任何失败都删掉半成品。镜像优先，官方源兜底。
+
+    为什么重试一次（无镜像时）：代理链路上首个连接被掐断很常见
+    （ECONNRESET / IncompleteRead），重跑就好。为什么必须删半成品：留着会让
+    下一次 sha256 校验把"坏文件"判成"版本对不上"，把排查引到错误方向。
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
+    candidates = [item for item in (_mirror_url(url), url) if item]
+    tries = 1 if len(candidates) > 1 else 2
     last: tuple[bool, str, str] = (False, "未开始", "")
-    for _ in range(2):
-        try:
-            last = _download_once(url, dest)
-        except Exception as exc:                     # noqa: BLE001 —— 网络栈异常类型跨版本不一
-            last = (False, f"{type(exc).__name__}: {exc}", "")
-        if last[0]:
-            return last
-        try:
-            dest.unlink()
-        except OSError:
-            pass
+    for candidate in candidates:
+        for _ in range(tries):
+            try:
+                last = _download_once(candidate, dest)
+            except Exception as exc:                 # noqa: BLE001 —— 网络栈异常类型跨版本不一
+                last = (False, f"{candidate} → {type(exc).__name__}: {exc}", "")
+            if last[0]:
+                return last
+            try:
+                dest.unlink()
+            except OSError:
+                pass
     return last
 
 
@@ -930,24 +970,40 @@ def _install_tool(pack_id: str, tool: dict, log=print) -> dict:
 
     archive = root.parent / f"{tid}{_archive_suffix(url)}"
     part = archive.with_name(archive.name + ".part")
-    log(f"[kharon] 下载 {label} {tool.get('version', '')} → {_posix(archive)}")
-    ok, err, got = _download(url, part)
-    if not ok:
-        return {**base_row, "status": "失败", "error": f"下载失败：{err}",
-                "fix": (f"重试 kharon bootstrap --env；或手动下载 {url} "
-                        f"放到 {_posix(root.parent)}。{proxy_hint()}")}
-
     want = str(tool.get("sha256") or "").strip().lower()
     warnings: list[str] = []
+    got = ""
+
+    # 储备通道：用户手动下载的归档（文件名保持 <toolId><后缀>）直接复用，不联网
+    if archive.is_file():
+        got = _sha256_file(archive)
+        if want and got != want:
+            log(f"[kharon] ! 本地归档 {archive.name} sha256 不匹配，改为重新下载")
+            got = ""
+        else:
+            log(f"[kharon] 复用本地归档 {archive.name}（跳过下载）")
+
+    if not got:
+        log(f"[kharon] 下载 {label} {tool.get('version', '')} → {_posix(archive)}")
+        ok, err, got = _download(url, part)
+        if not ok:
+            return {**base_row, "status": "失败", "error": f"下载失败：{err}",
+                    "fix": (f"重试 kharon bootstrap --env；没有代理可设 "
+                            f"`KHARON_GITHUB_MIRROR=<镜像前缀>`（如 https://ghproxy.net），"
+                            f"或用 `KHARON_ENVPACKS` 指向内网清单；也可手动下载 {url} "
+                            f"存为 {_posix(archive)} 后重试（会校验 sha 并直接使用）。"
+                            f"{proxy_hint()}")}
+
     if want and want != got:
         part.unlink(missing_ok=True)
         return {**base_row, "status": "失败",
                 "error": f"sha256 不匹配：期望 {want}，实际 {got}（下载文件已删除，未解压）",
                 "fix": "确认上游版本没被替换；改 envpacks.json 的 url/version 后重试"}
+    if part.exists():
+        os.replace(part, archive)
     if not want:
         warnings.append(f"{label} 清单未钉 sha256，已按首次下载记录（TOFU）：{got}；"
                         f"核对后写回 envpacks.json 即变成硬校验")
-    os.replace(part, archive)
 
     if tool.get("install") == "manual":
         # 7z / .exe 安装器：标准库解不了，也不能假装解了 —— 交给人工，并留档不重复下载。

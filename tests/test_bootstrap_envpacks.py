@@ -232,3 +232,57 @@ def test_truncated_download_removes_partial(fake_site, sandbox, capsys) -> None:
     assert not (pack_dir / "cmake").exists()
     assert not list(pack_dir.glob("*.part"))
     assert not list(pack_dir.glob("*.zip"))
+
+
+def test_mirror_url_prefix_and_template(monkeypatch) -> None:
+    url = "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1/x.7z"
+    monkeypatch.setenv(bootstrap.GITHUB_MIRROR_ENV, "https://ghproxy.net")
+    assert bootstrap._mirror_url(url) == f"https://ghproxy.net/{url}"
+
+    monkeypatch.setenv(bootstrap.GITHUB_MIRROR_ENV, "https://m.example/{url}")
+    assert bootstrap._mirror_url(url) == f"https://m.example/{url}"
+
+    assert bootstrap._mirror_url("https://cdn.khronos.org/x.zip") == ""
+    monkeypatch.delenv(bootstrap.GITHUB_MIRROR_ENV)
+    assert bootstrap._mirror_url(url) == ""
+
+
+def test_download_falls_back_to_official(monkeypatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def fake(url: str, dest: Path, timeout: int = 60):
+        calls.append(url)
+        if len(calls) == 1:
+            raise OSError("mirror down")
+        dest.write_bytes(b"ok")
+        return True, "", "digest"
+
+    monkeypatch.setattr(bootstrap, "_download_once", fake)
+    monkeypatch.setenv(bootstrap.GITHUB_MIRROR_ENV, "https://ghproxy.net")
+    ok, err, _sha = bootstrap._download(
+        "https://github.com/a/b.zip", tmp_path / "b.zip")
+    assert ok and err == ""
+    assert calls[0].startswith("https://ghproxy.net/https://github.com/")
+    assert calls[1] == "https://github.com/a/b.zip"
+
+
+def test_envpacks_manifest_override(monkeypatch, tmp_path: Path) -> None:
+    path = tmp_path / "envpacks.json"
+    path.write_text('{"schema": 1, "packs": []}', encoding="utf-8")
+    monkeypatch.setenv(bootstrap.ENVPACKS_ENV, str(path))
+    assert bootstrap.load_envpacks()["schema"] == 1
+
+
+def test_local_archive_skips_network(sandbox: Path, capsys) -> None:
+    """手动下载的归档（文件名 <toolId>.zip）应直接复用，不发请求。"""
+    body = _zip_bytes()
+    pack_dir = Path(os.environ["KHARON_ENV_ROOT"]) / bootstrap._platform_key()
+    pack_dir.mkdir(parents=True, exist_ok=True)
+    (pack_dir / "cmake.zip").write_bytes(body)
+    _use(sandbox, _manifest("http://127.0.0.1:9/nope.zip",
+                            hashlib.sha256(body).hexdigest()))
+
+    result = bootstrap.install_env("all", show_table=False)
+    assert result["ok"] is True
+    assert "复用本地归档" in capsys.readouterr().out
+    assert _env_state()["tools"]["cmake"]["status"] == "新装"

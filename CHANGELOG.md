@@ -39,6 +39,10 @@
 - 网络失败可诊断：下载 / `git ls-remote` / `git fetch` 失败会带一句代理提示
   （检测 `HTTPS_PROXY` 等环境变量与 `git http.proxy`；没检测到就给可直接复制的设置步骤），
   `bootstrap --env --dry-run` 先打印网络提示；面板与 Web 端同步展示。
+- 无代理储备通道：`KHARON_GITHUB_MIRROR`（GitHub 直链走镜像，官方源兜底）、
+  `KHARON_ENVPACKS`（内网 / 离线清单，URL 可写 `file://`）、手动归档复用
+  （把包存成 `<toolId>.<ext>` 即跳过下载，仍校验 sha256）、整目录拷贝
+  `~/.kharon/env` 并用 `KHARON_ENV_ROOT` 指向、`bootstrap --offline` 只体检不联网。
 
 ---
 
