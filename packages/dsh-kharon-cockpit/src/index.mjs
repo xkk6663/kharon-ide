@@ -31,6 +31,7 @@ import { createCockpitClient } from './cockpit.mjs'
 import { TOOL_SPECS } from './contracts.mjs'
 import { evaluateEnv } from './env.mjs'
 import { EXAMPLES_PATH, createExamplesHandler } from './examples.mjs'
+import { PLATFORM_PATH, createPlatform, createPlatformHandler } from './platform.mjs'
 import { installGate } from './gate.mjs'
 import { createKernelHost } from './kernel.mjs'
 import { parseLevel } from './policy.mjs'
@@ -113,6 +114,12 @@ export function apply(ctx, config = {}) {
   // 闸在 bootstrap.mjs 的本地 handler 里（`policy.mjs` 定级 + `gate.mjs` 的 confirm）。
   const bootstrap = createBootstrap({ logger })
   state.bootstrap = bootstrap
+
+  // ── 平台版本（环境准备卡里的下拉）：`kharon platform versions|use` ──────────
+  // GET 只读（版本列表 / --dry-run 预览）；POST 是 L2：改清单 + lock + workspace.yaml
+  // 并 `git checkout`，闸同样在本地 handler（policy 定级 + gate 的 confirm）。
+  const platform = createPlatform({ logger })
+  state.platform = platform
 
   /**
    * 面板「环境准备」的内核描述子：bootstrap 只需要 IDE 根 + 解释器。
@@ -411,6 +418,7 @@ export function apply(ctx, config = {}) {
   function createLocalHandler(scopeLogger) {
     const handlers = {
       bootstrap: createBootstrapHandler({ bootstrap, resolveKernel, logger: scopeLogger }),
+      [PLATFORM_PATH]: createPlatformHandler({ platform, resolveKernel, logger: scopeLogger }),
       [EXAMPLES_PATH]: createExamplesHandler({
         resolveKernel,
         restartKernel,
@@ -490,6 +498,7 @@ export function apply(ctx, config = {}) {
   return () => {
     toolface.dispose()
     bootstrap.dispose()
+    platform.dispose()
     bridge.dispose()
     void registry.dispose()
   }

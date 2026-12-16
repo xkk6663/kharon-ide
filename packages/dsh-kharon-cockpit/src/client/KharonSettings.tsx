@@ -171,6 +171,67 @@ interface BootBody {
 /** 手工等价命令：面板失败时原样给人复制（与服务端 `MANUAL_COMMAND` 一致）。 */
 const BOOT_COMMAND = 'cd kharon-ide && kharon.cmd bootstrap --full'
 
+// ── 平台版本（`/kharon/api/platform`，同样不转发内核） ─────────────────
+
+interface PlatformTag {
+  tag: string
+  sha: string
+  rc?: boolean
+  lts?: boolean
+  verified?: boolean
+}
+
+interface PlatformVerified {
+  label?: string
+  commit?: string
+  verified?: boolean
+  version?: string
+  note?: string
+}
+
+interface PlatformVersions {
+  ok?: boolean
+  at?: string
+  code?: string
+  message?: string
+  hint?: string
+  command?: string
+  verified?: PlatformVerified
+  tags?: PlatformTag[]
+  stale?: boolean
+  cache?: string
+}
+
+interface PlatformPlan {
+  ok?: boolean
+  ref?: string
+  sha?: string
+  tag?: string
+  verified?: boolean
+  needAccept?: boolean
+  error?: string
+  closure?: string
+  changes?: string[]
+  files?: string[]
+  modules?: { updated?: number, dropped?: string[] }
+  sdk?: { packId?: string, sdkVersion?: string }
+  overrides?: Array<{ name: string, local: string, upstream: string }>
+  checkout?: string
+}
+
+interface PlatformBody {
+  ok?: boolean
+  at?: string
+  code?: string
+  message?: string
+  hint?: string
+  command?: string
+  plan?: PlatformPlan
+  job?: BootJob
+}
+
+const PLATFORM_COMMAND = 'cd kharon-ide && kharon.cmd platform use <tag>'
+
 /** 示例工作区的等价命令（与服务端 `examples.mjs` 的 `MANUAL_COMMAND` 一致）。 */
 const EX_COMMAND = 'cd kharon-ide && kharon.cmd examples --init'
 
@@ -464,6 +525,18 @@ export function KharonSettings(_props: KharonSettingsProps) {
   const [bootFail, setBootFail] = useState('')
   const [bootNotice, setBootNotice] = useState<Notice>(null)
   const [bootCopied, setBootCopied] = useState(false)
+
+  // 平台版本下拉：版本列表 / 预览 / 切版 job
+  const [plat, setPlat] = useState<PlatformVersions | null>(null)
+  const [platBusy, setPlatBusy] = useState('')
+  const [platRef, setPlatRef] = useState('')
+  const [platPreview, setPlatPreview] = useState<PlatformBody | null>(null)
+  const [platAccept, setPlatAccept] = useState(false)
+  const [platConfirm, setPlatConfirm] = useState(false)
+  const [platJob, setPlatJob] = useState<BootJob | null>(null)
+  const [platFail, setPlatFail] = useState('')
+  const [platNotice, setPlatNotice] = useState<Notice>(null)
+  const [platCopied, setPlatCopied] = useState(false)
   const bootLogRef = useRef<HTMLDivElement | null>(null)
 
   // ── 示例工作区（`/kharon/api/examples`，同样不转发内核） ──────────
@@ -530,6 +603,139 @@ export function KharonSettings(_props: KharonSettingsProps) {
   useEffect(() => {
     void loadBoot()
   }, [loadBoot])
+
+  // ── 平台版本：默认只读缓存（面板打开不为了列表等 ls-remote） ────────────
+  const loadPlat = useCallback(async (refresh = false) => {
+    setPlatBusy(refresh ? 'refresh' : 'versions')
+    setPlatFail('')
+    try {
+      const query = refresh ? '?refresh=1' : ''
+      const body = await getJson<PlatformVersions>(withSession(`/kharon/api/platform${query}`))
+      setPlat(body)
+      if (body.ok && body.verified?.commit) {
+        setPlatRef((prev) => prev || body.verified?.commit || '')
+      }
+      return body
+    }
+    catch (error) {
+      setPlatFail(`版本列表读取失败：${msgOf(error)}`)
+      return null
+    }
+    finally {
+      setPlatBusy('')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadPlat(false)
+  }, [loadPlat])
+
+  /** 影响预览：`platform use <ref> --dry-run`（零写盘、零网络）。 */
+  const previewPlat = useCallback(async (ref: string) => {
+    if (ref === '') return
+    setPlatBusy('preview')
+    setPlatPreview(null)
+    try {
+      const body = await getJson<PlatformBody>(
+        withSession(`/kharon/api/platform?ref=${encodeURIComponent(ref)}`),
+      )
+      setPlatPreview(body)
+      setPlatAccept(false)
+    }
+    catch (error) {
+      setPlatFail(`预览失败：${msgOf(error)}`)
+    }
+    finally {
+      setPlatBusy('')
+    }
+  }, [])
+
+  // 选中即预览（`--dry-run`：不写盘、不联网，只算影响）
+  useEffect(() => {
+    if (platRef === '') return
+    void previewPlat(platRef)
+  }, [platRef, previewPlat])
+
+  /** 切版：POST 必须带 `confirm:true`（L2）；未实测版本还要 `acceptUnverified`。 */
+  const startPlat = useCallback(async () => {
+    setPlatConfirm(false)
+    setPlatBusy('start')
+    setPlatNotice(null)
+    setPlatFail('')
+    try {
+      const res = await fetch(withSession('/kharon/api/platform'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ref: platRef,
+          confirm: true,
+          acceptUnverified: platAccept === true,
+        }),
+      })
+      const raw = await res.text()
+      let body: PlatformBody | null = null
+      if (raw) {
+        try {
+          body = JSON.parse(raw)
+        }
+        catch {
+          body = null
+        }
+      }
+      if (!res.ok || !body || body.ok === false) {
+        const detail = [body?.message, body?.hint].filter(Boolean).join('；')
+        setPlatFail(detail || `启动失败（HTTP ${res.status}）`)
+        return
+      }
+      setPlatJob(body.job || null)
+      setPlatNotice({ tone: 'ok', text: `已开始切版：job ${body.job?.id || '?'}（git checkout 期间别关页面）` })
+    }
+    catch (error) {
+      setPlatFail(`启动失败：${msgOf(error)}`)
+    }
+    finally {
+      setPlatBusy('')
+    }
+  }, [platRef, platAccept])
+
+  const platJobId = platJob?.id || ''
+  const platRunning = platJob?.status === 'running'
+
+  // 切版进度轮询：1s 一拍；完成（ok/failed）后重拉环境计划与版本列表。
+  useEffect(() => {
+    if (!platRunning || platJobId === '') return
+    let alive = true
+    const timer = setInterval(() => {
+      void (async () => {
+        try {
+          const body = await getJson<PlatformBody>(
+            withSession(`/kharon/api/platform?job=${encodeURIComponent(platJobId)}`),
+          )
+          if (!alive || !body.job) return
+          setPlatJob(body.job)
+          if (body.job.status && body.job.status !== 'running') {
+            if (body.job.status === 'ok') {
+              setPlatNotice({ tone: 'ok', text: '版本已切换：点「一键准备」拉取模块与环境包' })
+              setPlatFail('')
+              setPlatPreview(null)
+            }
+            else {
+              setPlatNotice({ tone: 'fail', text: `切版未完成（${body.job.status}，退出码 ${body.job.code ?? '?'}）` })
+            }
+            void loadBoot()
+            void loadPlat(false)
+          }
+        }
+        catch {
+          /* 内核对忙：下一拍再试 */
+        }
+      })()
+    }, 1000)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [platJobId, platRunning, loadBoot, loadPlat])
 
   // ── 示例工作区：打开时先做一次只读体检（`GET` 不写盘） ─────────────────
   const loadEx = useCallback(async () => {
@@ -871,20 +1077,21 @@ export function KharonSettings(_props: KharonSettingsProps) {
     if (el) el.scrollTop = el.scrollHeight
   }, [bootJob?.lineCount])
 
-  const copyCommand = useCallback(async (text: string) => {
+  const copyCommand = useCallback(async (text: string, done?: (value: boolean) => void) => {
+    const mark = done || setBootCopied
     try {
       const nav = (globalThis as any).navigator
       if (nav?.clipboard?.writeText) {
         await nav.clipboard.writeText(text)
-        setBootCopied(true)
-        setTimeout(() => setBootCopied(false), 1500)
+        mark(true)
+        setTimeout(() => mark(false), 1500)
         return
       }
     }
     catch {
       /* 剪贴板被拒：命令就在旁边，手动选也一样 */
     }
-    setBootCopied(false)
+    mark(false)
   }, [])
 
   // 工具面的 deny 勾选跟随快照（动作完成后重拉会覆盖本地临时状态）。
@@ -1085,6 +1292,19 @@ export function KharonSettings(_props: KharonSettingsProps) {
         ? { tone: 'ok', text: '环境就绪' }
         : { tone: 'warn', text: '待补齐' }
 
+  // ── 平台版本的派生值 ────────────────────────────────────────────
+  // 面板只列正式版：RC 折叠（要 RC 走 CLI `platform versions --rc`）
+  const platTags = (plat?.tags || []).filter((tag) => !tag.rc)
+  const platPlan = platPreview?.plan || null
+  const platChanges = platPlan?.changes || []
+  const platNeedAccept = platPlan?.needAccept === true
+  const platCanApply = platRef !== '' && Boolean(platPreview?.plan)
+    && platBusy === '' && !platRunning && (!platNeedAccept || platAccept)
+  const platFailLines = platJob && platJob.status !== 'running' && platJob.status !== 'ok'
+    ? (platJob.lines || []).slice(-5)
+    : []
+  const platCommand = `cd kharon-ide && kharon.cmd platform use ${platRef || '<tag>'}`
+
   // ── 示例工作区的派生值 ──────────────────────────────────────────
   const exExamples = ex?.examples || []
   const exCounts = ex?.counts || {}
@@ -1164,6 +1384,156 @@ export function KharonSettings(_props: KharonSettingsProps) {
               </div>
             ))}
           </div>
+
+          {/* 平台版本：官方 tag 下拉 + 影响预览 + 未实测确认（写级 L2） */}
+          <div className="ks-fact" style={{ marginTop: 10 }}>
+            <div className="ks-fact-label">Zephyr 版本</div>
+            <div className="ks-fact-value" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select
+                className="ks-select"
+                value={platRef}
+                disabled={platBusy !== '' || platRunning}
+                onChange={(event) => setPlatRef(event.target.value)}
+              >
+                {plat?.verified?.commit ? (
+                  <option value={plat.verified.commit}>
+                    {`${plat.verified.label || '作者实测基线'}${plat.verified.version ? ` · ${plat.verified.version}` : ''}`}
+                  </option>
+                ) : null}
+                {platTags.map((tag) => (
+                  <option key={tag.tag} value={tag.tag}>
+                    {`${tag.tag}${tag.lts ? ' · LTS' : ''}${tag.verified ? ' · 作者实测' : ''}`}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="ks-btn"
+                type="button"
+                disabled={platBusy !== '' || platRunning}
+                onClick={() => { void loadPlat(true) }}
+              >
+                {platBusy === 'refresh' ? '刷新中…' : '刷新列表'}
+              </button>
+              <button
+                className="ks-btn"
+                type="button"
+                disabled={platBusy !== '' || platRef === ''}
+                onClick={() => { void previewPlat(platRef) }}
+              >
+                {platBusy === 'preview' ? '预览中…' : '预览影响'}
+              </button>
+              {plat?.stale ? <Badge tone="warn">缓存过期</Badge> : null}
+            </div>
+            <div className="ks-fact-sub">
+              {plat?.stale
+                ? '只有本地缓存：点「刷新列表」联网取官方 tag（RC 已折叠，LTS 有标记）'
+                : `官方 tag ${platTags.length} 个 · 首项是作者实测基线；未实测版本要勾选确认`}
+            </div>
+          </div>
+
+          {platPlan ? (
+            <div className="ks-audit" style={{ marginTop: 10, maxHeight: 220 }}>
+              <div className="ks-audit-line">
+                {`目标 ${platPlan.tag || '(commit)'} ${String(platPlan.sha || '').slice(0, 12)}`
+                  + ` · ${platPlan.verified ? '作者实测' : '作者未实测'}`
+                  + ` · 闭包 ${platPlan.closure || '—'}`
+                  + ` · 模块 ${platPlan.modules?.updated ?? 0} 条`}
+              </div>
+              {platChanges.map((line, index) => (
+                <div className="ks-audit-line" key={`${index}-${line}`}>{`- ${line}`}</div>
+              ))}
+              <div className="ks-audit-line">
+                {platPlan.sdk?.sdkVersion
+                  ? `SDK ${platPlan.sdk.packId} / ${platPlan.sdk.sdkVersion}`
+                  : 'SDK 无兼容映射：装完需要人工安装'}
+              </div>
+            </div>
+          ) : null}
+
+          {platNeedAccept ? (
+            <label className="ks-check" style={{ marginTop: 8, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                checked={platAccept}
+                onChange={(event) => setPlatAccept(event.target.checked)}
+              />
+              <span>作者未实测这个版本，自行承担兼容风险</span>
+            </label>
+          ) : null}
+
+          <div className="ks-actions" style={{ marginTop: 8 }}>
+            <button
+              className="ks-btn"
+              type="button"
+              data-variant="danger"
+              disabled={!platCanApply}
+              onClick={() => setPlatConfirm(true)}
+            >
+              {platRunning ? '切换中…' : '切到该版本（L2）'}
+            </button>
+            <span className="ks-fact-sub">切换只改清单 / lock 并 checkout；模块与 SDK 由上方「一键准备」拉取。</span>
+          </div>
+
+          {platConfirm ? (
+            <div className="ks-alert" style={{ marginTop: 10 }}>
+              <div>{'切版（L2 写操作）会改这些文件，并 git checkout：'}</div>
+              <div>· <span className="ks-mono">kharon-manifest/west.yml</span>（zephyr revision + pinned 模块 revision）；</div>
+              <div>· <span className="ks-mono">kharon-manifest/platform.lock.json</span>（新增/覆盖：commit、模块、SDK、verified）；</div>
+              <div>· <span className="ks-mono">kharon-manifest/workspace.yaml</span>（requires.west_revision 建议值）；</div>
+              <div>· 任何一步失败按备份回滚，checkout 失败会退回原版本。</div>
+              <div className="ks-actions" style={{ marginTop: 8 }}>
+                <button
+                  className="ks-btn"
+                  type="button"
+                  data-variant="danger"
+                  disabled={platBusy !== ''}
+                  onClick={() => { void startPlat() }}
+                >
+                  {platBusy === 'start' ? '提交中…' : '确认切换（L2）'}
+                </button>
+                <button className="ks-btn" type="button" onClick={() => setPlatConfirm(false)}>
+                  取消
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {platJob ? (
+            <div className="ks-audit" style={{ marginTop: 10, maxHeight: 200 }}>
+              {(platJob.lines || []).length === 0 ? (
+                <div className="ks-audit-line">等第一行输出…</div>
+              ) : (platJob.lines || []).map((line, index) => (
+                <div className="ks-audit-line" key={`${index}-${line}`}>{line}</div>
+              ))}
+            </div>
+          ) : null}
+
+          {platFail !== '' || platFailLines.length > 0 ? (
+            <div className="ks-alert" style={{ marginTop: 10 }}>
+              <div>
+                {platFail !== ''
+                  ? platFail
+                  : `切版未完成（${platJob?.status || 'failed'}，退出码 ${platJob?.code ?? '?'}）`}
+              </div>
+              {platFailLines.length > 0 ? (
+                <div className="ks-audit" style={{ marginTop: 8, maxHeight: 160 }}>
+                  {platFailLines.map((line, index) => (
+                    <div className="ks-audit-line" key={`${index}-${line}`}>{line}</div>
+                  ))}
+                </div>
+              ) : null}
+              <div className="ks-actions" style={{ marginTop: 8 }}>
+                <button className="ks-btn" type="button" onClick={() => { void copyCommand(platCommand, setPlatCopied) }}>
+                  {platCopied ? '已复制' : '复制命令'}
+                </button>
+                <span className="ks-mono">{platCommand}</span>
+              </div>
+            </div>
+          ) : null}
+
+          {platNotice ? (
+            <div className="ks-notice" data-tone={platNotice.tone}>{platNotice.text}</div>
+          ) : null}
 
           {/* 计划原文（`bootstrap --full --dry-run`：不联网、不写盘） */}
           {bootShowPlan ? (

@@ -377,7 +377,7 @@ def main(argv=None) -> int:
         print("子命令：deps [--check] [--force] / bootstrap "
               "[--check|--offline|--write-local|--full|--env|--sdk|--tools|"
               "--dry-run|--learning|--pinned|--tag TAG] / "
-              "platform [versions [--refresh|--rc|--json]|use TAG [--dry-run|"
+              "platform [versions [--refresh|--offline|--rc|--json]|use TAG [--dry-run|"
               "--accept-unverified|--prune|--json]] / "
               "examples [--check|--init [--dry-run]] [--json] / "
               "workspace [list|add|use|current|remove] / "

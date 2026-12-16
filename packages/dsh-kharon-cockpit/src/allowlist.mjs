@@ -154,9 +154,15 @@ export const DELETE_ALLOW = new Set(['debug/session'])
  * `examples`：
  *   - `GET /kharon/api/examples`         → 示例骨架体检（`kharon examples --json`）
  *   - `POST /kharon/api/examples`        → 落盘示例（L2，必须 `confirm:true`）
+ *
+ * `platform`：
+ *   - `GET /kharon/api/platform`              → 版本列表（`platform versions --json`）
+ *   - `GET /kharon/api/platform?ref=<tag>`    → 影响预览（`platform use --dry-run --json`）
+ *   - `GET /kharon/api/platform?job=<id>`     → 切版进度尾
+ *   - `POST /kharon/api/platform`             → 切版（L2，必须 `confirm:true`）
  */
-export const GET_LOCAL = new Set(['bootstrap', 'examples'])
-export const POST_LOCAL = new Set(['bootstrap', 'examples'])
+export const GET_LOCAL = new Set(['bootstrap', 'examples', 'platform'])
+export const POST_LOCAL = new Set(['bootstrap', 'examples', 'platform'])
 
 /**
  * 本地端点的方法 + 路径双门（与 `matchAllowed` 同形状，但不会命中内核端点）。

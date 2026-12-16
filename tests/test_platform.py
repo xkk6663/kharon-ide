@@ -122,6 +122,15 @@ def test_versions_offline_uses_cache(ws) -> None:
     assert any(t["tag"] == "v4.5.0" for t in info["tags"])
 
 
+def test_versions_offline_never_calls_network(ws) -> None:
+    def boom(_url):
+        raise AssertionError("--offline 不允许发 ls-remote")
+
+    info = platform.versions(offline=True, runner=boom)
+    assert info["tags"] == []
+    assert info["stale"] is True
+
+
 def test_range_and_sdk_lookup(ws) -> None:
     assert platform.range_ok("4.5.99", ">=4.4 <4.6")
     assert not platform.range_ok("4.6.0", ">=4.4 <4.6")

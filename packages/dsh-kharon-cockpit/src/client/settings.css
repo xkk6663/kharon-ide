@@ -333,6 +333,22 @@
   align-items: center;
 }
 
+.kharon-settings .ks-select {
+  min-width: 240px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--kharon-border-strong);
+  border-radius: var(--kharon-radius-sm);
+  background: var(--kharon-bg-surface);
+  color: var(--kharon-fg-primary);
+  font: 500 var(--kharon-fs-xs)/1.5 var(--kharon-font-sans);
+}
+
+.kharon-settings .ks-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .kharon-settings .ks-btn {
   padding: 4px 11px;
   border: 1px solid var(--kharon-border-strong);

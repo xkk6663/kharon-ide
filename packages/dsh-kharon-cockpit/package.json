@@ -33,7 +33,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/index.mjs && node --check src/bootstrap.mjs && node --check src/examples.mjs && node --check src/cockpit.mjs && node --check src/contracts.mjs && node --check src/allowlist.mjs && node --check src/policy.mjs && node --check src/gate.mjs && node --check src/env.mjs && node --check src/bridge.mjs && node --check src/kernel.mjs && node --check src/roots.mjs && node --check src/routes.mjs && node --check src/route-guard.mjs && node --check src/toolface.mjs",
+    "check": "node --check src/index.mjs && node --check src/bootstrap.mjs && node --check src/platform.mjs && node --check src/examples.mjs && node --check src/cockpit.mjs && node --check src/contracts.mjs && node --check src/allowlist.mjs && node --check src/policy.mjs && node --check src/gate.mjs && node --check src/env.mjs && node --check src/bridge.mjs && node --check src/kernel.mjs && node --check src/roots.mjs && node --check src/routes.mjs && node --check src/route-guard.mjs && node --check src/toolface.mjs",
     "build:client": "node scripts/build-client.mjs",
     "verify:contract": "node scripts/verify-client-contract.mjs",
     "build": "npm run build:client && npm run verify:contract"

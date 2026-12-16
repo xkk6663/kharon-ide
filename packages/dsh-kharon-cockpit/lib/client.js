@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
           if (document.querySelector('style[data-kharon-cockpit]')) return
           const st = document.createElement('style')
           st.setAttribute('data-kharon-cockpit', '1')
-          st.textContent = "/* src/client/pane.css */\n.kharon-cockpit,\n.kharon-cockpit *,\n.kharon-cockpit *::before,\n.kharon-cockpit *::after {\n  box-sizing: border-box;\n}\n.kharon-cockpit {\n  position: relative;\n  flex: 1 1 auto;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  container-type: size;\n  background: var(--kharon-bg-canvas);\n  color: var(--kharon-fg-primary);\n  font-family: var(--kharon-font-sans);\n  -webkit-font-smoothing: antialiased;\n}\n.kharon-cockpit :focus-visible {\n  outline: 1px solid var(--kharon-accent);\n  outline-offset: 1px;\n}\n.kharon-cockpit ::-webkit-scrollbar {\n  width: 8px;\n  height: 8px;\n}\n.kharon-cockpit ::-webkit-scrollbar-track {\n  background: transparent;\n}\n.kharon-cockpit ::-webkit-scrollbar-thumb {\n  background: var(--kharon-border-strong);\n  border-radius: 4px;\n}\n.kharon-cockpit ::-webkit-scrollbar-thumb:hover {\n  background: var(--kharon-fg-dimmed);\n}\n.kharon-cockpit button {\n  font-family: inherit;\n}\n.kharon-cockpit select,\n.kharon-cockpit input {\n  font-family: inherit;\n  outline: none;\n}\n.kharon-cockpit ::selection {\n  background: var(--kharon-btn-bg);\n}\n\n/* src/client/settings.css */\n.kharon-settings {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  width: 100%;\n  height: auto;\n  min-height: 0;\n  overflow: visible;\n  container-type: inline-size;\n  padding: 2px 2px 28px;\n  color: var(--kharon-fg-primary);\n  font: var(--kharon-fs-md)/1.55 var(--kharon-font-sans);\n  background: transparent;\n}\n.kharon-settings * {\n  box-sizing: border-box;\n}\n.kharon-settings .ks-card {\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius-lg);\n  background: var(--kharon-bg-raised);\n  box-shadow: var(--kharon-shadow-sm);\n  overflow: hidden;\n}\n.kharon-settings .ks-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 11px 14px;\n  border-bottom: 1px solid var(--kharon-border);\n  background: var(--kharon-header-grad);\n  flex-wrap: wrap;\n}\n.kharon-settings .ks-card-title {\n  font: 650 var(--kharon-fs-sm)/1.2 var(--kharon-font-sans);\n  letter-spacing: 0.02em;\n}\n.kharon-settings .ks-card-sub {\n  color: var(--kharon-fg-muted);\n  font: var(--kharon-fs-xs)/1.3 var(--kharon-font-sans);\n}\n.kharon-settings .ks-card-body {\n  padding: 12px 14px;\n}\n.kharon-settings .ks-card-head .ks-spacer {\n  flex: 1 1 auto;\n}\n.kharon-settings .ks-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 7px;\n  border: 1px solid var(--kharon-border);\n  border-radius: 999px;\n  background: var(--kharon-bg-sunken);\n  color: var(--kharon-fg-secondary);\n  font: 600 var(--kharon-fs-xs)/1.5 var(--kharon-font-mono);\n  white-space: nowrap;\n}\n.kharon-settings .ks-badge[data-tone=ok] {\n  color: var(--kharon-status-ok);\n  border-color: color-mix(in srgb, var(--kharon-status-ok) 40%, transparent);\n  background: color-mix(in srgb, var(--kharon-status-ok) 10%, transparent);\n}\n.kharon-settings .ks-badge[data-tone=warn] {\n  color: var(--kharon-status-run);\n  border-color: color-mix(in srgb, var(--kharon-status-run) 40%, transparent);\n  background: color-mix(in srgb, var(--kharon-status-run) 10%, transparent);\n}\n.kharon-settings .ks-badge[data-tone=fail] {\n  color: var(--kharon-status-fail);\n  border-color: color-mix(in srgb, var(--kharon-status-fail) 40%, transparent);\n  background: color-mix(in srgb, var(--kharon-status-fail) 10%, transparent);\n}\n.kharon-settings .ks-badge[data-tone=accent] {\n  color: var(--kharon-accent);\n  border-color: color-mix(in srgb, var(--kharon-accent) 40%, transparent);\n  background: var(--kharon-accent-bg);\n}\n.kharon-settings .ks-stats {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));\n  gap: 8px;\n}\n.kharon-settings .ks-stat {\n  padding: 8px 10px;\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  background: var(--kharon-bg-sunken);\n}\n.kharon-settings .ks-stat-label {\n  color: var(--kharon-fg-muted);\n  font: var(--kharon-fs-xs)/1.3 var(--kharon-font-sans);\n}\n.kharon-settings .ks-stat-value {\n  margin-top: 2px;\n  font: 650 var(--kharon-fs-lg)/1.2 var(--kharon-font-mono);\n}\n.kharon-settings .ks-stat[data-tone=fail] .ks-stat-value {\n  color: var(--kharon-status-fail);\n}\n.kharon-settings .ks-alert {\n  margin-top: 10px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--kharon-status-fail) 45%, transparent);\n  border-radius: var(--kharon-radius);\n  background: color-mix(in srgb, var(--kharon-status-fail) 8%, transparent);\n  color: var(--kharon-status-fail);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-facts {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));\n  gap: 8px 14px;\n}\n.kharon-settings .ks-fact {\n  min-width: 0;\n}\n.kharon-settings .ks-fact-label {\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-fact-value {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--kharon-font-mono);\n  font-size: var(--kharon-fs-sm);\n}\n.kharon-settings .ks-fact-sub {\n  margin-top: 2px;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n  word-break: break-all;\n}\n.kharon-settings .ks-scroll {\n  overflow: auto;\n  max-height: 460px;\n}\n.kharon-settings table.ks-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-table th {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  padding: 7px 9px;\n  border-bottom: 1px solid var(--kharon-border);\n  background: var(--kharon-bg-surface);\n  color: var(--kharon-fg-muted);\n  font-weight: 600;\n  text-align: left;\n  white-space: nowrap;\n}\n.kharon-settings .ks-table td {\n  padding: 7px 9px;\n  border-bottom: 1px solid var(--kharon-border);\n  vertical-align: top;\n}\n.kharon-settings .ks-table tbody tr {\n  cursor: pointer;\n}\n.kharon-settings .ks-table tbody tr:hover {\n  background: var(--kharon-bg-hover);\n}\n.kharon-settings .ks-table tbody tr[data-active=\"1\"] {\n  background: var(--kharon-accent-bg);\n}\n.kharon-settings .ks-table td[data-tone=fail] {\n  color: var(--kharon-status-fail);\n}\n.kharon-settings .ks-mono {\n  font-family: var(--kharon-font-mono);\n}\n.kharon-settings .ks-dim {\n  color: var(--kharon-fg-muted);\n}\n.kharon-settings .ks-empty {\n  padding: 18px 4px;\n  color: var(--kharon-fg-muted);\n  text-align: center;\n  font-size: var(--kharon-fs-sm);\n}\n.kharon-settings .ks-tree-host {\n  height: 540px;\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  overflow: auto;\n  container-type: size;\n}\n.kharon-settings .ks-tree-note {\n  margin-top: 8px;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-group {\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  background: var(--kharon-bg-sunken);\n  overflow: hidden;\n}\n.kharon-settings .ks-group + .ks-group {\n  margin-top: 8px;\n}\n.kharon-settings .ks-group > summary {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  cursor: pointer;\n  font: 600 var(--kharon-fs-sm)/1.3 var(--kharon-font-sans);\n  list-style: none;\n}\n.kharon-settings .ks-group > summary::-webkit-details-marker {\n  display: none;\n}\n.kharon-settings .ks-group > summary::before {\n  content: \"\\25b8\";\n  color: var(--kharon-fg-muted);\n  font-size: 10px;\n}\n.kharon-settings .ks-group[open] > summary::before {\n  content: \"\\25be\";\n}\n.kharon-settings .ks-tool {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 5px 10px;\n  border-top: 1px solid var(--kharon-border);\n}\n.kharon-settings .ks-tool-name {\n  flex: 0 0 auto;\n  max-width: 46%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font: 500 var(--kharon-fs-xs)/1.6 var(--kharon-font-mono);\n}\n.kharon-settings .ks-tool-desc {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n.kharon-settings .ks-btn {\n  padding: 4px 11px;\n  border: 1px solid var(--kharon-border-strong);\n  border-radius: var(--kharon-radius-sm);\n  background: var(--kharon-bg-surface);\n  color: var(--kharon-fg-primary);\n  font: 550 var(--kharon-fs-xs)/1.5 var(--kharon-font-sans);\n  cursor: pointer;\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kharon-settings .ks-btn:hover:not(:disabled) {\n  background: var(--kharon-bg-hover);\n}\n.kharon-settings .ks-btn:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n.kharon-settings .ks-btn[data-variant=danger] {\n  color: var(--kharon-status-fail);\n  border-color: color-mix(in srgb, var(--kharon-status-fail) 45%, transparent);\n}\n.kharon-settings .ks-btn[data-variant=primary] {\n  color: #ffffff;\n  border-color: transparent;\n  background: var(--kharon-cta-bg);\n}\n.kharon-settings .ks-btn[data-variant=primary]:hover:not(:disabled) {\n  background: var(--kharon-cta-bg-hover);\n}\n.kharon-settings .ks-check {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 7px;\n  border: 1px solid var(--kharon-border);\n  border-radius: 999px;\n  background: var(--kharon-bg-surface);\n  font: var(--kharon-fs-xs)/1.6 var(--kharon-font-mono);\n  cursor: pointer;\n}\n.kharon-settings .ks-check input {\n  margin: 0;\n}\n.kharon-settings .ks-checks {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  margin-top: 8px;\n}\n.kharon-settings .ks-notice {\n  margin-top: 8px;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-notice[data-tone=fail] {\n  color: var(--kharon-status-fail);\n}\n.kharon-settings .ks-notice[data-tone=ok] {\n  color: var(--kharon-status-ok);\n}\n.kharon-settings .ks-audit {\n  margin-top: 10px;\n  padding: 8px 10px;\n  border: 1px dashed var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  background: var(--kharon-bg-code);\n  font: var(--kharon-fs-xs)/1.7 var(--kharon-font-mono);\n  color: var(--kharon-fg-muted);\n  max-height: 150px;\n  overflow: auto;\n}\n.kharon-settings .ks-audit-line {\n  white-space: pre-wrap;\n  word-break: break-all;\n}\n.kharon-settings .ks-row-2 {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n.kharon-settings .ks-error {\n  padding: 10px 12px;\n  border: 1px solid color-mix(in srgb, var(--kharon-status-fail) 40%, transparent);\n  border-radius: var(--kharon-radius);\n  background: color-mix(in srgb, var(--kharon-status-fail) 8%, transparent);\n  color: var(--kharon-status-fail);\n  font-size: var(--kharon-fs-xs);\n  white-space: pre-wrap;\n}\n"
+          st.textContent = "/* src/client/pane.css */\n.kharon-cockpit,\n.kharon-cockpit *,\n.kharon-cockpit *::before,\n.kharon-cockpit *::after {\n  box-sizing: border-box;\n}\n.kharon-cockpit {\n  position: relative;\n  flex: 1 1 auto;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  container-type: size;\n  background: var(--kharon-bg-canvas);\n  color: var(--kharon-fg-primary);\n  font-family: var(--kharon-font-sans);\n  -webkit-font-smoothing: antialiased;\n}\n.kharon-cockpit :focus-visible {\n  outline: 1px solid var(--kharon-accent);\n  outline-offset: 1px;\n}\n.kharon-cockpit ::-webkit-scrollbar {\n  width: 8px;\n  height: 8px;\n}\n.kharon-cockpit ::-webkit-scrollbar-track {\n  background: transparent;\n}\n.kharon-cockpit ::-webkit-scrollbar-thumb {\n  background: var(--kharon-border-strong);\n  border-radius: 4px;\n}\n.kharon-cockpit ::-webkit-scrollbar-thumb:hover {\n  background: var(--kharon-fg-dimmed);\n}\n.kharon-cockpit button {\n  font-family: inherit;\n}\n.kharon-cockpit select,\n.kharon-cockpit input {\n  font-family: inherit;\n  outline: none;\n}\n.kharon-cockpit ::selection {\n  background: var(--kharon-btn-bg);\n}\n\n/* src/client/settings.css */\n.kharon-settings {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  width: 100%;\n  height: auto;\n  min-height: 0;\n  overflow: visible;\n  container-type: inline-size;\n  padding: 2px 2px 28px;\n  color: var(--kharon-fg-primary);\n  font: var(--kharon-fs-md)/1.55 var(--kharon-font-sans);\n  background: transparent;\n}\n.kharon-settings * {\n  box-sizing: border-box;\n}\n.kharon-settings .ks-card {\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius-lg);\n  background: var(--kharon-bg-raised);\n  box-shadow: var(--kharon-shadow-sm);\n  overflow: hidden;\n}\n.kharon-settings .ks-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 11px 14px;\n  border-bottom: 1px solid var(--kharon-border);\n  background: var(--kharon-header-grad);\n  flex-wrap: wrap;\n}\n.kharon-settings .ks-card-title {\n  font: 650 var(--kharon-fs-sm)/1.2 var(--kharon-font-sans);\n  letter-spacing: 0.02em;\n}\n.kharon-settings .ks-card-sub {\n  color: var(--kharon-fg-muted);\n  font: var(--kharon-fs-xs)/1.3 var(--kharon-font-sans);\n}\n.kharon-settings .ks-card-body {\n  padding: 12px 14px;\n}\n.kharon-settings .ks-card-head .ks-spacer {\n  flex: 1 1 auto;\n}\n.kharon-settings .ks-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 7px;\n  border: 1px solid var(--kharon-border);\n  border-radius: 999px;\n  background: var(--kharon-bg-sunken);\n  color: var(--kharon-fg-secondary);\n  font: 600 var(--kharon-fs-xs)/1.5 var(--kharon-font-mono);\n  white-space: nowrap;\n}\n.kharon-settings .ks-badge[data-tone=ok] {\n  color: var(--kharon-status-ok);\n  border-color: color-mix(in srgb, var(--kharon-status-ok) 40%, transparent);\n  background: color-mix(in srgb, var(--kharon-status-ok) 10%, transparent);\n}\n.kharon-settings .ks-badge[data-tone=warn] {\n  color: var(--kharon-status-run);\n  border-color: color-mix(in srgb, var(--kharon-status-run) 40%, transparent);\n  background: color-mix(in srgb, var(--kharon-status-run) 10%, transparent);\n}\n.kharon-settings .ks-badge[data-tone=fail] {\n  color: var(--kharon-status-fail);\n  border-color: color-mix(in srgb, var(--kharon-status-fail) 40%, transparent);\n  background: color-mix(in srgb, var(--kharon-status-fail) 10%, transparent);\n}\n.kharon-settings .ks-badge[data-tone=accent] {\n  color: var(--kharon-accent);\n  border-color: color-mix(in srgb, var(--kharon-accent) 40%, transparent);\n  background: var(--kharon-accent-bg);\n}\n.kharon-settings .ks-stats {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));\n  gap: 8px;\n}\n.kharon-settings .ks-stat {\n  padding: 8px 10px;\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  background: var(--kharon-bg-sunken);\n}\n.kharon-settings .ks-stat-label {\n  color: var(--kharon-fg-muted);\n  font: var(--kharon-fs-xs)/1.3 var(--kharon-font-sans);\n}\n.kharon-settings .ks-stat-value {\n  margin-top: 2px;\n  font: 650 var(--kharon-fs-lg)/1.2 var(--kharon-font-mono);\n}\n.kharon-settings .ks-stat[data-tone=fail] .ks-stat-value {\n  color: var(--kharon-status-fail);\n}\n.kharon-settings .ks-alert {\n  margin-top: 10px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--kharon-status-fail) 45%, transparent);\n  border-radius: var(--kharon-radius);\n  background: color-mix(in srgb, var(--kharon-status-fail) 8%, transparent);\n  color: var(--kharon-status-fail);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-facts {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));\n  gap: 8px 14px;\n}\n.kharon-settings .ks-fact {\n  min-width: 0;\n}\n.kharon-settings .ks-fact-label {\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-fact-value {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--kharon-font-mono);\n  font-size: var(--kharon-fs-sm);\n}\n.kharon-settings .ks-fact-sub {\n  margin-top: 2px;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n  word-break: break-all;\n}\n.kharon-settings .ks-scroll {\n  overflow: auto;\n  max-height: 460px;\n}\n.kharon-settings table.ks-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-table th {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  padding: 7px 9px;\n  border-bottom: 1px solid var(--kharon-border);\n  background: var(--kharon-bg-surface);\n  color: var(--kharon-fg-muted);\n  font-weight: 600;\n  text-align: left;\n  white-space: nowrap;\n}\n.kharon-settings .ks-table td {\n  padding: 7px 9px;\n  border-bottom: 1px solid var(--kharon-border);\n  vertical-align: top;\n}\n.kharon-settings .ks-table tbody tr {\n  cursor: pointer;\n}\n.kharon-settings .ks-table tbody tr:hover {\n  background: var(--kharon-bg-hover);\n}\n.kharon-settings .ks-table tbody tr[data-active=\"1\"] {\n  background: var(--kharon-accent-bg);\n}\n.kharon-settings .ks-table td[data-tone=fail] {\n  color: var(--kharon-status-fail);\n}\n.kharon-settings .ks-mono {\n  font-family: var(--kharon-font-mono);\n}\n.kharon-settings .ks-dim {\n  color: var(--kharon-fg-muted);\n}\n.kharon-settings .ks-empty {\n  padding: 18px 4px;\n  color: var(--kharon-fg-muted);\n  text-align: center;\n  font-size: var(--kharon-fs-sm);\n}\n.kharon-settings .ks-tree-host {\n  height: 540px;\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  overflow: auto;\n  container-type: size;\n}\n.kharon-settings .ks-tree-note {\n  margin-top: 8px;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-group {\n  border: 1px solid var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  background: var(--kharon-bg-sunken);\n  overflow: hidden;\n}\n.kharon-settings .ks-group + .ks-group {\n  margin-top: 8px;\n}\n.kharon-settings .ks-group > summary {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  cursor: pointer;\n  font: 600 var(--kharon-fs-sm)/1.3 var(--kharon-font-sans);\n  list-style: none;\n}\n.kharon-settings .ks-group > summary::-webkit-details-marker {\n  display: none;\n}\n.kharon-settings .ks-group > summary::before {\n  content: \"\\25b8\";\n  color: var(--kharon-fg-muted);\n  font-size: 10px;\n}\n.kharon-settings .ks-group[open] > summary::before {\n  content: \"\\25be\";\n}\n.kharon-settings .ks-tool {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 5px 10px;\n  border-top: 1px solid var(--kharon-border);\n}\n.kharon-settings .ks-tool-name {\n  flex: 0 0 auto;\n  max-width: 46%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font: 500 var(--kharon-fs-xs)/1.6 var(--kharon-font-mono);\n}\n.kharon-settings .ks-tool-desc {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n.kharon-settings .ks-select {\n  min-width: 240px;\n  max-width: 100%;\n  padding: 4px 8px;\n  border: 1px solid var(--kharon-border-strong);\n  border-radius: var(--kharon-radius-sm);\n  background: var(--kharon-bg-surface);\n  color: var(--kharon-fg-primary);\n  font: 500 var(--kharon-fs-xs)/1.5 var(--kharon-font-sans);\n}\n.kharon-settings .ks-select:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n.kharon-settings .ks-btn {\n  padding: 4px 11px;\n  border: 1px solid var(--kharon-border-strong);\n  border-radius: var(--kharon-radius-sm);\n  background: var(--kharon-bg-surface);\n  color: var(--kharon-fg-primary);\n  font: 550 var(--kharon-fs-xs)/1.5 var(--kharon-font-sans);\n  cursor: pointer;\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kharon-settings .ks-btn:hover:not(:disabled) {\n  background: var(--kharon-bg-hover);\n}\n.kharon-settings .ks-btn:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n.kharon-settings .ks-btn[data-variant=danger] {\n  color: var(--kharon-status-fail);\n  border-color: color-mix(in srgb, var(--kharon-status-fail) 45%, transparent);\n}\n.kharon-settings .ks-btn[data-variant=primary] {\n  color: #ffffff;\n  border-color: transparent;\n  background: var(--kharon-cta-bg);\n}\n.kharon-settings .ks-btn[data-variant=primary]:hover:not(:disabled) {\n  background: var(--kharon-cta-bg-hover);\n}\n.kharon-settings .ks-check {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 7px;\n  border: 1px solid var(--kharon-border);\n  border-radius: 999px;\n  background: var(--kharon-bg-surface);\n  font: var(--kharon-fs-xs)/1.6 var(--kharon-font-mono);\n  cursor: pointer;\n}\n.kharon-settings .ks-check input {\n  margin: 0;\n}\n.kharon-settings .ks-checks {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  margin-top: 8px;\n}\n.kharon-settings .ks-notice {\n  margin-top: 8px;\n  color: var(--kharon-fg-muted);\n  font-size: var(--kharon-fs-xs);\n}\n.kharon-settings .ks-notice[data-tone=fail] {\n  color: var(--kharon-status-fail);\n}\n.kharon-settings .ks-notice[data-tone=ok] {\n  color: var(--kharon-status-ok);\n}\n.kharon-settings .ks-audit {\n  margin-top: 10px;\n  padding: 8px 10px;\n  border: 1px dashed var(--kharon-border);\n  border-radius: var(--kharon-radius);\n  background: var(--kharon-bg-code);\n  font: var(--kharon-fs-xs)/1.7 var(--kharon-font-mono);\n  color: var(--kharon-fg-muted);\n  max-height: 150px;\n  overflow: auto;\n}\n.kharon-settings .ks-audit-line {\n  white-space: pre-wrap;\n  word-break: break-all;\n}\n.kharon-settings .ks-row-2 {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n.kharon-settings .ks-error {\n  padding: 10px 12px;\n  border: 1px solid color-mix(in srgb, var(--kharon-status-fail) 40%, transparent);\n  border-radius: var(--kharon-radius);\n  background: color-mix(in srgb, var(--kharon-status-fail) 8%, transparent);\n  color: var(--kharon-status-fail);\n  font-size: var(--kharon-fs-xs);\n  white-space: pre-wrap;\n}\n"
           document.head.appendChild(st)
         } catch (error) {
           console.error('[dsh-kharon-cockpit] 样式注入失败', error)
@@ -3779,6 +3779,16 @@ function KharonSettings(_props) {
   const [bootFail, setBootFail] = useState("");
   const [bootNotice, setBootNotice] = useState(null);
   const [bootCopied, setBootCopied] = useState(false);
+  const [plat, setPlat] = useState(null);
+  const [platBusy, setPlatBusy] = useState("");
+  const [platRef, setPlatRef] = useState("");
+  const [platPreview, setPlatPreview] = useState(null);
+  const [platAccept, setPlatAccept] = useState(false);
+  const [platConfirm, setPlatConfirm] = useState(false);
+  const [platJob, setPlatJob] = useState(null);
+  const [platFail, setPlatFail] = useState("");
+  const [platNotice, setPlatNotice] = useState(null);
+  const [platCopied, setPlatCopied] = useState(false);
   const bootLogRef = useRef(null);
   const [ex, setEx] = useState(null);
   const [exBusy, setExBusy] = useState("");
@@ -3834,6 +3844,117 @@ function KharonSettings(_props) {
   useEffect(() => {
     void loadBoot();
   }, [loadBoot]);
+  const loadPlat = useCallback(async (refresh = false) => {
+    setPlatBusy(refresh ? "refresh" : "versions");
+    setPlatFail("");
+    try {
+      const query = refresh ? "?refresh=1" : "";
+      const body = await getJson(withSession(`/kharon/api/platform${query}`));
+      setPlat(body);
+      if (body.ok && body.verified?.commit) {
+        setPlatRef((prev) => prev || body.verified?.commit || "");
+      }
+      return body;
+    } catch (error2) {
+      setPlatFail(`\u7248\u672C\u5217\u8868\u8BFB\u53D6\u5931\u8D25\uFF1A${msgOf(error2)}`);
+      return null;
+    } finally {
+      setPlatBusy("");
+    }
+  }, []);
+  useEffect(() => {
+    void loadPlat(false);
+  }, [loadPlat]);
+  const previewPlat = useCallback(async (ref) => {
+    if (ref === "") return;
+    setPlatBusy("preview");
+    setPlatPreview(null);
+    try {
+      const body = await getJson(
+        withSession(`/kharon/api/platform?ref=${encodeURIComponent(ref)}`)
+      );
+      setPlatPreview(body);
+      setPlatAccept(false);
+    } catch (error2) {
+      setPlatFail(`\u9884\u89C8\u5931\u8D25\uFF1A${msgOf(error2)}`);
+    } finally {
+      setPlatBusy("");
+    }
+  }, []);
+  useEffect(() => {
+    if (platRef === "") return;
+    void previewPlat(platRef);
+  }, [platRef, previewPlat]);
+  const startPlat = useCallback(async () => {
+    setPlatConfirm(false);
+    setPlatBusy("start");
+    setPlatNotice(null);
+    setPlatFail("");
+    try {
+      const res = await fetch(withSession("/kharon/api/platform"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ref: platRef,
+          confirm: true,
+          acceptUnverified: platAccept === true
+        })
+      });
+      const raw = await res.text();
+      let body = null;
+      if (raw) {
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          body = null;
+        }
+      }
+      if (!res.ok || !body || body.ok === false) {
+        const detail = [body?.message, body?.hint].filter(Boolean).join("\uFF1B");
+        setPlatFail(detail || `\u542F\u52A8\u5931\u8D25\uFF08HTTP ${res.status}\uFF09`);
+        return;
+      }
+      setPlatJob(body.job || null);
+      setPlatNotice({ tone: "ok", text: `\u5DF2\u5F00\u59CB\u5207\u7248\uFF1Ajob ${body.job?.id || "?"}\uFF08git checkout \u671F\u95F4\u522B\u5173\u9875\u9762\uFF09` });
+    } catch (error2) {
+      setPlatFail(`\u542F\u52A8\u5931\u8D25\uFF1A${msgOf(error2)}`);
+    } finally {
+      setPlatBusy("");
+    }
+  }, [platRef, platAccept]);
+  const platJobId = platJob?.id || "";
+  const platRunning = platJob?.status === "running";
+  useEffect(() => {
+    if (!platRunning || platJobId === "") return;
+    let alive = true;
+    const timer2 = setInterval(() => {
+      void (async () => {
+        try {
+          const body = await getJson(
+            withSession(`/kharon/api/platform?job=${encodeURIComponent(platJobId)}`)
+          );
+          if (!alive || !body.job) return;
+          setPlatJob(body.job);
+          if (body.job.status && body.job.status !== "running") {
+            if (body.job.status === "ok") {
+              setPlatNotice({ tone: "ok", text: "\u7248\u672C\u5DF2\u5207\u6362\uFF1A\u70B9\u300C\u4E00\u952E\u51C6\u5907\u300D\u62C9\u53D6\u6A21\u5757\u4E0E\u73AF\u5883\u5305" });
+              setPlatFail("");
+              setPlatPreview(null);
+            } else {
+              setPlatNotice({ tone: "fail", text: `\u5207\u7248\u672A\u5B8C\u6210\uFF08${body.job.status}\uFF0C\u9000\u51FA\u7801 ${body.job.code ?? "?"}\uFF09` });
+            }
+            void loadBoot();
+            void loadPlat(false);
+          }
+        } catch {
+        }
+      })();
+    }, 1e3);
+    return () => {
+      alive = false;
+      clearInterval(timer2);
+    };
+  }, [platJobId, platRunning, loadBoot, loadPlat]);
   const loadEx = useCallback(async () => {
     setExBusy("check");
     try {
@@ -4118,18 +4239,19 @@ function KharonSettings(_props) {
     const el = bootLogRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [bootJob?.lineCount]);
-  const copyCommand = useCallback(async (text) => {
+  const copyCommand = useCallback(async (text, done) => {
+    const mark = done || setBootCopied;
     try {
       const nav = globalThis.navigator;
       if (nav?.clipboard?.writeText) {
         await nav.clipboard.writeText(text);
-        setBootCopied(true);
-        setTimeout(() => setBootCopied(false), 1500);
+        mark(true);
+        setTimeout(() => mark(false), 1500);
         return;
       }
     } catch {
     }
-    setBootCopied(false);
+    mark(false);
   }, []);
   useEffect(() => {
     const next = Array.isArray(face?.restrict?.deny) ? face.restrict.deny : [];
@@ -4294,6 +4416,13 @@ function KharonSettings(_props) {
   const bootSizeText = bootPackMB > 0 ? `\u7EA6 ${bootPackMB} MB\uFF08\u672C\u6B21\u5F85\u4E0B\u8F7D\uFF09` : "\u5168\u91CF\u7EA6 1.4 GB\uFF08\u5DF2\u5C31\u7EEA\u7684\u4F1A\u8DF3\u8FC7\uFF09";
   const bootFailLines = bootJob && bootJob.status !== "running" && bootJob.status !== "ok" ? (bootJob.lines || []).slice(-5) : [];
   const bootBadge = bootRunning ? { tone: "warn", text: "\u51C6\u5907\u4E2D" } : !bootKnown ? { tone: "", text: bootBusy === "plan" ? "\u68C0\u67E5\u4E2D" : "\u672A\u68C0\u67E5" } : bootReady ? { tone: "ok", text: "\u73AF\u5883\u5C31\u7EEA" } : { tone: "warn", text: "\u5F85\u8865\u9F50" };
+  const platTags = (plat?.tags || []).filter((tag) => !tag.rc);
+  const platPlan = platPreview?.plan || null;
+  const platChanges = platPlan?.changes || [];
+  const platNeedAccept = platPlan?.needAccept === true;
+  const platCanApply = platRef !== "" && Boolean(platPreview?.plan) && platBusy === "" && !platRunning && (!platNeedAccept || platAccept);
+  const platFailLines = platJob && platJob.status !== "running" && platJob.status !== "ok" ? (platJob.lines || []).slice(-5) : [];
+  const platCommand = `cd kharon-ide && kharon.cmd platform use ${platRef || "<tag>"}`;
   const exExamples = ex?.examples || [];
   const exCounts = ex?.counts || {};
   const exTotal = Number(exCounts.files || 0);
@@ -4359,6 +4488,127 @@ function KharonSettings(_props) {
               ] }),
               !row.ok && row.fix ? /* @__PURE__ */ jsx("div", { className: "ks-fact-sub ks-mono", children: `\u2192 ${row.fix}` }) : null
             ] }, row.id)) }),
+            /* @__PURE__ */ jsxs("div", { className: "ks-fact", style: { marginTop: 10 }, children: [
+              /* @__PURE__ */ jsx("div", { className: "ks-fact-label", children: "Zephyr \u7248\u672C" }),
+              /* @__PURE__ */ jsxs("div", { className: "ks-fact-value", style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }, children: [
+                /* @__PURE__ */ jsxs(
+                  "select",
+                  {
+                    className: "ks-select",
+                    value: platRef,
+                    disabled: platBusy !== "" || platRunning,
+                    onChange: (event) => setPlatRef(event.target.value),
+                    children: [
+                      plat?.verified?.commit ? /* @__PURE__ */ jsx("option", { value: plat.verified.commit, children: `${plat.verified.label || "\u4F5C\u8005\u5B9E\u6D4B\u57FA\u7EBF"}${plat.verified.version ? ` \xB7 ${plat.verified.version}` : ""}` }) : null,
+                      platTags.map((tag) => /* @__PURE__ */ jsx("option", { value: tag.tag, children: `${tag.tag}${tag.lts ? " \xB7 LTS" : ""}${tag.verified ? " \xB7 \u4F5C\u8005\u5B9E\u6D4B" : ""}` }, tag.tag))
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    className: "ks-btn",
+                    type: "button",
+                    disabled: platBusy !== "" || platRunning,
+                    onClick: () => {
+                      void loadPlat(true);
+                    },
+                    children: platBusy === "refresh" ? "\u5237\u65B0\u4E2D\u2026" : "\u5237\u65B0\u5217\u8868"
+                  }
+                ),
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    className: "ks-btn",
+                    type: "button",
+                    disabled: platBusy !== "" || platRef === "",
+                    onClick: () => {
+                      void previewPlat(platRef);
+                    },
+                    children: platBusy === "preview" ? "\u9884\u89C8\u4E2D\u2026" : "\u9884\u89C8\u5F71\u54CD"
+                  }
+                ),
+                plat?.stale ? /* @__PURE__ */ jsx(Badge, { tone: "warn", children: "\u7F13\u5B58\u8FC7\u671F" }) : null
+              ] }),
+              /* @__PURE__ */ jsx("div", { className: "ks-fact-sub", children: plat?.stale ? "\u53EA\u6709\u672C\u5730\u7F13\u5B58\uFF1A\u70B9\u300C\u5237\u65B0\u5217\u8868\u300D\u8054\u7F51\u53D6\u5B98\u65B9 tag\uFF08RC \u5DF2\u6298\u53E0\uFF0CLTS \u6709\u6807\u8BB0\uFF09" : `\u5B98\u65B9 tag ${platTags.length} \u4E2A \xB7 \u9996\u9879\u662F\u4F5C\u8005\u5B9E\u6D4B\u57FA\u7EBF\uFF1B\u672A\u5B9E\u6D4B\u7248\u672C\u8981\u52FE\u9009\u786E\u8BA4` })
+            ] }),
+            platPlan ? /* @__PURE__ */ jsxs("div", { className: "ks-audit", style: { marginTop: 10, maxHeight: 220 }, children: [
+              /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `\u76EE\u6807 ${platPlan.tag || "(commit)"} ${String(platPlan.sha || "").slice(0, 12)} \xB7 ${platPlan.verified ? "\u4F5C\u8005\u5B9E\u6D4B" : "\u4F5C\u8005\u672A\u5B9E\u6D4B"} \xB7 \u95ED\u5305 ${platPlan.closure || "\u2014"} \xB7 \u6A21\u5757 ${platPlan.modules?.updated ?? 0} \u6761` }),
+              platChanges.map((line, index) => /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `- ${line}` }, `${index}-${line}`)),
+              /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: platPlan.sdk?.sdkVersion ? `SDK ${platPlan.sdk.packId} / ${platPlan.sdk.sdkVersion}` : "SDK \u65E0\u517C\u5BB9\u6620\u5C04\uFF1A\u88C5\u5B8C\u9700\u8981\u4EBA\u5DE5\u5B89\u88C5" })
+            ] }) : null,
+            platNeedAccept ? /* @__PURE__ */ jsxs("label", { className: "ks-check", style: { marginTop: 8, display: "flex", gap: 6, alignItems: "center" }, children: [
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  type: "checkbox",
+                  checked: platAccept,
+                  onChange: (event) => setPlatAccept(event.target.checked)
+                }
+              ),
+              /* @__PURE__ */ jsx("span", { children: "\u4F5C\u8005\u672A\u5B9E\u6D4B\u8FD9\u4E2A\u7248\u672C\uFF0C\u81EA\u884C\u627F\u62C5\u517C\u5BB9\u98CE\u9669" })
+            ] }) : null,
+            /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 8 }, children: [
+              /* @__PURE__ */ jsx(
+                "button",
+                {
+                  className: "ks-btn",
+                  type: "button",
+                  "data-variant": "danger",
+                  disabled: !platCanApply,
+                  onClick: () => setPlatConfirm(true),
+                  children: platRunning ? "\u5207\u6362\u4E2D\u2026" : "\u5207\u5230\u8BE5\u7248\u672C\uFF08L2\uFF09"
+                }
+              ),
+              /* @__PURE__ */ jsx("span", { className: "ks-fact-sub", children: "\u5207\u6362\u53EA\u6539\u6E05\u5355 / lock \u5E76 checkout\uFF1B\u6A21\u5757\u4E0E SDK \u7531\u4E0A\u65B9\u300C\u4E00\u952E\u51C6\u5907\u300D\u62C9\u53D6\u3002" })
+            ] }),
+            platConfirm ? /* @__PURE__ */ jsxs("div", { className: "ks-alert", style: { marginTop: 10 }, children: [
+              /* @__PURE__ */ jsx("div", { children: "\u5207\u7248\uFF08L2 \u5199\u64CD\u4F5C\uFF09\u4F1A\u6539\u8FD9\u4E9B\u6587\u4EF6\uFF0C\u5E76 git checkout\uFF1A" }),
+              /* @__PURE__ */ jsxs("div", { children: [
+                "\xB7 ",
+                /* @__PURE__ */ jsx("span", { className: "ks-mono", children: "kharon-manifest/west.yml" }),
+                "\uFF08zephyr revision + pinned \u6A21\u5757 revision\uFF09\uFF1B"
+              ] }),
+              /* @__PURE__ */ jsxs("div", { children: [
+                "\xB7 ",
+                /* @__PURE__ */ jsx("span", { className: "ks-mono", children: "kharon-manifest/platform.lock.json" }),
+                "\uFF08\u65B0\u589E/\u8986\u76D6\uFF1Acommit\u3001\u6A21\u5757\u3001SDK\u3001verified\uFF09\uFF1B"
+              ] }),
+              /* @__PURE__ */ jsxs("div", { children: [
+                "\xB7 ",
+                /* @__PURE__ */ jsx("span", { className: "ks-mono", children: "kharon-manifest/workspace.yaml" }),
+                "\uFF08requires.west_revision \u5EFA\u8BAE\u503C\uFF09\uFF1B"
+              ] }),
+              /* @__PURE__ */ jsx("div", { children: "\xB7 \u4EFB\u4F55\u4E00\u6B65\u5931\u8D25\u6309\u5907\u4EFD\u56DE\u6EDA\uFF0Ccheckout \u5931\u8D25\u4F1A\u9000\u56DE\u539F\u7248\u672C\u3002" }),
+              /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 8 }, children: [
+                /* @__PURE__ */ jsx(
+                  "button",
+                  {
+                    className: "ks-btn",
+                    type: "button",
+                    "data-variant": "danger",
+                    disabled: platBusy !== "",
+                    onClick: () => {
+                      void startPlat();
+                    },
+                    children: platBusy === "start" ? "\u63D0\u4EA4\u4E2D\u2026" : "\u786E\u8BA4\u5207\u6362\uFF08L2\uFF09"
+                  }
+                ),
+                /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", onClick: () => setPlatConfirm(false), children: "\u53D6\u6D88" })
+              ] })
+            ] }) : null,
+            platJob ? /* @__PURE__ */ jsx("div", { className: "ks-audit", style: { marginTop: 10, maxHeight: 200 }, children: (platJob.lines || []).length === 0 ? /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: "\u7B49\u7B2C\u4E00\u884C\u8F93\u51FA\u2026" }) : (platJob.lines || []).map((line, index) => /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: line }, `${index}-${line}`)) }) : null,
+            platFail !== "" || platFailLines.length > 0 ? /* @__PURE__ */ jsxs("div", { className: "ks-alert", style: { marginTop: 10 }, children: [
+              /* @__PURE__ */ jsx("div", { children: platFail !== "" ? platFail : `\u5207\u7248\u672A\u5B8C\u6210\uFF08${platJob?.status || "failed"}\uFF0C\u9000\u51FA\u7801 ${platJob?.code ?? "?"}\uFF09` }),
+              platFailLines.length > 0 ? /* @__PURE__ */ jsx("div", { className: "ks-audit", style: { marginTop: 8, maxHeight: 160 }, children: platFailLines.map((line, index) => /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: line }, `${index}-${line}`)) }) : null,
+              /* @__PURE__ */ jsxs("div", { className: "ks-actions", style: { marginTop: 8 }, children: [
+                /* @__PURE__ */ jsx("button", { className: "ks-btn", type: "button", onClick: () => {
+                  void copyCommand(platCommand, setPlatCopied);
+                }, children: platCopied ? "\u5DF2\u590D\u5236" : "\u590D\u5236\u547D\u4EE4" }),
+                /* @__PURE__ */ jsx("span", { className: "ks-mono", children: platCommand })
+              ] })
+            ] }) : null,
+            platNotice ? /* @__PURE__ */ jsx("div", { className: "ks-notice", "data-tone": platNotice.tone, children: platNotice.text }) : null,
             bootShowPlan ? /* @__PURE__ */ jsxs("div", { className: "ks-audit", style: { marginTop: 10, maxHeight: 300 }, children: [
               bootPlanLines.length === 0 ? /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: "\uFF08\u8FD8\u6CA1\u6709\u8BA1\u5212\u8F93\u51FA\uFF1A\u5148\u70B9\u300C\u91CD\u65B0\u68C0\u67E5\u300D\uFF09" }) : bootPlanLines.map((line, index) => /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: line }, `${index}-${line}`)),
               /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `\u2014\u2014 ${boot?.plan?.lineCount ?? 0} \u884C \xB7 \u9000\u51FA\u7801 ${boot?.plan?.code ?? "\u2014"} \xB7 \u901A\u9053 ${boot?.plan?.channel || "\u2014"}` })

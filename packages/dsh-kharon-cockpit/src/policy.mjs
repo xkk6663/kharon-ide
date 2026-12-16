@@ -168,6 +168,8 @@ export function needsApproval(level) {
  *   `bootstrap:POST` = L2  真下载（全量约 1.4 GB）+ 解压 + 写本机 `kharon.local.yaml`
  *   `examples:GET`   = L0  `kharon examples --json`（体检：只读，磁盘不动）
  *   `examples:POST`  = L2  往工作区写示例源文件（只增不改：已存在的一律跳过）
+ *   `platform:GET`   = L0  版本列表 / `--dry-run` 预览（零写盘、零网络）
+ *   `platform:POST`  = L2  切版：改清单 + lock + `workspace.yaml` 并 `git checkout`
  *
  * 为什么至少 L2：它会改这台机器的状态（`%USERPROFILE%\.kharon\env`、`kharon.local.yaml`），
  * 而且量级是 GB。不给 L3 是因为它**不碰工作区源码、不跑 west update 到用户仓库之外**、
@@ -181,6 +183,8 @@ export const LOCAL_LEVELS = Object.freeze({
   'bootstrap:POST': 'L2',
   'examples:GET': 'L0',
   'examples:POST': 'L2',
+  'platform:GET': 'L0',
+  'platform:POST': 'L2',
 })
 
 /**

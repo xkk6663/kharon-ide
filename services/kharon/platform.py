@@ -341,12 +341,18 @@ def _cache_stale(cache: dict) -> bool:
     return datetime.now(timezone.utc) - when > CACHE_TTL
 
 
-def list_tags(refresh: bool = False, runner=None) -> tuple[list[dict], bool]:
-    """返回 ``(tags, stale)``；离线时用缓存并标 stale。"""
+def list_tags(refresh: bool = False, runner=None,
+              offline: bool = False) -> tuple[list[dict], bool]:
+    """返回 ``(tags, stale)``。
+
+    ``offline`` 只读缓存（面板打开时用：不让设置页为了列表卡 60s 等 ls-remote）。
+    """
     cache = _read_cache()
     cached = [t for t in cache.get("tags") or [] if isinstance(t, dict) and t.get("tag")]
     if cached and not refresh and not _cache_stale(cache):
         return cached, False
+    if offline:
+        return (cached, True) if cached else ([], True)
 
     rc, out = (runner or _run_ls_remote)(ZEPHYR_URL)
     fresh = parse_tags(out) if rc == 0 else []
@@ -358,9 +364,9 @@ def list_tags(refresh: bool = False, runner=None) -> tuple[list[dict], bool]:
     return [], True
 
 
-def versions(refresh: bool = False, runner=None) -> dict:
+def versions(refresh: bool = False, runner=None, offline: bool = False) -> dict:
     base = baseline()
-    tags, stale = list_tags(refresh=refresh, runner=runner)
+    tags, stale = list_tags(refresh=refresh, runner=runner, offline=offline)
     entries = [{**t, "verified": bool(base["commit"]) and t.get("sha") == base["commit"]}
                for t in tags]
     entries.sort(key=_sort_key, reverse=True)
@@ -967,6 +973,8 @@ def main(argv=None) -> int:
 
     sp = sub.add_parser("versions", help="列版本：作者实测基线 + 官方 tag")
     sp.add_argument("--refresh", action="store_true", help="强制刷新缓存（联网）")
+    sp.add_argument("--offline", action="store_true",
+                    help="只读缓存，不发 ls-remote（面板打开时用）")
     sp.add_argument("--rc", action="store_true", help="展开 RC（默认折叠）")
     sp.add_argument("--json", action="store_true", help="机读输出")
 
@@ -983,7 +991,7 @@ def main(argv=None) -> int:
 
     args = ap.parse_args(argv)
     if args.cmd == "versions":
-        info = versions(refresh=args.refresh)
+        info = versions(refresh=args.refresh, offline=args.offline)
         if args.json:
             print(json.dumps(info, ensure_ascii=False, indent=2))
         else:
