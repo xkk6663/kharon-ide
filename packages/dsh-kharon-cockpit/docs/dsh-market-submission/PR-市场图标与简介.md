@@ -100,3 +100,9 @@ description:
 - npm 包页与 DSH 宿主「已安装插件」用的仍是 `package.json#icon` → `icon.svg`，无需本 PR。
 - 市场截图清单在 `packages/dsh-kharon-cockpit/screenshots.json`（相对包根的 `docs/assets/*.png`），
   与 README 顶部「面板长什么样」一节同源。
+- **截图上限（2026-12-16 实查）**：宿主市场前端 `dshmarket/client/client.js` 里是 `MAX_SCREENSHOTS = 6`，
+  上游采集脚本 `scripts/probe-screenshots.mjs` 的上限是 8。也就是说**超出前 6 张不会显示**，
+  所以清单按「前 6 张覆盖功能面、后 2 张补充」排序：
+  运行闭环 → 工程发现 → 芯片接入 → 串口 → 调试 → 结构视图（设备树）→ 工作区树 → Modbus。
+- 截图走作者仓库的 `screenshots.json` 约定：上游每次构建直接从本仓 HEAD 读，**不用改他们的条目文件**，
+  推上来后下一次目录构建自动生效。
