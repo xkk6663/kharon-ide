@@ -12,7 +12,7 @@
 >
 > **已按第一条建议修复**：`engines.dsh` 收紧为 `>=0.2.3`，`dsh-kharon-cockpit@1.1.3` 已发布 npm
 > （源码提交 `0434203`，含回归用例），并已提 [#23585](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/23585)
-> 删除该披露句，同时把简介改写成「agent 接管任意芯片 / Zephyr 新形态 / 开发闭环」（见第 3 节）。
+> 删除该披露句，同时把简介改写成「Zephyr 的 agent 时代工作区 + 嵌入式闭环开发 + 一句话接入你的芯片」（见第 3 节）。
 >
 > **市场可见性（2026-12-16 实测）**：官方目录 `https://awesome-dsh-plugin.com/plugins.json`
 > （`updated=2026-12-15`，15841 条）中已含本插件，`name=kharon-ide#dsh-kharon-cockpit`、
@@ -59,20 +59,24 @@ icon: https://raw.githubusercontent.com/xkk6663/kharon-ide/main/packages/dsh-kha
 
 ### 3. 新增 `description.en` / `description.zh`
 
-**市场卡文案（2026-12-16 改版：突出「agent 接管任意芯片」「Zephyr 新形态」「闭环体验」）**，随 PR #23585 一起提交：
+**市场卡文案（2026-12-16 定稿：Zephyr 打头，第二节落「嵌入式闭环开发」「一句话接入你的芯片」）**，随 PR #23585 一起提交：
 
 ```yaml
 description:
-  en: 'Let the agent take over embedded development on any chip: a new shape of Zephyr in the DSH sidebar — toolchain setup, build, flash, serial and debug in one closed loop, with every run and its evidence handed to the agent.'
-  zh: '让 agent 接管任意芯片的嵌入式开发：Zephyr 的新形态——工具链配置、编译、烧录、串口、调试在 DSH 右栏一站闭环，每轮结果与证据都交给 agent。'
+  en: 'The agent-era Zephyr workspace (DSH plugin): let the agent take over any chip for embedded closed-loop development — onboard yours in one sentence (part number → board → environment), then chain discovery, build, flash, debug verification and serial into one loop. Staged progress, live logs, devicetree / Kconfig / RAM-FLASH usage and Modbus tables stay visible throughout, and 13 MCP tools share the same run and evidence with the panel. Requires DSH ≥ 0.2.3 and a local kharon workspace; Zephyr and the toolchain come from the built-in one-click setup (about 2.5 GB, Windows 11 baseline), and flashing / serial / debugging need your own board and probe.'
+  zh: 'Zephyr 的 agent 时代工作区（DSH 插件）：让 agent 接管任意芯片做嵌入式闭环开发——一句话接入你的芯片，自动解析型号、选板、补齐环境，然后把发现、编译、烧录、调试校验、串口监视串成一条闭环；阶梯进度、实时日志、设备树 / Kconfig / RAM-FLASH 用量、Modbus 点表全程可见，13 个 MCP 工具与面板共享同一份 run 与证据。需 DSH ≥ 0.2.3 与本机 kharon 工作区；Zephyr 与工具链由内置「一键准备」下载（约 2.5 GB，基线 Windows 11），烧录 / 串口 / 调试需自备开发板与调试探针。'
 ```
 
 改版前（首次收录版）是「右栏驾驶舱：编译、烧录、串口监视、断点调试」，只描述**面板功能**，
-看不出「agent 能接管」「任意芯片」「闭环」这三个差异点，所以重写成一句结论 + 一条能力链：
+看不出「Zephyr」「agent 接管」「闭环」这几个差异点。定稿按参照卡的结构重写：定位 → 冒号 → 破折号列步骤 →
+可视化项 → 前置条件，并把 **Zephyr 放到第一个词**：
 
-- **agent 接管任意芯片**：主语是 agent，不是面板；芯片差异由数据包承载（6 颗芯片示例随包发布）。
-- **Zephyr 的新形态**：明确这是 DSH 里的 Zephyr 开发形态，而不是又一个串口工具。
-- **闭环体验**：工具链配置 → 编译 → 烧录 → 串口 → 调试在同一处闭环，每轮结果与证据回给 agent。
+- **Zephyr 打头**：首屏第一眼就说明这是 Zephyr 的开发形态，不是通用串口工具。
+- **嵌入式闭环开发 + 一句话接入你的芯片**：两个用户指定的字样都保留；接入被压成一句（型号 → 板 → 环境）。
+- **闭环与可视化**：发现 / 编译 / 烧录 / 调试校验 / 串口串成一条闭环，进度、日志、设备树 / Kconfig /
+  RAM-FLASH、Modbus 点表全程可见；13 个 MCP 工具与面板共享同一份 run 与证据。
+- **如实写前置条件**（照参照卡的做法）：DSH ≥ 0.2.3、本机 kharon 工作区、工具链约 2.5 GB、
+  烧录 / 串口 / 调试需自备板子与探针。
 
 **没有写进去的**：任何版本号、性能数字、评测口径之外的承诺（PR 描述里只写"已发布到 npm 的版本号"这一事实，随发版更新）。
 
