@@ -414,7 +414,7 @@ def boards_by_source(cfg: Config, facts: WorkspaceFacts | None = None,
 
 
 def _board_soc(zephyr_base: str, board_name: str) -> str:
-    """从 ``<zephyr_base>/boards/*/<board>/board.yml`` 读 SoC 名（读不到返回空）。
+    """从板级 ``board.yml`` 读 SoC 名（上游 zephyr / 工作区 kharon-boards 都查）。
 
     为什么需要它：``west boards`` 打的是**裸 board 名**（``blackpill_f411ce``），
     名字里没有 vendor —— 只看名字会把 STM32 板判成"未知 family"，于是"缺哪个
@@ -424,20 +424,28 @@ def _board_soc(zephyr_base: str, board_name: str) -> str:
         return ""
     from elab.core import _yaml
 
-    base = Path(zephyr_base) / "boards"
-    if not base.is_dir():
-        return ""
-    for bm in base.glob(f"*/{board_name}/board.yml"):
-        try:
-            data = _yaml.load_file(bm) or {}
-        except Exception:                       # noqa: BLE001
+    # 板级真相可能在三个地方：上游 zephyr、工作区的 kharon-boards、旧布局的自研板模块。
+    # 只查 zephyr 会把 `weact/blackpill_f411ce`（样板在工作区）判成未知 family。
+    ws = Path(zephyr_base).parent
+    roots = [
+        Path(zephyr_base) / "boards",
+        ws / "kharon-boards" / "boards",
+        ws / "zephyr_modules" / "elab-boards" / "boards",
+    ]
+    for base in roots:
+        if not base.is_dir():
             continue
-        socs = ((data.get("board") or {}).get("socs") or [])
-        if socs:
-            first = socs[0]
-            if isinstance(first, dict):
-                return str(first.get("name") or "")
-            return str(first)
+        for bm in base.glob(f"*/{board_name}/board.yml"):
+            try:
+                data = _yaml.load_file(bm) or {}
+            except Exception:                   # noqa: BLE001
+                continue
+            socs = ((data.get("board") or {}).get("socs") or [])
+            if socs:
+                first = socs[0]
+                if isinstance(first, dict):
+                    return str(first.get("name") or "")
+                return str(first)
     return ""
 
 
@@ -478,8 +486,10 @@ def modules_for(board: str, modules_present: list[str] | None = None,
     # ★ family 候选不只有 vendor 段：`<board>/<soc>/<core>` 三段式的 seg[1] 是
     #   SoC 名（esp32s31…），自研板 seg[0] 是板名（esp32s31_function_coreboard），
     #   恰恰**不是** vendor。全段都试 + board.yml 的 SoC 名兜底。
-    family = _family_of(vendor, *seg[1:],
-                        _board_soc(zephyr_base, vendor) if zephyr_base else "")
+    # board.yml 兜底：裸板名 / 自研板的 vendor 段都不是 SoC family，逐个候选查一遍
+    soc_names = [_board_soc(zephyr_base, cand) for cand in (vendor, *seg[1:])] \
+        if zephyr_base else []
+    family = _family_of(vendor, *seg[1:], *[s for s in soc_names if s])
     needed = list(SOC_MODULES.get(family, ()))
     present = set(modules_present or [])
     missing = [m for m in needed if m not in present] if modules_present is not None else []

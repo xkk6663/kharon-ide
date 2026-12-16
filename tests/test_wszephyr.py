@@ -364,6 +364,20 @@ class TestModules(WsBase):
         self.assertEqual(info["missing"], ["cmsis_6"])
         self.assertEqual(info["fix"], ["python -m west update cmsis_6"])
 
+    def test_vendor_target_reads_workspace_board_yml(self):
+        """自研板 target（``weact/blackpill_f411ce``）的 board.yml 在工作区，也要能查。"""
+        zb = self.root / "zephyr"
+        zb.mkdir(parents=True, exist_ok=True)
+        board = self.root / "kharon-boards" / "boards" / "weact" / "blackpill_f411ce"
+        board.mkdir(parents=True)
+        (board / "board.yml").write_text(
+            "board:\n  name: blackpill_f411ce\n  vendor: weact\n  socs:\n"
+            "    - name: stm32f411xe\n", encoding="utf-8")
+        info = wszephyr.modules_for("weact/blackpill_f411ce", [],
+                                    zephyr_base=str(zb))
+        self.assertEqual(info["family"], "stm32")
+        self.assertEqual(info["needed"], ["hal_stm32", "cmsis_6"])
+
     def test_unknown_family_is_silent(self):
         info = wszephyr.modules_for("some_unknown_board", ["hal_x"])
         self.assertEqual(info["needed"], [])
