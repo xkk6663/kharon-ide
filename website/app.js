@@ -592,7 +592,7 @@
   });
 
   /* Glass spotlight: a soft highlight follows the pointer across cards. */
-  var spotSelector = '.feature-card, .track-card, .eco-card, .more-card, .download-card, .shot-frame, .dsh-panel, .cta-panel, .voice-slide, .faq-item';
+  var spotSelector = '.feature-card, .track-card, .eco-card, .more-card, .download-card, .shot-frame, .dsh-panel, .cta-panel, .voice-slide, .faq-item, .sister-panel';
   var spotFrame = 0;
   var spotEvent = null;
 

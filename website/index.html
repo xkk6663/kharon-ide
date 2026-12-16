@@ -578,6 +578,41 @@
         </div>
       </div>
     </section>
+
+    <!-- 关联项目：ELAB-Flow -->
+    <section class="section sister-section" id="sister" aria-labelledby="sister-title" data-sister="elab">
+      <div class="container">
+        <div class="sister-panel reveal">
+          <div class="sister-copy">
+            <p class="eyebrow">关联项目 · 同作者作品</p>
+            <h2 id="sister-title">ELAB-Flow · <span class="sister-grad">把通用嵌入式闭环跑成一条命令</span></h2>
+            <p class="sister-lede">如果 Kharon 是为 Zephyr 生态准备的 agent 工作区，ELAB-Flow 就是它的通用底座：体检、编译、烧录、调试校验、串口判据五段合成一条 <code>elab loop</code>，一套工具链覆盖任意芯片工程，一条命令跑完闭环、退出码说话。</p>
+            <div class="sister-tags" aria-label="ELAB-Flow 特性">
+              <span>五段闭环</span><span>退出码即结论</span><span>多芯片适配包</span><span>CLI · 驾驶舱 · DSH 右栏</span>
+            </div>
+            <div class="sister-actions">
+              <a class="btn btn-emerald btn-lg" id="elabJump" href="https://xkk6663.github.io/elab-flow/">
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+                <span>访问 ELAB-Flow 官网</span>
+              </a>
+              <a class="btn btn-glass btn-lg" href="https://github.com/xkk6663/elab-flow" target="_blank" rel="noopener noreferrer">
+                <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
+                <span>GitHub 仓库</span>
+              </a>
+            </div>
+          </div>
+          <div class="sister-terminal" aria-hidden="true">
+            <div class="sister-term-bar"><i></i><i></i><i></i><span>elab · loop</span></div>
+            <pre><code><span class="st-dim">[1/5]</span> 体检      <span class="st-ok">OK</span> 0.14s
+<span class="st-dim">[2/5]</span> 编译      <span class="st-ok">OK</span> 7.46s
+<span class="st-dim">[3/5]</span> 烧录      <span class="st-ok">OK</span> flash
+<span class="st-dim">[4/5]</span> 调试校验  <span class="st-ok">OK</span> 6.03s
+<span class="st-dim">[5/5]</span> 串口闭环  <span class="st-ok">OK</span> 1.68s
+<span class="st-rule"></span>结论 <span class="st-ok">ok</span> · exit 0</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
     </div>
 
     <!-- DSH 插件 -->
@@ -896,6 +931,7 @@
           <li><a href="https://github.com/xkk6663/kharon-ide/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">架构边界</a></li>
           <li><a href="https://www.npmjs.com/package/dsh-kharon-cockpit" target="_blank" rel="noopener noreferrer">npm 包</a></li>
           <li><a href="https://github.com/xkk6663/kharon-ide/releases" target="_blank" rel="noopener noreferrer">发行版本</a></li>
+          <li><a href="https://xkk6663.github.io/elab-flow/" data-sister-link="elab">关联项目 · ELAB-Flow</a></li>
         </ul>
       </nav>
     </div>
