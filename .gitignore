@@ -22,6 +22,10 @@ __pycache__/
 # 浏览器验证截图（临时产物，不入库）
 .screenshots/
 
+# 官网教程数据与站内图片由 website/build_docs.py 生成，不入库
+/website/data/
+/website/tut-assets/
+
 # WorkBuddy 会话数据（不入库）
 .workbuddy/
 
