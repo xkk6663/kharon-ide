@@ -11,6 +11,7 @@ import {
   createPlatformHandler,
   parseJsonOutput,
   preview,
+  scopeArgs,
   versions,
 } from '../src/platform.mjs'
 import { matchLocal } from '../src/allowlist.mjs'
@@ -133,13 +134,21 @@ test('versions 输出不是 JSON 时给可展示失败', async () => {
   assert.equal(body.command, MANUAL_COMMAND)
 })
 
-test('preview 固定带 --dry-run --json', async () => {
+test('scopeArgs：不传就是 CLI 默认（全量），按需走 --chip', () => {
+  assert.deepEqual(scopeArgs(undefined, ''), [])
+  assert.deepEqual(scopeArgs('full', 'a/b'), ['--full'])
+  assert.deepEqual(scopeArgs('chip', 'a/b'), ['--chip', 'a/b'])
+  assert.deepEqual(scopeArgs('chip', ['a/b', 'c/d']), ['--chip', 'a/b,c/d'])
+})
+
+test('preview 固定带 --dry-run --json，按需再带 --chip', async () => {
   const spawnImpl = fakeSpawn(() => ({ out: [`${PLAN_JSON}\n`] }))
-  const body = await preview(fastKernel(), 'v4.5.0', { spawnImpl })
+  const body = await preview(fastKernel(), 'v4.5.0',
+    { spawnImpl, mode: 'chip', chip: 'stm32f411' })
   assert.equal(body.ok, true)
   assert.equal(body.plan.needAccept, true)
   assert.deepEqual(spawnImpl.calls.at(-1).args.slice(3),
-    ['platform', 'use', 'v4.5.0', '--dry-run', '--json'])
+    ['platform', 'use', 'v4.5.0', '--dry-run', '--json', '--chip', 'stm32f411'])
 })
 
 // ── 3. 写操作：job 化 + 单飞 ───────────────────────────────────────

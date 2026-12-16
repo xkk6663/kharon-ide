@@ -468,7 +468,9 @@ def _infer_channel() -> str:
 
 
 def _resolve_channel(explicit: str) -> str:
-    active = _state().get("channel")
+    # 优先级：显式 CLI > platform.lock.json（用户选过的拉取模式）> 状态文件 > 盘上形态
+    lock_channel = str(_platform_lock().get("channel") or "")
+    active = lock_channel if lock_channel in VALID_CHANNELS else _state().get("channel")
     if active not in VALID_CHANNELS:
         active = _infer_channel()
     if explicit and explicit != active:

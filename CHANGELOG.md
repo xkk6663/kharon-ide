@@ -25,6 +25,13 @@
 - 门禁放宽：`west.single_platform` 允许 `zephyr.commit` 缺失（只校验写了要合法）；
   `workspace.manifest` 不再要求 `requires.west_revision` 与清单同值（降级为建议值），
   同值检查移到 doctor 的 `platform.mismatch` warning。
+- 新增拉取模式：**默认全量**（`channel=learning`，跟 Zephyr 教程一致）、按需
+  （`--chip <vendor/board>`，按 `wszephyr.SOC_MODULES` 的确定性映射只拉芯片必需模块 +
+  公共最小集）、`--pinned`（CI / 复现）。lock 记 `scope` / `chips` / `channel`，
+  `bootstrap` 优先按 lock 的通道走。
+- 设置页「环境准备」新增 Zephyr 版本下拉（作者实测基线 + 官方 tag、LTS 标记、RC 折叠）、
+  拉取模式与芯片选择、影响预览、未实测勾选与切版 job；接口 `GET/POST /kharon/api/platform`
+  （GET L0 / POST L2），默认全量、只增不删旧模块。
 
 ---
 

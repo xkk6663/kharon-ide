@@ -112,6 +112,8 @@ interface ChipRow {
   label: string
   vendor: string
   core: string
+  /** 板级 target（`vendor/board[/core]`）：按需拉取要拿它算模块。 */
+  target: string
   status: 'ok' | 'warn' | 'fail'
   packsText: string
   envText: string
@@ -211,6 +213,8 @@ interface PlatformPlan {
   needAccept?: boolean
   error?: string
   closure?: string
+  scope?: string
+  chips?: string[]
   changes?: string[]
   files?: string[]
   modules?: { updated?: number, dropped?: string[] }
@@ -429,6 +433,7 @@ function chipRows(tree: TreeNode[] | undefined): ChipRow[] {
       label: chip.label,
       vendor: facts['厂商'] || '—',
       core: facts['内核'] || '—',
+      target: chip.target || '',
       status,
       packsText: packText,
       envText: env ? `${env.badge || '环境'}${envMissing.length ? ` · 缺 ${envMissing.length}` : ''}` : '—',
@@ -530,6 +535,8 @@ export function KharonSettings(_props: KharonSettingsProps) {
   const [plat, setPlat] = useState<PlatformVersions | null>(null)
   const [platBusy, setPlatBusy] = useState('')
   const [platRef, setPlatRef] = useState('')
+  const [platMode, setPlatMode] = useState<'chip' | 'full'>('full')
+  const [platChip, setPlatChip] = useState('')
   const [platPreview, setPlatPreview] = useState<PlatformBody | null>(null)
   const [platAccept, setPlatAccept] = useState(false)
   const [platConfirm, setPlatConfirm] = useState(false)
@@ -631,13 +638,16 @@ export function KharonSettings(_props: KharonSettingsProps) {
   }, [loadPlat])
 
   /** 影响预览：`platform use <ref> --dry-run`（零写盘、零网络）。 */
-  const previewPlat = useCallback(async (ref: string) => {
+  const previewPlat = useCallback(async (ref: string, mode: string, chip: string) => {
     if (ref === '') return
     setPlatBusy('preview')
     setPlatPreview(null)
     try {
+      const params = new URLSearchParams({ ref })
+      if (mode === 'full') params.set('mode', 'full')
+      else if (chip !== '') params.set('chip', chip)
       const body = await getJson<PlatformBody>(
-        withSession(`/kharon/api/platform?ref=${encodeURIComponent(ref)}`),
+        withSession(`/kharon/api/platform?${params.toString()}`),
       )
       setPlatPreview(body)
       setPlatAccept(false)
@@ -653,8 +663,9 @@ export function KharonSettings(_props: KharonSettingsProps) {
   // 选中即预览（`--dry-run`：不写盘、不联网，只算影响）
   useEffect(() => {
     if (platRef === '') return
-    void previewPlat(platRef)
-  }, [platRef, previewPlat])
+    if (platMode === 'chip' && platChip === '') return
+    void previewPlat(platRef, platMode, platChip)
+  }, [platRef, platMode, platChip, previewPlat])
 
   /** 切版：POST 必须带 `confirm:true`（L2）；未实测版本还要 `acceptUnverified`。 */
   const startPlat = useCallback(async () => {
@@ -668,6 +679,8 @@ export function KharonSettings(_props: KharonSettingsProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ref: platRef,
+          mode: platMode,
+          chip: platMode === 'chip' ? platChip : '',
           confirm: true,
           acceptUnverified: platAccept === true,
         }),
@@ -696,7 +709,7 @@ export function KharonSettings(_props: KharonSettingsProps) {
     finally {
       setPlatBusy('')
     }
-  }, [platRef, platAccept])
+  }, [platRef, platMode, platChip, platAccept])
 
   const platJobId = platJob?.id || ''
   const platRunning = platJob?.status === 'running'
@@ -1101,6 +1114,13 @@ export function KharonSettings(_props: KharonSettingsProps) {
   }, [face?.at])
 
   const chips = useMemo(() => chipRows(tree?.tree), [tree])
+
+  // 按需模式默认选第一块带 target 的芯片（没有目标板时让用户自己选/切全量）
+  useEffect(() => {
+    if (platChip !== '') return
+    const first = chips.find((chip) => chip.target !== '')?.target || ''
+    if (first !== '') setPlatChip(first)
+  }, [chips, platChip])
   const projects = useMemo(() => collectProjects(tree?.tree), [tree])
   const deepProjectChip = useMemo(() => chipIdOfProject(tree?.tree, projectName), [tree, projectName])
 
@@ -1299,7 +1319,9 @@ export function KharonSettings(_props: KharonSettingsProps) {
   const platChanges = platPlan?.changes || []
   const platNeedAccept = platPlan?.needAccept === true
   const platCanApply = platRef !== '' && Boolean(platPreview?.plan)
-    && platBusy === '' && !platRunning && (!platNeedAccept || platAccept)
+    && platBusy === '' && !platRunning
+    && (platMode === 'full' || platChip !== '')
+    && (!platNeedAccept || platAccept)
   const platFailLines = platJob && platJob.status !== 'running' && platJob.status !== 'ok'
     ? (platJob.lines || []).slice(-5)
     : []
@@ -1406,6 +1428,32 @@ export function KharonSettings(_props: KharonSettingsProps) {
                   </option>
                 ))}
               </select>
+              <select
+                className="ks-select"
+                value={platMode}
+                disabled={platBusy !== '' || platRunning}
+                onChange={(event) => setPlatMode(event.target.value === 'full' ? 'full' : 'chip')}
+              >
+                <option value="full">全量（默认，约 1.1 GB）</option>
+                <option value="chip">按需（只拉该芯片）</option>
+              </select>
+              {platMode === 'chip' ? (
+                <select
+                  className="ks-select"
+                  value={platChip}
+                  disabled={platBusy !== '' || platRunning}
+                  onChange={(event) => setPlatChip(event.target.value)}
+                >
+                  {chips.filter((chip) => chip.target !== '').length === 0 ? (
+                    <option value="">（还没有芯片包：先装芯片包或切全量）</option>
+                  ) : null}
+                  {chips.filter((chip) => chip.target !== '').map((chip) => (
+                    <option key={chip.id} value={chip.target}>
+                      {`${chip.label} · ${chip.target}`}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
               <button
                 className="ks-btn"
                 type="button"
@@ -1418,7 +1466,7 @@ export function KharonSettings(_props: KharonSettingsProps) {
                 className="ks-btn"
                 type="button"
                 disabled={platBusy !== '' || platRef === ''}
-                onClick={() => { void previewPlat(platRef) }}
+                onClick={() => { void previewPlat(platRef, platMode, platChip) }}
               >
                 {platBusy === 'preview' ? '预览中…' : '预览影响'}
               </button>
@@ -1427,7 +1475,7 @@ export function KharonSettings(_props: KharonSettingsProps) {
             <div className="ks-fact-sub">
               {plat?.stale
                 ? '只有本地缓存：点「刷新列表」联网取官方 tag（RC 已折叠，LTS 有标记）'
-                : `官方 tag ${platTags.length} 个 · 首项是作者实测基线；未实测版本要勾选确认`}
+                : `官方 tag ${platTags.length} 个 · 首项是作者实测基线；默认全量（跟 Zephyr 教程一致），按需只拉该芯片必需模块`}
             </div>
           </div>
 
@@ -1436,6 +1484,9 @@ export function KharonSettings(_props: KharonSettingsProps) {
               <div className="ks-audit-line">
                 {`目标 ${platPlan.tag || '(commit)'} ${String(platPlan.sha || '').slice(0, 12)}`
                   + ` · ${platPlan.verified ? '作者实测' : '作者未实测'}`
+                  + ` · ${platPlan.scope === 'full'
+                    ? '全量'
+                    : `按需 ${(platPlan.chips || []).join(', ') || '（未选芯片）'}`}`
                   + ` · 闭包 ${platPlan.closure || '—'}`
                   + ` · 模块 ${platPlan.modules?.updated ?? 0} 条`}
               </div>
@@ -1476,8 +1527,8 @@ export function KharonSettings(_props: KharonSettingsProps) {
 
           {platConfirm ? (
             <div className="ks-alert" style={{ marginTop: 10 }}>
-              <div>{'切版（L2 写操作）会改这些文件，并 git checkout：'}</div>
-              <div>· <span className="ks-mono">kharon-manifest/west.yml</span>（zephyr revision + pinned 模块 revision）；</div>
+              <div>{`切版（L2 写操作，${platMode === 'full' ? '全量模式' : `按需：${platChip || '未选芯片'}`}）会改这些文件，并 git checkout：`}</div>
+              <div>· <span className="ks-mono">kharon-manifest/west.yml</span>（zephyr revision + pinned 模块 revision{platMode === 'chip' ? ' / 收敛到该芯片' : ''}）；</div>
               <div>· <span className="ks-mono">kharon-manifest/platform.lock.json</span>（新增/覆盖：commit、模块、SDK、verified）；</div>
               <div>· <span className="ks-mono">kharon-manifest/workspace.yaml</span>（requires.west_revision 建议值）；</div>
               <div>· 任何一步失败按备份回滚，checkout 失败会退回原版本。</div>

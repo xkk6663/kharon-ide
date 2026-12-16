@@ -9,9 +9,9 @@
  * | 方法 | 入参 | 出参 |
  * |---|---|---|
  * | `GET` | 无（默认只读缓存） / `?refresh=1` | `{ok, verified, tags[], stale, cache}` |
- * | `GET` | `?ref=<tag|sha>` | `{ok, plan:{…}}`（等价 `use --dry-run`） |
+ * | `GET` | `?ref=<tag|sha>&mode=chip\|full&chip=<board>` | `{ok, plan:{…}}`（等价 `use --dry-run`） |
  * | `GET` | `?job=<id>` | `{ok, job:{id, status, code, lines, lineCount}}` |
- * | `POST` | `{ref, acceptUnverified?, confirm:true}` | `{ok, job:{…}}` |
+ * | `POST` | `{ref, mode?, chip?, acceptUnverified?, confirm:true}` | `{ok, job:{…}}` |
  *
  * `GET` 恒 200：`ok:false` 是**可展示状态**（离线、没有 tag、计划失败），不是协议错误；
  * 4xx 只用于协议错误（缺 confirm / 离线 / 忙 / job 不存在）。
@@ -78,6 +78,14 @@ function killTree(proc, spawnImpl) {
       /* 已退出 */
     }
   }
+}
+
+/** 拉取模式 → CLI 参数：按需（--chip，可多块）或全量（--full）。 */
+export function scopeArgs(mode, chip) {
+  const raw = Array.isArray(chip) ? chip : (chip ? String(chip).split(',') : [])
+  const chips = raw.map((s) => String(s).trim()).filter(Boolean)
+  if (String(mode || '') === 'full') return ['--full']
+  return chips.length > 0 ? ['--chip', chips.join(',')] : []
 }
 
 /** 从输出里抠 JSON：`use --json` 是纯 JSON，但别假设前面绝无空行/告警。 */
@@ -209,10 +217,12 @@ export async function versions(kernel, opts = {}) {
  *
  * @param {object} kernel
  * @param {string} ref tag / 40 位 commit / baseline
- * @param {{env?: object, spawnImpl?: Function, timeoutMs?: number}} [opts]
+ * @param {{mode?: 'chip'|'full', chip?: string|string[], env?: object, spawnImpl?: Function, timeoutMs?: number}} [opts]
  */
 export async function preview(kernel, ref, opts = {}) {
-  const run = await runOnce(kernel, ['use', String(ref || ''), '--dry-run', '--json'], opts)
+  const args = ['use', String(ref || ''), '--dry-run', '--json',
+    ...scopeArgs(opts.mode, opts.chip)]
+  const run = await runOnce(kernel, args, opts)
   const plan = run.json
   if (!plan || typeof plan !== 'object') {
     return failure('preview', run, `先手动跑一次看完整输出：kharon platform use ${ref} --dry-run`)
@@ -310,7 +320,7 @@ export function createPlatform(opts = {}) {
       state: createState(),
     }
 
-    const args = ['use', ref, '--json']
+    const args = ['use', ref, '--json', ...scopeArgs(o.mode, o.chip)]
     if (o.acceptUnverified) args.push('--accept-unverified')
 
     let run
@@ -444,9 +454,11 @@ export function createPlatformHandler(deps) {
         return sendJson(res, 200, { ok: true, job })
       }
       const ref = (url.searchParams.get('ref') || '').trim()
+      const mode = (url.searchParams.get('mode') || '').trim()
+      const chip = (url.searchParams.get('chip') || '').trim()
       try {
         if (ref !== '') {
-          return sendJson(res, 200, await platform.preview(kernel, ref))
+          return sendJson(res, 200, await platform.preview(kernel, ref, { mode, chip }))
         }
         const refresh = ['1', 'true', 'yes'].includes(
           String(url.searchParams.get('refresh') || '').toLowerCase(),
@@ -487,6 +499,8 @@ export function createPlatformHandler(deps) {
 
     const result = platform.start(kernel, {
       ref: payload.ref,
+      mode: payload.mode,
+      chip: payload.chip,
       acceptUnverified: payload.acceptUnverified === true,
       env: payload.env,
     })

@@ -180,7 +180,7 @@ def test_unverified_requires_accept(ws) -> None:
 
 
 def test_verified_use_writes_manifest_lock_and_workspace(ws) -> None:
-    assert platform.use("baseline") == 0
+    assert platform.use("baseline", pinned=True) == 0
     text = ws.west.read_text(encoding="utf-8")
     assert f"revision: {BASE}" in text
     assert f"commit: {BASE}" not in text                # 派生，不再手写
@@ -195,6 +195,52 @@ def test_verified_use_writes_manifest_lock_and_workspace(ws) -> None:
     assert lock["closure"] == "local"
 
     assert f"west_revision: {BASE}" in ws.work_yaml.read_text(encoding="utf-8")
+
+
+def test_default_use_is_full_mode(ws) -> None:
+    assert platform.use("baseline") == 0
+    lock = json.loads(ws.lock.read_text(encoding="utf-8"))
+    assert lock["channel"] == "learning"
+    assert lock["scope"] == "full"
+    assert lock["modules"] == []
+    # 默认全量不动 pinned 列表
+    assert "- hal_stm32" in ws.west.read_text(encoding="utf-8")
+
+
+def test_chip_scope_trims_pinned_and_keeps_other_dirs(ws, monkeypatch) -> None:
+    monkeypatch.setattr(platform, "chip_modules",
+                        lambda chips: (["hal_stm32", "cmsis_6"], "stm32", ""))
+    assert platform.use("baseline", chips=["stm32f411"]) == 0
+    text = ws.west.read_text(encoding="utf-8")
+    assert "pinned_modules:\n    - hal_stm32\n    - cmsis_6" in text
+    lock = json.loads(ws.lock.read_text(encoding="utf-8"))
+    assert lock["scope"] == "chip"
+    assert lock["chips"] == ["stm32f411"]
+    assert {m["name"] for m in lock["modules"]} == {"hal_stm32", "cmsis_6"}
+
+
+def test_chip_scope_rejects_unknown_family(ws, monkeypatch) -> None:
+    monkeypatch.setattr(platform, "chip_modules",
+                        lambda chips: ([], "", "无法判断 SoC family"))
+    assert platform.use("baseline", chips=["mystery/board"]) == 1
+    assert ws.west.read_text(encoding="utf-8") == WEST_TEXT
+    assert not ws.lock.exists()
+
+
+def test_pinned_modules_and_snapshot_upsert() -> None:
+    text = platform.set_pinned_modules(WEST_TEXT, ["hal_stm32", "hal_nordic"])
+    assert "pinned_modules:\n    - hal_stm32\n    - hal_nordic" in text
+    assert "- cmsis_6\n" not in text.split("projects:")[0]
+
+    text = platform.upsert_snapshot_project(text, "hal_nordic",
+                                            "modules/hal/nordic", "9" * 40)
+    assert (f"{{name: hal_nordic, path: modules/hal/nordic, revision: {'9' * 40}}}"
+            in text)
+    # 已存在则改值，不重复追加
+    text = platform.upsert_snapshot_project(text, "hal_nordic",
+                                            "modules/hal/nordic", "8" * 40)
+    assert text.count("name: hal_nordic") == 1
+    assert "8" * 40 in text
 
 
 def test_checkout_failure_rolls_back(ws, monkeypatch) -> None:

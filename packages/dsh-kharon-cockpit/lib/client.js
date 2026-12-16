@@ -3701,6 +3701,7 @@ function chipRows(tree) {
       label: chip.label,
       vendor: facts["\u5382\u5546"] || "\u2014",
       core: facts["\u5185\u6838"] || "\u2014",
+      target: chip.target || "",
       status,
       packsText: packText,
       envText: env ? `${env.badge || "\u73AF\u5883"}${envMissing.length ? ` \xB7 \u7F3A ${envMissing.length}` : ""}` : "\u2014",
@@ -3782,6 +3783,8 @@ function KharonSettings(_props) {
   const [plat, setPlat] = useState(null);
   const [platBusy, setPlatBusy] = useState("");
   const [platRef, setPlatRef] = useState("");
+  const [platMode, setPlatMode] = useState("full");
+  const [platChip, setPlatChip] = useState("");
   const [platPreview, setPlatPreview] = useState(null);
   const [platAccept, setPlatAccept] = useState(false);
   const [platConfirm, setPlatConfirm] = useState(false);
@@ -3865,13 +3868,16 @@ function KharonSettings(_props) {
   useEffect(() => {
     void loadPlat(false);
   }, [loadPlat]);
-  const previewPlat = useCallback(async (ref) => {
+  const previewPlat = useCallback(async (ref, mode, chip) => {
     if (ref === "") return;
     setPlatBusy("preview");
     setPlatPreview(null);
     try {
+      const params = new URLSearchParams({ ref });
+      if (mode === "full") params.set("mode", "full");
+      else if (chip !== "") params.set("chip", chip);
       const body = await getJson(
-        withSession(`/kharon/api/platform?ref=${encodeURIComponent(ref)}`)
+        withSession(`/kharon/api/platform?${params.toString()}`)
       );
       setPlatPreview(body);
       setPlatAccept(false);
@@ -3883,8 +3889,9 @@ function KharonSettings(_props) {
   }, []);
   useEffect(() => {
     if (platRef === "") return;
-    void previewPlat(platRef);
-  }, [platRef, previewPlat]);
+    if (platMode === "chip" && platChip === "") return;
+    void previewPlat(platRef, platMode, platChip);
+  }, [platRef, platMode, platChip, previewPlat]);
   const startPlat = useCallback(async () => {
     setPlatConfirm(false);
     setPlatBusy("start");
@@ -3896,6 +3903,8 @@ function KharonSettings(_props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ref: platRef,
+          mode: platMode,
+          chip: platMode === "chip" ? platChip : "",
           confirm: true,
           acceptUnverified: platAccept === true
         })
@@ -3921,7 +3930,7 @@ function KharonSettings(_props) {
     } finally {
       setPlatBusy("");
     }
-  }, [platRef, platAccept]);
+  }, [platRef, platMode, platChip, platAccept]);
   const platJobId = platJob?.id || "";
   const platRunning = platJob?.status === "running";
   useEffect(() => {
@@ -4258,6 +4267,11 @@ function KharonSettings(_props) {
     setDeny(next);
   }, [face?.at]);
   const chips = useMemo(() => chipRows(tree?.tree), [tree]);
+  useEffect(() => {
+    if (platChip !== "") return;
+    const first = chips.find((chip) => chip.target !== "")?.target || "";
+    if (first !== "") setPlatChip(first);
+  }, [chips, platChip]);
   const projects = useMemo(() => collectProjects(tree?.tree), [tree]);
   const deepProjectChip = useMemo(() => chipIdOfProject(tree?.tree, projectName), [tree, projectName]);
   useEffect(() => {
@@ -4420,7 +4434,7 @@ function KharonSettings(_props) {
   const platPlan = platPreview?.plan || null;
   const platChanges = platPlan?.changes || [];
   const platNeedAccept = platPlan?.needAccept === true;
-  const platCanApply = platRef !== "" && Boolean(platPreview?.plan) && platBusy === "" && !platRunning && (!platNeedAccept || platAccept);
+  const platCanApply = platRef !== "" && Boolean(platPreview?.plan) && platBusy === "" && !platRunning && (platMode === "full" || platChip !== "") && (!platNeedAccept || platAccept);
   const platFailLines = platJob && platJob.status !== "running" && platJob.status !== "ok" ? (platJob.lines || []).slice(-5) : [];
   const platCommand = `cd kharon-ide && kharon.cmd platform use ${platRef || "<tag>"}`;
   const exExamples = ex?.examples || [];
@@ -4504,6 +4518,32 @@ function KharonSettings(_props) {
                     ]
                   }
                 ),
+                /* @__PURE__ */ jsxs(
+                  "select",
+                  {
+                    className: "ks-select",
+                    value: platMode,
+                    disabled: platBusy !== "" || platRunning,
+                    onChange: (event) => setPlatMode(event.target.value === "full" ? "full" : "chip"),
+                    children: [
+                      /* @__PURE__ */ jsx("option", { value: "full", children: "\u5168\u91CF\uFF08\u9ED8\u8BA4\uFF0C\u7EA6 1.1 GB\uFF09" }),
+                      /* @__PURE__ */ jsx("option", { value: "chip", children: "\u6309\u9700\uFF08\u53EA\u62C9\u8BE5\u82AF\u7247\uFF09" })
+                    ]
+                  }
+                ),
+                platMode === "chip" ? /* @__PURE__ */ jsxs(
+                  "select",
+                  {
+                    className: "ks-select",
+                    value: platChip,
+                    disabled: platBusy !== "" || platRunning,
+                    onChange: (event) => setPlatChip(event.target.value),
+                    children: [
+                      chips.filter((chip) => chip.target !== "").length === 0 ? /* @__PURE__ */ jsx("option", { value: "", children: "\uFF08\u8FD8\u6CA1\u6709\u82AF\u7247\u5305\uFF1A\u5148\u88C5\u82AF\u7247\u5305\u6216\u5207\u5168\u91CF\uFF09" }) : null,
+                      chips.filter((chip) => chip.target !== "").map((chip) => /* @__PURE__ */ jsx("option", { value: chip.target, children: `${chip.label} \xB7 ${chip.target}` }, chip.id))
+                    ]
+                  }
+                ) : null,
                 /* @__PURE__ */ jsx(
                   "button",
                   {
@@ -4523,17 +4563,17 @@ function KharonSettings(_props) {
                     type: "button",
                     disabled: platBusy !== "" || platRef === "",
                     onClick: () => {
-                      void previewPlat(platRef);
+                      void previewPlat(platRef, platMode, platChip);
                     },
                     children: platBusy === "preview" ? "\u9884\u89C8\u4E2D\u2026" : "\u9884\u89C8\u5F71\u54CD"
                   }
                 ),
                 plat?.stale ? /* @__PURE__ */ jsx(Badge, { tone: "warn", children: "\u7F13\u5B58\u8FC7\u671F" }) : null
               ] }),
-              /* @__PURE__ */ jsx("div", { className: "ks-fact-sub", children: plat?.stale ? "\u53EA\u6709\u672C\u5730\u7F13\u5B58\uFF1A\u70B9\u300C\u5237\u65B0\u5217\u8868\u300D\u8054\u7F51\u53D6\u5B98\u65B9 tag\uFF08RC \u5DF2\u6298\u53E0\uFF0CLTS \u6709\u6807\u8BB0\uFF09" : `\u5B98\u65B9 tag ${platTags.length} \u4E2A \xB7 \u9996\u9879\u662F\u4F5C\u8005\u5B9E\u6D4B\u57FA\u7EBF\uFF1B\u672A\u5B9E\u6D4B\u7248\u672C\u8981\u52FE\u9009\u786E\u8BA4` })
+              /* @__PURE__ */ jsx("div", { className: "ks-fact-sub", children: plat?.stale ? "\u53EA\u6709\u672C\u5730\u7F13\u5B58\uFF1A\u70B9\u300C\u5237\u65B0\u5217\u8868\u300D\u8054\u7F51\u53D6\u5B98\u65B9 tag\uFF08RC \u5DF2\u6298\u53E0\uFF0CLTS \u6709\u6807\u8BB0\uFF09" : `\u5B98\u65B9 tag ${platTags.length} \u4E2A \xB7 \u9996\u9879\u662F\u4F5C\u8005\u5B9E\u6D4B\u57FA\u7EBF\uFF1B\u9ED8\u8BA4\u5168\u91CF\uFF08\u8DDF Zephyr \u6559\u7A0B\u4E00\u81F4\uFF09\uFF0C\u6309\u9700\u53EA\u62C9\u8BE5\u82AF\u7247\u5FC5\u9700\u6A21\u5757` })
             ] }),
             platPlan ? /* @__PURE__ */ jsxs("div", { className: "ks-audit", style: { marginTop: 10, maxHeight: 220 }, children: [
-              /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `\u76EE\u6807 ${platPlan.tag || "(commit)"} ${String(platPlan.sha || "").slice(0, 12)} \xB7 ${platPlan.verified ? "\u4F5C\u8005\u5B9E\u6D4B" : "\u4F5C\u8005\u672A\u5B9E\u6D4B"} \xB7 \u95ED\u5305 ${platPlan.closure || "\u2014"} \xB7 \u6A21\u5757 ${platPlan.modules?.updated ?? 0} \u6761` }),
+              /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `\u76EE\u6807 ${platPlan.tag || "(commit)"} ${String(platPlan.sha || "").slice(0, 12)} \xB7 ${platPlan.verified ? "\u4F5C\u8005\u5B9E\u6D4B" : "\u4F5C\u8005\u672A\u5B9E\u6D4B"} \xB7 ${platPlan.scope === "full" ? "\u5168\u91CF" : `\u6309\u9700 ${(platPlan.chips || []).join(", ") || "\uFF08\u672A\u9009\u82AF\u7247\uFF09"}`} \xB7 \u95ED\u5305 ${platPlan.closure || "\u2014"} \xB7 \u6A21\u5757 ${platPlan.modules?.updated ?? 0} \u6761` }),
               platChanges.map((line, index) => /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `- ${line}` }, `${index}-${line}`)),
               /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: platPlan.sdk?.sdkVersion ? `SDK ${platPlan.sdk.packId} / ${platPlan.sdk.sdkVersion}` : "SDK \u65E0\u517C\u5BB9\u6620\u5C04\uFF1A\u88C5\u5B8C\u9700\u8981\u4EBA\u5DE5\u5B89\u88C5" })
             ] }) : null,
@@ -4563,11 +4603,13 @@ function KharonSettings(_props) {
               /* @__PURE__ */ jsx("span", { className: "ks-fact-sub", children: "\u5207\u6362\u53EA\u6539\u6E05\u5355 / lock \u5E76 checkout\uFF1B\u6A21\u5757\u4E0E SDK \u7531\u4E0A\u65B9\u300C\u4E00\u952E\u51C6\u5907\u300D\u62C9\u53D6\u3002" })
             ] }),
             platConfirm ? /* @__PURE__ */ jsxs("div", { className: "ks-alert", style: { marginTop: 10 }, children: [
-              /* @__PURE__ */ jsx("div", { children: "\u5207\u7248\uFF08L2 \u5199\u64CD\u4F5C\uFF09\u4F1A\u6539\u8FD9\u4E9B\u6587\u4EF6\uFF0C\u5E76 git checkout\uFF1A" }),
+              /* @__PURE__ */ jsx("div", { children: `\u5207\u7248\uFF08L2 \u5199\u64CD\u4F5C\uFF0C${platMode === "full" ? "\u5168\u91CF\u6A21\u5F0F" : `\u6309\u9700\uFF1A${platChip || "\u672A\u9009\u82AF\u7247"}`}\uFF09\u4F1A\u6539\u8FD9\u4E9B\u6587\u4EF6\uFF0C\u5E76 git checkout\uFF1A` }),
               /* @__PURE__ */ jsxs("div", { children: [
                 "\xB7 ",
                 /* @__PURE__ */ jsx("span", { className: "ks-mono", children: "kharon-manifest/west.yml" }),
-                "\uFF08zephyr revision + pinned \u6A21\u5757 revision\uFF09\uFF1B"
+                "\uFF08zephyr revision + pinned \u6A21\u5757 revision",
+                platMode === "chip" ? " / \u6536\u655B\u5230\u8BE5\u82AF\u7247" : "",
+                "\uFF09\uFF1B"
               ] }),
               /* @__PURE__ */ jsxs("div", { children: [
                 "\xB7 ",

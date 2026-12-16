@@ -378,7 +378,7 @@ def main(argv=None) -> int:
               "[--check|--offline|--write-local|--full|--env|--sdk|--tools|"
               "--dry-run|--learning|--pinned|--tag TAG] / "
               "platform [versions [--refresh|--offline|--rc|--json]|use TAG [--dry-run|"
-              "--accept-unverified|--prune|--json]] / "
+              "--accept-unverified|--prune|--json|--chip BOARD|--full|--pinned]] / "
               "examples [--check|--init [--dry-run]] [--json] / "
               "workspace [list|add|use|current|remove] / "
               "where / env [--out P] / adapt APP [--write] / "

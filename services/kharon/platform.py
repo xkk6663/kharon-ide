@@ -66,6 +66,9 @@ CACHE_TTL = timedelta(hours=24)
 TAGS_FILE = Path(__file__).with_name("platform-tags.json")
 #: 闭包少于这个数就当作解析失败（防止把 68 条误读成 0 条后删模块）
 MIN_CLOSURE = 5
+#: 按需模式的公共最小集：与具体芯片无关、但构建/链接总会用到的模块。
+#: 其它（mbedtls / tf-psa-crypto / mcuboot）只在真的用到 TLS / 引导时才加。
+BASE_MODULES = ("cmsis_6",)
 
 
 # ── 路径 / 读取 ────────────────────────────────────────────────────
@@ -238,6 +241,38 @@ def sdk_for(version: str) -> dict:
             return {"packId": str(pack.get("id") or ""),
                     "sdkVersion": str(sdk.get("version") or "")}
     return {"packId": "", "sdkVersion": ""}
+
+
+# ── 芯片 → 模块（按需模式）────────────────────────────────────────
+def chip_modules(chips) -> tuple[list[str], str, str]:
+    """芯片 / 板 target → ``(模块名有序列表, family, 错误)``。
+
+    复用内核 ``wszephyr.SOC_MODULES`` 的确定性映射（不猜）：family 认不出来就报错，
+    让用户去看板级 target，而不是悄悄拉一个 1.1G 的全量。
+    """
+    names = [str(c).strip() for c in (chips or []) if str(c).strip()]
+    if not names:
+        return [], "", "缺少芯片：--chip <vendor/board[/core]>"
+    try:
+        from elab.platform import wszephyr
+    except Exception as exc:                           # noqa: BLE001 - 内核缺失时给可读提示
+        return [], "", f"读不到内核的芯片映射（{exc}）"
+
+    zb = _zephyr_dir()
+    needed: list[str] = list(BASE_MODULES)
+    families: list[str] = []
+    for chip in names:
+        info = wszephyr.modules_for(
+            chip, zephyr_base=str(zb) if zb.is_dir() else "")
+        family = str(info.get("family") or "")
+        if not family:
+            return [], "", (f"无法从 {chip!r} 判断 SoC family（不猜）；"
+                            "先用 `kharon chip list` 看板级 target，或换全量模式")
+        families.append(family)
+        for name in info.get("needed") or []:
+            if name not in needed:
+                needed.append(name)
+    return needed, ",".join(dict.fromkeys(families)), ""
 
 
 # ── 版本索引 ───────────────────────────────────────────────────────
@@ -583,6 +618,77 @@ def remove_snapshot_project(text: str, name: str) -> tuple[str, bool]:
     return _with_newline("\n".join(lines)), removed
 
 
+def set_pinned_modules(text: str, names: list[str]) -> str:
+    """重写 ``zephyr.pinned_modules`` 列表（按需模式 = 该芯片的更新范围）。"""
+    lines = text.splitlines()
+    start = None
+    indent = ""
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s+)pinned_modules:\s*(#.*)?$", line)
+        if m:
+            start, indent = i, m.group(1)
+            break
+    if start is None:
+        raise ValueError("west.yml 里没有 zephyr.pinned_modules")
+    item_indent = indent + "  "                       # 列表项比键再进一级
+    first = re.match(r"^(\s+)-\s+\S+", lines[start + 1]) if start + 1 < len(lines) else None
+    if first:
+        item_indent = first.group(1)
+    end = start + 1
+    while end < len(lines) and re.match(rf"^{re.escape(item_indent)}-\s+\S+", lines[end]):
+        end += 1
+    lines[start + 1:end] = [f"{item_indent}- {name}" for name in names]
+    return _with_newline("\n".join(lines))
+
+
+def upsert_snapshot_project(text: str, name: str, path: str, revision: str) -> str:
+    """确保顶层 ``projects:`` 里有 ``name`` 这一条（有则改 path/revision，无则追加）。
+
+    ``bootstrap._pin_modules`` 读的是这一段，所以按需模式新增的模块必须同时补进来。
+    """
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*-\s*\{)(.*)(\}\s*)$", line)
+        if not m:
+            continue
+        body = m.group(2)
+        name_m = re.search(r"name:\s*([^,}]+)", body)
+        if not name_m or name_m.group(1).strip() != name:
+            continue
+        for key, value in (("path", path), ("revision", revision)):
+            field = re.search(rf"{key}:\s*([^,}}]+)", body)
+            if field:
+                body = body[:field.start(1)] + value + body[field.end(1):]
+            else:
+                body = body.rstrip() + f", {key}: {value}"
+        lines[i] = m.group(1) + body + m.group(3)
+        return _with_newline("\n".join(lines))
+
+    start = None
+    for i, line in enumerate(lines):
+        if re.match(r"^projects:\s*$", line):
+            start = i
+            break
+    if start is None:
+        raise ValueError("west.yml 里没有顶层 projects:")
+    last = None
+    for i in range(start + 1, len(lines)):
+        line = lines[i]
+        if re.match(r"^\s*-\s*\{", line):
+            last = i
+            continue
+        if line and not line[0].isspace() and not line.startswith("#"):
+            break
+    indent = "  "
+    if last is not None:
+        indent = re.match(r"^(\s*)", lines[last]).group(1) or "  "
+        at = last + 1
+    else:
+        at = start + 1
+    lines.insert(at, f"{indent}- {{name: {name}, path: {path}, revision: {revision}}}")
+    return _with_newline("\n".join(lines))
+
+
 def set_west_revision(text: str, sha: str) -> str:
     """替换 ``workspace.yaml#requires.west_revision``（建议值）。"""
     pattern = re.compile(r"^(\s*west_revision:\s*)(\S+)\s*$", re.M)
@@ -702,16 +808,29 @@ def _short(sha: str) -> str:
 
 
 def _build_plan(ref: str, *, refresh: bool, runner, raw_reader,
-                dry_run: bool) -> dict:
-    """解析目标 + 生成本次要写的文件与变更说明（不写盘）。"""
+                dry_run: bool, chips=(), full: bool = False,
+                pinned: bool = False) -> dict:
+    """解析目标 + 生成本次要写的文件与变更说明（不写盘）。
+
+    拉取模式（``scope``，2026-12-16 起**默认全量**，与 Zephyr 教程一致）：
+      - ``full``（默认）：不动 pinned 列表，lock 记 ``channel=learning``，bootstrap 全量拉；
+      - ``chip``（``--chip``）：按芯片收敛 ``pinned_modules``（芯片必需 + 公共最小集）；
+      - ``pinned``（``--pinned``）：现有 pinned 列表原样，只刷 revision（CI / 复现）。
+    """
     mp = manifest_path()
+    chips = [str(c).strip() for c in (chips or []) if str(c).strip()]
+    scope = "chip" if chips else ("pinned" if pinned else "full")
     plan: dict = {
         "ok": False, "dryRun": dry_run, "ref": ref, "sha": "", "tag": "",
         "verified": False, "needAccept": False, "baseline": baseline(),
         "changes": [], "files": [], "modules": {"updated": 0, "dropped": []},
         "closure": "", "sdk": {"packId": "", "sdkVersion": ""},
         "overrides": [], "checkout": "", "prune": [],
+        "scope": scope, "chips": chips,
     }
+    if (chips and (full or pinned)) or (pinned and full):
+        plan["error"] = "全量 / --pinned / 按需芯片只能选一个"
+        return plan
     if not mp.is_file():
         plan["error"] = f"找不到工作区清单：{mp}"
         return plan
@@ -755,6 +874,28 @@ def _build_plan(ref: str, *, refresh: bool, runner, raw_reader,
     pinned = [str(n) for n in snapshot.get("pinned_modules") or [] if str(n).strip()]
     by_name = {str(p.get("name")): p for p in manifest.get("projects") or []
                if isinstance(p, dict)}
+
+    # 按需：芯片 → 模块（确定性映射），并在目标版本的闭包里校验
+    if plan["scope"] == "chip":
+        if not closure:
+            plan["error"] = ("按需模式需要目标版本的 west.yml 来定位模块（当前拿不到）；"
+                             "联网重试，或改用全量模式")
+            return plan
+        names, families, err = chip_modules(chips)
+        if err:
+            plan["error"] = err
+            return plan
+        missing = [n for n in names if n not in closure]
+        if missing:
+            plan["error"] = (f"目标版本没有这些模块：{', '.join(missing)}；"
+                             "换一个版本或改用全量模式")
+            return plan
+        pinned = names
+        new_west = set_pinned_modules(new_west, pinned)
+        plan["changes"].append(
+            f"west.yml: pinned_modules 收敛到 {len(pinned)} 个"
+            f"（{', '.join(chips)} → {families}）")
+
     updates: dict[str, str] = {}
     dropped: list[str] = []
     if closure:
@@ -783,6 +924,15 @@ def _build_plan(ref: str, *, refresh: bool, runner, raw_reader,
     if not closure:
         plan["changes"].append("west.yml: 拿不到目标版本的 west.yml，模块 revision 保持不变"
                                "（lock 记 closure=fallback）")
+    if plan["scope"] == "chip":
+        # 新模块可能原先不在顶层 projects：补一条，bootstrap._pin_modules 才认得
+        for name in pinned:
+            entry = (closure or {}).get(name) or {}
+            new_west = upsert_snapshot_project(
+                new_west, name, str(entry.get("path") or ""), updates.get(name, ""))
+    elif plan["scope"] == "full":
+        plan["changes"].append(
+            "全量模式：pinned 列表不动，lock 记 channel=learning（bootstrap 全量 west update）")
 
     # 本地 fork 覆盖只提示不删：那是工作区自己的决定（如自有板的 HAL）
     for name, entry in by_name.items():
@@ -802,16 +952,21 @@ def _build_plan(ref: str, *, refresh: bool, runner, raw_reader,
         plan["changes"].append("envpacks.json: 该版本没有 SDK 兼容映射，需人工安装 SDK")
 
     modules = []
-    for name in pinned:
-        if name in dropped:
-            continue
-        revision = updates.get(name) or str(by_name.get(name, {}).get("revision") or "")
-        path = (closure or {}).get(name, {}).get("path") or str(
-            by_name.get(name, {}).get("path") or "")
-        modules.append({"name": name, "path": path, "revision": revision})
+    if plan["scope"] != "full":
+        for name in pinned:
+            if name in dropped:
+                continue
+            revision = updates.get(name) or str(by_name.get(name, {}).get("revision") or "")
+            if not HEX40.match(revision):
+                continue
+            path = (closure or {}).get(name, {}).get("path") or str(
+                by_name.get(name, {}).get("path") or "")
+            modules.append({"name": name, "path": path, "revision": revision})
     lock = {
         "schema_version": 1,
-        "channel": "pinned",
+        "channel": "learning" if plan["scope"] == "full" else "pinned",
+        "scope": plan["scope"],
+        "chips": plan["chips"],
         "zephyr": {"commit": sha, "tag": tag or ""},
         "modules": modules,
         "sdk": plan["sdk"],
@@ -851,6 +1006,10 @@ def _render_plan(plan: dict, log=print) -> None:
     log("[kharon] 计划（--dry-run：不写盘、不联网、不 checkout）")
     log(f"  目标      {plan['tag'] or '(commit)'} → {_short(plan['sha'])}")
     log(f"  基线      {base.get('label')} · {_short(base.get('commit') or '')}")
+    scope = plan.get("scope") or "pinned"
+    mode = {"chip": f"按需（{', '.join(plan.get('chips') or [])}）",
+            "full": "全量（learning，默认）"}.get(scope, "pinned 闭包")
+    log(f"  模式      {mode}")
     log(f"  闭包      {plan['closure']} · 模块 {plan['modules']['updated']} 条")
     if plan["sdk"]["sdkVersion"]:
         log(f"  SDK       {plan['sdk']['packId']} / {plan['sdk']['sdkVersion']}")
@@ -872,9 +1031,11 @@ def _render_plan(plan: dict, log=print) -> None:
 
 def use(ref: str, *, dry_run: bool = False, accept_unverified: bool = False,
         prune: bool = False, refresh: bool = False, runner=None,
-        raw_reader=None, as_json: bool = False, log=print) -> int:
+        raw_reader=None, as_json: bool = False, chips=(), full: bool = False,
+        pinned: bool = False, log=print) -> int:
     plan = _build_plan(ref, refresh=refresh, runner=runner,
-                       raw_reader=raw_reader, dry_run=dry_run)
+                       raw_reader=raw_reader, dry_run=dry_run,
+                       chips=chips, full=full, pinned=pinned)
     files = plan.pop("_files", [])
     plan["files"] = [str(p) for p, _t in files]
 
@@ -931,7 +1092,9 @@ def use(ref: str, *, dry_run: bool = False, accept_unverified: bool = False,
             if plan["checkout"].startswith("（"):
                 emit("[kharon] ! 工作区还没有 zephyr/.git：版本已写进清单与 lock，"
                      "下次 bootstrap 会按 lock 拉取")
-            if prune:
+            if prune and plan.get("scope") == "full":
+                emit("  · 全量模式：不清模块目录（--prune 只对 pinned/按需生效）")
+            elif prune:
                 keep = {m["name"] for m in (load_lock().get("modules") or [])}
                 pruned = prune_modules(old_lock, keep, log=emit)
                 for rel in pruned:
@@ -951,7 +1114,8 @@ def use(ref: str, *, dry_run: bool = False, accept_unverified: bool = False,
         return 1
 
     try:
-        bootstrap._write_state(bootstrap.PINNED)
+        bootstrap._write_state(
+            bootstrap.LEARNING if plan.get("scope") == "full" else bootstrap.PINNED)
     except Exception:                                  # noqa: BLE001 - 状态文件不重要
         pass
 
@@ -986,6 +1150,12 @@ def main(argv=None) -> int:
                     help="确认安装作者未实测的版本（面板上是勾选框）")
     sp.add_argument("--prune", action="store_true",
                     help="切换后清掉不在新闭包里的旧模块目录（只动干净的 git 树）")
+    sp.add_argument("--chip", action="append", default=[], metavar="BOARD",
+                    help="按需模式：只拉这块板需要的模块（可重复 / 逗号分隔）")
+    sp.add_argument("--full", action="store_true",
+                    help="全量模式（默认）：lock 记 learning，由 bootstrap 全量 west update")
+    sp.add_argument("--pinned", action="store_true",
+                    help="复现模式：保持现有 pinned 列表，只刷 revision（CI / 回归）")
     sp.add_argument("--refresh", action="store_true", help="解析 tag 前强制刷新版本缓存")
     sp.add_argument("--json", action="store_true", help="机读输出")
 
@@ -997,8 +1167,10 @@ def main(argv=None) -> int:
         else:
             render_versions(info, show_rc=args.rc)
         return 0
+    chips = [c.strip() for raw in args.chip for c in str(raw).split(",") if c.strip()]
     return use(args.ref, dry_run=args.dry_run, accept_unverified=args.accept_unverified,
-               prune=args.prune, refresh=args.refresh, as_json=args.json)
+               prune=args.prune, refresh=args.refresh, as_json=args.json,
+               chips=chips, full=args.full, pinned=args.pinned)
 
 
 if __name__ == "__main__":                             # pragma: no cover
