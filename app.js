@@ -1921,6 +1921,7 @@
   }
 
   function showView(viewKey) {
+    document.body.dataset.view = viewKey;
     Object.keys(viewEls).forEach(function (key) {
       var el = viewEls[key];
       if (!el) {
