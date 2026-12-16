@@ -429,6 +429,8 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
           </Button>
           {plat?.stale ? <span className={s.tags}>缓存过期（刷新列表可联网取 tag）</span> : null}
         </div>
+        {plat?.hint ? <div className={s.sub}>{plat.hint}</div> : null}
+        {platPlan?.hint ? <div className={s.sub}>{platPlan.hint}</div> : null}
         {platPlan ? (
           <div className={s.sub} style={{ whiteSpace: "pre-wrap" }}>
             {`目标 ${platPlan.tag || "(commit)"} ${(platPlan.sha || "").slice(0, 12)}`

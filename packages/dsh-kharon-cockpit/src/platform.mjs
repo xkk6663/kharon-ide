@@ -171,11 +171,12 @@ function runOnce(kernel, args, opts = {}) {
 }
 
 function failure(kind, run, hint) {
+  const json = run.json || {}
   return {
     ok: false,
     code: `${kind}-failed`,
-    message: run.error || (run.json && run.json.error) || `退出码 ${run.code}`,
-    hint,
+    message: run.error || json.error || `退出码 ${run.code}`,
+    hint: json.hint || hint,
     command: MANUAL_COMMAND,
     lines: run.lines,
     lineCount: run.lineCount,
@@ -208,6 +209,7 @@ export async function versions(kernel, opts = {}) {
     tags: data.tags,
     stale: Boolean(data.stale),
     cache: data.cache || '',
+    hint: data.hint || '',
     command: `kharon platform versions${opts.refresh ? ' --refresh' : ''}`,
   }
 }
@@ -231,6 +233,7 @@ export async function preview(kernel, ref, opts = {}) {
     ok: plan.ok !== false && Boolean(plan.sha),
     at: new Date().toISOString(),
     plan,
+    hint: plan.hint || '',
     lines: run.lines,
     lineCount: run.lineCount,
     command: `kharon platform use ${ref} --dry-run`,

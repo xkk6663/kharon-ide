@@ -157,6 +157,50 @@ def _fix(py: str) -> str:
     return f"{py} -m kharon.bootstrap"
 
 
+#: 代理环境变量（Python urllib 与 curl 都认，大小写习惯不同，全部看一遍）
+PROXY_ENV_KEYS = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
+                  "ALL_PROXY", "all_proxy")
+PROXY_EXAMPLE = "http://127.0.0.1:7890"
+
+
+def proxy_state() -> dict:
+    """当前进程看到的代理配置：环境变量 + git 全局 ``http.proxy``。
+
+    只读查询（git config 本地执行，不联网），用于失败时给一句可执行的提示。
+    """
+    env = [(key, os.environ[key]) for key in PROXY_ENV_KEYS if os.environ.get(key)]
+    git_proxy = ""
+    rc, out = _run(["git", "config", "--global", "--get", "http.proxy"], timeout=10)
+    if rc == 0:
+        lines = [line.strip() for line in out.splitlines() if line.strip()]
+        git_proxy = lines[0] if lines else ""
+    return {"env": env, "git": git_proxy, "active": bool(env or git_proxy)}
+
+
+def proxy_hint() -> str:
+    """网络失败时的一句话：要不要代理、怎么设、设了还失败查什么。
+
+    不猜"你必须挂代理"：只说明当前有没有检测到，以及直连失败时的下一步。
+    """
+    state = proxy_state()
+    if state["env"]:
+        shown = "、".join(f"{key}={value}" for key, value in state["env"])
+        return (f"检测到代理环境变量（{shown}）：仍失败就确认代理进程在跑、端口没变，"
+                "且 github.com / cdn.khronos.org 没被 NO_PROXY 排除；"
+                "git 若单独报错，再补 `git config --global http.proxy <url>`")
+    if state["git"]:
+        # 关键区别：git 的 http.proxy 只作用于 git，Python 下载（urllib）不会读它
+        return (f"只检测到 git 代理（http.proxy={state['git']}），Python 下载不会用它；"
+                f"请同时设 `HTTPS_PROXY={state['git']}`（PowerShell："
+                f"`$env:HTTPS_PROXY='{state['git']}'`）后重试；"
+                "已下好的模块/环境包不会重复下载")
+    return ("当前没检测到代理。直连 GitHub / Zephyr SDK 超时或 TLS 报错时，"
+            f"先设 `HTTPS_PROXY={PROXY_EXAMPLE}`（PowerShell："
+            f"`$env:HTTPS_PROXY='{PROXY_EXAMPLE}'`），"
+            f"git 另配 `git config --global http.proxy {PROXY_EXAMPLE}`，再重试；"
+            "已下好的模块/环境包不会重复下载")
+
+
 def _pinned_modules(manifest: dict) -> list[str]:
     zephyr = manifest.get("zephyr") or {}
     names = zephyr.get("pinned_modules") or list(PINNED_FALLBACK)
@@ -891,7 +935,7 @@ def _install_tool(pack_id: str, tool: dict, log=print) -> dict:
     if not ok:
         return {**base_row, "status": "失败", "error": f"下载失败：{err}",
                 "fix": (f"重试 kharon bootstrap --env；或手动下载 {url} "
-                        f"放到 {_posix(root.parent)}")}
+                        f"放到 {_posix(root.parent)}。{proxy_hint()}")}
 
     want = str(tool.get("sha256") or "").strip().lower()
     warnings: list[str] = []
@@ -1093,6 +1137,7 @@ def install_env(mode: str = "all", dry_run: bool = False,
         total = sum(int(t.get("sizeHintMB") or 0) for t in tools)
         print(f"[kharon] 环境包 {pack_id} → {_posix(_env_root())}"
               f"（{len(tools)} 个工具，全量约 {total} MB）")
+        print(f"[kharon] 网络：{proxy_hint()}")
 
     for tool in tools:
         tid = str(tool["id"])

@@ -304,6 +304,8 @@ export interface PlatformPlan {
   files?: string[];
   modules?: { updated?: number; dropped?: string[] };
   sdk?: { packId?: string; sdkVersion?: string };
+  /** 网络失败时的排查提示（代理 / git http.proxy），由内核给。 */
+  hint?: string;
 }
 
 export interface PlatformPreviewResponse {

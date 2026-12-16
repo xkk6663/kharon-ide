@@ -25,7 +25,8 @@ const VERSIONS_JSON = JSON.stringify({
     { tag: 'v4.5.0', sha: SHA, rc: false, lts: false, verified: false },
     { tag: 'v4.5.0-rc1', sha: '2'.repeat(40), rc: true, lts: false, verified: false },
   ],
-  stale: false,
+  stale: true,
+  hint: 'NET-HINT',
 })
 const PLAN_JSON = JSON.stringify({
   ok: true,
@@ -117,6 +118,7 @@ test('versions 默认只读缓存（--offline），refresh 才联网', async () 
   assert.equal(body.ok, true)
   assert.equal(body.tags.length, 2)
   assert.equal(body.verified.commit, 'a'.repeat(40))
+  assert.equal(body.hint, 'NET-HINT')
 
   const call = spawnImpl.calls.at(-1)
   assert.deepEqual(call.args.slice(3), ['platform', 'versions', '--json', '--offline'])

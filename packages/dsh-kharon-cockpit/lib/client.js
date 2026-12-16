@@ -4570,8 +4570,10 @@ function KharonSettings(_props) {
                 ),
                 plat?.stale ? /* @__PURE__ */ jsx(Badge, { tone: "warn", children: "\u7F13\u5B58\u8FC7\u671F" }) : null
               ] }),
-              /* @__PURE__ */ jsx("div", { className: "ks-fact-sub", children: plat?.stale ? "\u53EA\u6709\u672C\u5730\u7F13\u5B58\uFF1A\u70B9\u300C\u5237\u65B0\u5217\u8868\u300D\u8054\u7F51\u53D6\u5B98\u65B9 tag\uFF08RC \u5DF2\u6298\u53E0\uFF0CLTS \u6709\u6807\u8BB0\uFF09" : `\u5B98\u65B9 tag ${platTags.length} \u4E2A \xB7 \u9996\u9879\u662F\u4F5C\u8005\u5B9E\u6D4B\u57FA\u7EBF\uFF1B\u9ED8\u8BA4\u5168\u91CF\uFF08\u8DDF Zephyr \u6559\u7A0B\u4E00\u81F4\uFF09\uFF0C\u6309\u9700\u53EA\u62C9\u8BE5\u82AF\u7247\u5FC5\u9700\u6A21\u5757` })
+              /* @__PURE__ */ jsx("div", { className: "ks-fact-sub", children: plat?.stale ? "\u53EA\u6709\u672C\u5730\u7F13\u5B58\uFF1A\u70B9\u300C\u5237\u65B0\u5217\u8868\u300D\u8054\u7F51\u53D6\u5B98\u65B9 tag\uFF08RC \u5DF2\u6298\u53E0\uFF0CLTS \u6709\u6807\u8BB0\uFF09" : `\u5B98\u65B9 tag ${platTags.length} \u4E2A \xB7 \u9996\u9879\u662F\u4F5C\u8005\u5B9E\u6D4B\u57FA\u7EBF\uFF1B\u9ED8\u8BA4\u5168\u91CF\uFF08\u8DDF Zephyr \u6559\u7A0B\u4E00\u81F4\uFF09\uFF0C\u6309\u9700\u53EA\u62C9\u8BE5\u82AF\u7247\u5FC5\u9700\u6A21\u5757` }),
+              plat?.hint ? /* @__PURE__ */ jsx("div", { className: "ks-fact-sub", children: plat.hint }) : null
             ] }),
+            platPlan?.hint ? /* @__PURE__ */ jsx("div", { className: "ks-fact-sub", style: { marginTop: 6 }, children: platPlan.hint }) : null,
             platPlan ? /* @__PURE__ */ jsxs("div", { className: "ks-audit", style: { marginTop: 10, maxHeight: 220 }, children: [
               /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `\u76EE\u6807 ${platPlan.tag || "(commit)"} ${String(platPlan.sha || "").slice(0, 12)} \xB7 ${platPlan.verified ? "\u4F5C\u8005\u5B9E\u6D4B" : "\u4F5C\u8005\u672A\u5B9E\u6D4B"} \xB7 ${platPlan.scope === "full" ? "\u5168\u91CF" : `\u6309\u9700 ${(platPlan.chips || []).join(", ") || "\uFF08\u672A\u9009\u82AF\u7247\uFF09"}`} \xB7 \u95ED\u5305 ${platPlan.closure || "\u2014"} \xB7 \u6A21\u5757 ${platPlan.modules?.updated ?? 0} \u6761` }),
               platChanges.map((line, index) => /* @__PURE__ */ jsx("div", { className: "ks-audit-line", children: `- ${line}` }, `${index}-${line}`)),

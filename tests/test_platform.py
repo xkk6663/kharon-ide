@@ -129,6 +129,15 @@ def test_versions_offline_never_calls_network(ws) -> None:
     info = platform.versions(offline=True, runner=boom)
     assert info["tags"] == []
     assert info["stale"] is True
+    assert info["hint"]                      # 空缓存时给网络/代理排查提示
+
+
+def test_unresolved_tag_gets_proxy_hint(ws, monkeypatch) -> None:
+    monkeypatch.setattr(platform.bootstrap, "proxy_hint", lambda: "NET-HINT")
+    plan = platform._build_plan("v9.9.9", refresh=False, runner=None,
+                                raw_reader=None, dry_run=True)
+    assert "无法解析" in plan["error"]
+    assert plan["hint"] == "NET-HINT"
 
 
 def test_range_and_sdk_lookup(ws) -> None:

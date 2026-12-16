@@ -202,6 +202,8 @@ interface PlatformVersions {
   tags?: PlatformTag[]
   stale?: boolean
   cache?: string
+  /** 网络失败时的排查提示（代理 / git http.proxy），由内核给。 */
+  hint?: string
 }
 
 interface PlatformPlan {
@@ -221,6 +223,7 @@ interface PlatformPlan {
   sdk?: { packId?: string, sdkVersion?: string }
   overrides?: Array<{ name: string, local: string, upstream: string }>
   checkout?: string
+  hint?: string
 }
 
 interface PlatformBody {
@@ -1477,7 +1480,12 @@ export function KharonSettings(_props: KharonSettingsProps) {
                 ? '只有本地缓存：点「刷新列表」联网取官方 tag（RC 已折叠，LTS 有标记）'
                 : `官方 tag ${platTags.length} 个 · 首项是作者实测基线；默认全量（跟 Zephyr 教程一致），按需只拉该芯片必需模块`}
             </div>
+            {plat?.hint ? <div className="ks-fact-sub">{plat.hint}</div> : null}
           </div>
+
+          {platPlan?.hint ? (
+            <div className="ks-fact-sub" style={{ marginTop: 6 }}>{platPlan.hint}</div>
+          ) : null}
 
           {platPlan ? (
             <div className="ks-audit" style={{ marginTop: 10, maxHeight: 220 }}>

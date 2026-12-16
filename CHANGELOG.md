@@ -36,6 +36,9 @@
   预览 / 切版），后端新增 `GET /api/platform/versions`、`GET /api/platform/preview`、
   `POST /api/platform/use`（必须 `confirm:true`），按**当前活动工作区**起 `kharon platform`
   子进程；与 DSH 插件共用同一套 CLI，不复制逻辑。
+- 网络失败可诊断：下载 / `git ls-remote` / `git fetch` 失败会带一句代理提示
+  （检测 `HTTPS_PROXY` 等环境变量与 `git http.proxy`；没检测到就给可直接复制的设置步骤），
+  `bootstrap --env --dry-run` 先打印网络提示；面板与 Web 端同步展示。
 
 ---
 

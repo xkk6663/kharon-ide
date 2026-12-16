@@ -82,3 +82,32 @@ def test_state_round_trip(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(bootstrap, "STATE", state)
     bootstrap._write_state(bootstrap.PINNED)
     assert bootstrap._state()["channel"] == bootstrap.PINNED
+
+
+def test_proxy_hint_detects_env(monkeypatch) -> None:
+    for key in bootstrap.PROXY_ENV_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
+    monkeypatch.setattr(bootstrap, "_run", lambda *a, **k: (1, ""))
+    hint = bootstrap.proxy_hint()
+    assert "检测到代理环境变量" in hint and "7890" in hint
+
+
+def test_proxy_hint_git_only_warns_python(monkeypatch) -> None:
+    for key in bootstrap.PROXY_ENV_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(bootstrap, "_run",
+                        lambda *a, **k: (0, "http://127.0.0.1:7890\n"))
+    hint = bootstrap.proxy_hint()
+    assert "只检测到 git 代理" in hint
+    assert "Python 下载不会用它" in hint
+
+
+def test_proxy_hint_without_proxy_gives_steps(monkeypatch) -> None:
+    for key in bootstrap.PROXY_ENV_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(bootstrap, "_run", lambda *a, **k: (1, ""))
+    hint = bootstrap.proxy_hint()
+    assert "没检测到代理" in hint
+    assert "HTTPS_PROXY" in hint
+    assert "git config --global http.proxy" in hint

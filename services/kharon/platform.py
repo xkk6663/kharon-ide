@@ -405,8 +405,12 @@ def versions(refresh: bool = False, runner=None, offline: bool = False) -> dict:
     entries = [{**t, "verified": bool(base["commit"]) and t.get("sha") == base["commit"]}
                for t in tags]
     entries.sort(key=_sort_key, reverse=True)
-    return {"verified": base, "tags": entries, "stale": stale,
+    info = {"verified": base, "tags": entries, "stale": stale,
             "cache": str(cache_path())}
+    if stale:
+        # 过期 = 没缓存 / 缓存超 24h / ls-remote 失败；三种都值得给一句网络排查
+        info["hint"] = bootstrap.proxy_hint()
+    return info
 
 
 def render_versions(info: dict, show_rc: bool = False) -> None:
@@ -769,6 +773,7 @@ def checkout(sha: str, *, log=print) -> tuple[int, str]:
     rc, out = bootstrap._git(zb, "fetch", "--tags", "origin", timeout=900)
     if rc != 0:
         log(f"[kharon] ! git fetch 失败（用本地已有对象继续）：{out.strip().splitlines()[-1:]}")
+        log(f"[kharon]   网络提示：{bootstrap.proxy_hint()}")
     rc, out = bootstrap._git(zb, "checkout", sha, timeout=600)
     return rc, out
 
@@ -846,6 +851,7 @@ def _build_plan(ref: str, *, refresh: bool, runner, raw_reader,
     if not sha:
         plan["error"] = (f"无法解析 {ref!r}：离线且本地没有该 tag。"
                          "联网后重试，或直接用 40 位 commit")
+        plan["hint"] = bootstrap.proxy_hint()
         plan["ok"] = True                          # dry-run 仍算“计划成功，但需联网”
         return plan
 
@@ -1045,6 +1051,8 @@ def use(ref: str, *, dry_run: bool = False, accept_unverified: bool = False,
         else:
             log(f"[kharon] ! {plan.get('error') or '目标版本未解析'}")
             log("[kharon]   --dry-run 不联网；联网跑一次 `kharon platform versions --refresh` 后重试")
+            if plan.get("hint"):
+                log(f"[kharon]   网络提示：{plan['hint']}")
         return 0 if plan["ok"] else 1
     if plan.get("error"):
         if as_json:
@@ -1088,7 +1096,9 @@ def use(ref: str, *, dry_run: bool = False, accept_unverified: bool = False,
             if rc != 0:
                 _restore(before)
                 raise RuntimeError(
-                    f"checkout 失败，清单已回滚：{(out or '').strip().splitlines()[-1:] or ''}")
+                    "checkout 失败，清单已回滚："
+                    f"{(out or '').strip().splitlines()[-1:] or ''}。"
+                    f"网络提示：{bootstrap.proxy_hint()}")
             if plan["checkout"].startswith("（"):
                 emit("[kharon] ! 工作区还没有 zephyr/.git：版本已写进清单与 lock，"
                      "下次 bootstrap 会按 lock 拉取")
