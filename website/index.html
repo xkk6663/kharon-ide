@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kharon · 把嵌入式开发收进一条闭环</title>
+  <meta name="description" content="Kharon 是一个插件，让 agent 接管任意芯片的嵌入式开发。Web 驾驶舱、DSH 右栏、CLI 与 13 个 MCP 工具共享同一个内核、同一轮 run 与同一份判据。">
+  <meta name="theme-color" content="#0A0B1A">
+  <meta name="color-scheme" content="dark light">
+  <link rel="canonical" href="https://xkk6663.github.io/kharon-ide/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Kharon · 把嵌入式开发收进一条闭环">
+  <meta property="og:description" content="一个插件，让 agent 接管任意芯片的嵌入式开发。编译、烧录、串口、调试与判据，共用同一份事实。">
+  <meta property="og:url" content="https://xkk6663.github.io/kharon-ide/">
+  <meta property="og:image" content="https://xkk6663.github.io/kharon-ide/assets/shots/web/cockpit-run.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('kharon-theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+        }
+      } catch (error) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <noscript><style>.reveal{opacity:1!important;transform:none!important}.plugin-shot:not(:first-child){display:none}</style></noscript>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- Inline Lucide-style icon sprite: no icon CDN, no icon font, no emoji. -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/></symbol>
+    <symbol id="i-quote" viewBox="0 0 24 24"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></symbol>
+    <symbol id="i-folder-search" viewBox="0 0 24 24"><path d="M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v1.5"/><path d="m21 21-1.9-1.9"/><circle cx="17" cy="17" r="3"/></symbol>
+    <symbol id="i-workflow" viewBox="0 0 24 24"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></symbol>
+    <symbol id="i-audio-lines" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+    <symbol id="i-bug" viewBox="0 0 24 24"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></symbol>
+    <symbol id="i-pie-chart" viewBox="0 0 24 24"><path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/></symbol>
+    <symbol id="i-list-tree" viewBox="0 0 24 24"><path d="M21 12h-8"/><path d="M21 6H8"/><path d="M21 18h-8"/><path d="M3 6v4c0 1.1.9 2 2 2h3"/><path d="M3 10v6c0 1.1.9 2 2 2h3"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+    <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+    <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-git-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></symbol>
+    <symbol id="i-move-horizontal" viewBox="0 0 24 24"><path d="m18 8 4 4-4 4"/><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4"/><path d="M12 14v-4"/><circle cx="12" cy="14" r="8"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
+  </svg>
+
+  <div class="cosmos" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+  </div>
+  <div class="scroll-progress" aria-hidden="true"><span id="scrollBar"></span></div>
+
+  <header class="site-header" id="siteHeader">
+    <nav class="nav container" aria-label="主导航">
+      <a class="brand" href="#home" aria-label="Kharon 首页">
+        <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+          <defs>
+            <linearGradient id="brandGradNav" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7C3AED"/><stop offset=".55" stop-color="#C084FC"/><stop offset="1" stop-color="#F472B6"/>
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="34" height="34" rx="11" fill="url(#brandGradNav)"/>
+          <path d="M12 10v16M12 18.4l8.4-8.4M14.8 16.2l6.8 9.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="26" cy="11" r="2.2" fill="#fff" opacity=".92"/>
+        </svg>
+        <span class="brand-text">KHARON<small>EMBEDDED OPS</small></span>
+      </a>
+
+      <ul class="nav-links" id="navLinks" role="list">
+        <li><a href="#home" data-nav="home" class="is-active" aria-current="true">首页</a></li>
+        <li><a href="#dsh" data-nav="dsh">DSH 插件</a></li>
+        <li><a href="#tutorials" data-nav="tutorials">教程</a></li>
+        <li><a href="#zephyr" data-nav="zephyr">Zephyr 专区</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button class="icon-btn theme-toggle" type="button" aria-label="切换到亮色模式" aria-pressed="false" data-theme-toggle>
+          <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+          <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+        </button>
+        <a class="btn btn-ghost repo-btn" href="https://github.com/xkk6663/kharon-ide" target="_blank" rel="noopener noreferrer" aria-label="前往 GitHub 仓库 xkk6663 kharon-ide">
+          <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
+          <span class="btn-text">GitHub 仓库</span>
+        </a>
+        <a class="btn btn-primary download-btn" href="#download">
+          <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+          <span>下载</span>
+        </a>
+        <button class="icon-btn menu-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="mobilePanel">
+          <svg class="icon icon-menu" aria-hidden="true"><use href="#i-menu"></use></svg>
+          <svg class="icon icon-close" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+
+      <div class="mobile-panel" id="mobilePanel" aria-hidden="true">
+        <ul class="mobile-links" role="list">
+          <li><a href="#home" data-nav="home">首页</a></li>
+          <li><a href="#dsh" data-nav="dsh">DSH 插件</a></li>
+          <li><a href="#tutorials" data-nav="tutorials">教程</a></li>
+          <li><a href="#zephyr" data-nav="zephyr">Zephyr 专区</a></li>
+        </ul>
+        <div class="mobile-actions">
+          <a class="btn btn-glass" href="https://github.com/xkk6663/kharon-ide" target="_blank" rel="noopener noreferrer">
+            <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
+            <span>GitHub 仓库</span>
+          </a>
+          <a class="btn btn-primary" href="#download">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+            <span>下载 Kharon</span>
+          </a>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 首页 / Hero -->
+    <section class="hero" id="home" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow hero-eyebrow"><span class="pulse-dot" aria-hidden="true"></span>v1.2.0 · DSH 插件与 Zephyr 驾驶舱</p>
+          <h1 id="hero-title">把嵌入式开发，<br><span class="grad-text">收进一条闭环。</span></h1>
+          <p class="hero-lede">一个插件，让 agent 接管任意芯片的嵌入式开发。发现工程、编译、烧录、串口、调试与判据共用同一份事实，你在驾驶舱里看到的，正是 agent 正在做的。</p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="#download">
+              <span>开始使用</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+            </a>
+            <a class="btn btn-glass btn-lg" href="#tutorials">
+              <svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg>
+              <span>查看上手教程</span>
+            </a>
+          </div>
+          <ul class="hero-trust" role="list">
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>MIT 开源</li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>本机 loopback 运行</li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Win11 实机验收</li>
+          </ul>
+        </div>
+
+        <div class="hero-visual" data-tilt-stage>
+          <div class="hero-halo" aria-hidden="true"></div>
+          <div class="mockup-float">
+            <div class="mockup-tilt" data-tilt>
+              <div class="browser-frame">
+                <div class="browser-bar">
+                  <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="browser-url">
+                    <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+                    127.0.0.1:8333 · Web 驾驶舱
+                  </span>
+                  <span class="browser-live"><i aria-hidden="true"></i>LIVE</span>
+                </div>
+                <div class="browser-screen">
+                  <img src="assets/shots/web/cockpit-run.png" width="1648" height="1104" alt="Kharon Web 驾驶舱实机截图：左侧工程轨道，中间一轮 run 的步骤与证据，右侧 RAM 和 ROM 用量旭日图" fetchpriority="high" decoding="async">
+                </div>
+              </div>
+              <div class="float-chip chip-run">
+                <span class="dot dot-green" aria-hidden="true"></span>
+                <span><strong>run r-9ff44ad2</strong><small>ok · 21.87s · 六步全绿</small></span>
+              </div>
+              <div class="float-chip chip-com">
+                <span class="dot dot-cyan" aria-hidden="true"></span>
+                <span><strong>COM10 @ 115200</strong><small>live · 心跳逐行到达</small></span>
+              </div>
+              <div class="float-chip chip-dts">
+                <span class="dot dot-violet" aria-hidden="true"></span>
+                <span><strong>92 个设备树节点</strong><small>带 dtsi 来源行</small></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <dl class="hero-stats reveal" aria-label="Kharon 关键事实">
+          <div class="stat"><dt>芯片开箱示例</dt><dd><span class="stat-num">05</span><span class="stat-unit">颗</span></dd><p>同一份代码，换芯片照跑</p></div>
+          <div class="stat"><dt>MCP 意图级工具</dt><dd><span class="stat-num">13</span><span class="stat-unit">个</span></dd><p>agent 与面板共享同一内核</p></div>
+          <div class="stat"><dt>闭环步骤</dt><dd><span class="stat-num">06</span><span class="stat-unit">步</span></dd><p>每步一个判据，结论看 verdict</p></div>
+          <div class="stat"><dt>教程与实测记录</dt><dd><span class="stat-num">119</span><span class="stat-unit">篇</span></dd><p>带图、带命令、带实板验收</p></div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Web 驾驶舱 -->
+    <section class="section" id="cockpit" aria-labelledby="cockpit-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="eyebrow">WEB 驾驶舱 · 主要功能</p>
+          <h2 id="cockpit-title">一处看清，<br><span class="grad-text">一条命令跑完六步。</span></h2>
+          <p>浏览器打开 127.0.0.1:8333，和 DSH 右栏、CLI、agent 读同一份 run 与同一份证据。不是演示动画，是正在发生的构建与硬件事实。</p>
+        </header>
+
+        <ul class="feature-grid" role="list">
+          <li class="reveal" style="--d:0ms">
+            <article class="feature-card tone-violet">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder-search"></use></svg></span>
+              <h3>工程自动发现</h3>
+              <p>递归识别 <code>applications/**</code> 与产品清单。工程、芯片、架构、构建状态与每步阻断原因，一屏看清。</p>
+              <span class="feature-tag">只读发现 · 不扫盘</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:70ms">
+            <article class="feature-card tone-pink">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-workflow"></use></svg></span>
+              <h3>六步闭环</h3>
+              <p>工具链探活、编译、用量报告、烧录、断到 main、串口闭环，一条 run 连续执行，阶段轨与证据轨实时滚动。</p>
+              <span class="feature-tag">verdict 判定</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:140ms">
+            <article class="feature-card tone-cyan">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-audio-lines"></use></svg></span>
+              <h3>串口工作台</h3>
+              <p>行、字节、终端、波形四视图。HEX 收发、编码与帧协议、搜索导出，监视会话断线自动重连。</p>
+              <span class="feature-tag">live COM10</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:0ms">
+            <article class="feature-card tone-cyan">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-bug"></use></svg></span>
+              <h3>源码级调试</h3>
+              <p>断点、单步、调用栈、变量、寄存器、实时内存、反汇编与 Zephyr 线程表，在浏览器里完成一次会话。</p>
+              <span class="feature-tag">GDB · 交互会话</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:70ms">
+            <article class="feature-card tone-violet">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-network"></use></svg></span>
+              <h3>设备树与 Kconfig</h3>
+              <p>读本次构建真用的那份 <code>zephyr.dts</code> 与 <code>.config</code>，92 个节点标出 dtsi 来源文件与行号。</p>
+              <span class="feature-tag">构建事实</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:140ms">
+            <article class="feature-card tone-pink">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-pie-chart"></use></svg></span>
+              <h3>用量与内存</h3>
+              <p>解析 <code>zephyr.map</code>，按分区与符号展开 RAM/ROM。旭日图、分区条与符号明细一起看。</p>
+              <span class="feature-tag">size_report</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:0ms">
+            <article class="feature-card tone-pink">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-list-tree"></use></svg></span>
+              <h3>Modbus 主站</h3>
+              <p>点表来自工程配置，支持单次读写、批量读回与诊断。写操作二次确认，没有连上从机时值显示为空。</p>
+              <span class="feature-tag">点表 · 轮询</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:70ms">
+            <article class="feature-card tone-violet">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-cpu"></use></svg></span>
+              <h3>芯片接入</h3>
+              <p>输入型号，解析候选板并标出已适配项。一键补模块、装 SDK、写适配包，再跑一次构建断言。</p>
+              <span class="feature-tag">chip onboard</span>
+            </article>
+          </li>
+          <li class="reveal" style="--d:140ms">
+            <article class="feature-card tone-cyan">
+              <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+              <h3>工作区与版本</h3>
+              <p>登记、切换、打包、拉取多个工作区；Zephyr 版本可选，全量或按芯片拉取，选择写进同一份锁。</p>
+              <span class="feature-tag">platform.lock</span>
+            </article>
+          </li>
+        </ul>
+
+        <div class="principles reveal" aria-label="设计不变量">
+          <span><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>内核不认识芯片</span>
+          <span><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>命令是能力，界面是视图</span>
+          <span><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>平台版本只钉一处</span>
+          <span><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>产物与机器状态不入库</span>
+        </div>
+
+        <div class="shots-block">
+          <div class="shots-head reveal">
+            <div>
+              <p class="eyebrow">实机画面</p>
+              <h3>不是渲染稿，是浏览器里的真实界面。</h3>
+            </div>
+            <p class="shots-note">全部来自仓库 <code>assets/</code> 与 <code>docs/tutorials/assets/</code> 的实机截图。</p>
+          </div>
+          <div class="shots-grid">
+            <figure class="shot-card shot-lead reveal">
+              <div class="shot-frame">
+                <div class="shot-bar"><span>F411 DAC-ADC 全闭环</span><span class="mono">19.69 s · ok</span></div>
+                <div class="shot-img"><img src="assets/shots/web/closed-loop.png" width="1280" height="960" alt="Web 驾驶舱全闭环实机截图：六步全绿，verdict ok，右侧为阶段账本与串口判据" loading="lazy" decoding="async"></div>
+              </div>
+              <figcaption><strong>六步闭环 · 每步一个判据</strong><span>工具链探活 → 编译 → 用量报告 → 烧录 → 断到 main → 串口判据，结果以 verdict 为准。</span></figcaption>
+            </figure>
+            <figure class="shot-card reveal" style="--d:90ms">
+              <div class="shot-frame">
+                <div class="shot-bar"><span>F411 DAC-ADC · 串口与调试同屏</span><span class="mono">COM10 @ 115200</span></div>
+                <div class="shot-img"><img src="assets/shots/web/serial-waveform.png" width="1280" height="960" alt="Web 驾驶舱串口与调试同屏实机截图：实时日志滚动，调试面板停在 main，可继续运行" loading="lazy" decoding="async"></div>
+              </div>
+              <figcaption><strong>串口与调试 · 一份活动会话</strong><span>真实心跳逐行到达，调试区同屏查看调用栈、变量与寄存器。</span></figcaption>
+            </figure>
+            <figure class="shot-card reveal" style="--d:180ms">
+              <div class="shot-frame">
+                <div class="shot-bar"><span>设备树 · 本次构建的 zephyr.dts</span><span class="mono">带 dtsi 来源行</span></div>
+                <div class="shot-img"><img src="assets/shots/web/devicetree.png" width="1080" height="720" alt="Web 驾驶舱设备树实机截图：节点逐行列出，右侧标出 dtsi 来源文件与行号" loading="lazy" decoding="async"></div>
+              </div>
+              <figcaption><strong>设备树 · 每个节点都可追溯</strong><span>读的是本次构建产物，节点属性旁直接标出来源。</span></figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DSH 插件 -->
+    <section class="section section-tight" id="dsh" aria-labelledby="dsh-title">
+      <div class="container">
+        <div class="dsh-panel glass-panel reveal">
+          <div class="dsh-copy">
+            <p class="eyebrow">DSH 插件 · dsh-kharon-cockpit v1.2.0</p>
+            <h2 id="dsh-title">在 DSH 的右栏，<br><span class="grad-text">开一把 Zephyr 驾驶舱。</span></h2>
+            <p class="dsh-lede">它是一块 DSH 原生右栏插件：agent 在会话里调用 13 个 MCP 工具，你在右侧看见同一个 run、同一份证据，点得动，也看得清。</p>
+
+            <ul class="dsh-points" role="list">
+              <li>
+                <span class="point-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg></span>
+                <div><strong>原生 React 面板</strong><p>工程、运行、串口、调试、Modbus、设备树六个页签，颜色跟随 DSH 主题，不是内嵌网页也不是 iframe。</p></div>
+              </li>
+              <li>
+                <span class="point-icon tone-pink"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg></span>
+                <div><strong>agent 与面板同源</strong><p>13 个意图级工具桥接给 DSH，共享同一个 Kharon cockpit。agent 起的 run 面板自动认领，人点的操作也会留审计。</p></div>
+              </li>
+              <li>
+                <span class="point-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-gauge"></use></svg></span>
+                <div><strong>内核按需托管</strong><p>探活失败才自动拉起内核，空闲 1800 秒回收，只连 loopback。环境准备先给只读计划，下载前弹确认卡。</p></div>
+              </li>
+              <li>
+                <span class="point-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+                <div><strong>工作区随手切</strong><p>设置页登记、切换、导入示例或拉入 zip 包，也能在新端口打开；不重写 DSH，只改本机工作区指针。</p></div>
+              </li>
+            </ul>
+
+            <div class="install-bar">
+              <span class="install-label">一条命令安装</span>
+              <div class="code-row">
+                <code><span class="prompt" aria-hidden="true">$</span> dsh plugin --profile web add dsh-kharon-cockpit@^1.2.0</code>
+                <button class="copy-btn" type="button" data-copy="dsh plugin --profile web add dsh-kharon-cockpit@^1.2.0" aria-label="复制安装命令">
+                  <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"></use></svg>
+                  <span class="copy-label">复制</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="dsh-links">
+              <a class="text-link" href="https://www.npmjs.com/package/dsh-kharon-cockpit" target="_blank" rel="noopener noreferrer">npm 包<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
+              <a class="text-link" href="https://github.com/xkk6663/kharon-ide/tree/main/packages/dsh-kharon-cockpit" target="_blank" rel="noopener noreferrer">插件文档<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
+            </div>
+          </div>
+
+          <div class="dsh-demo">
+            <div class="plugin-tabs" role="tablist" aria-label="DSH 插件实机画面">
+              <button class="plugin-tab is-active" type="button" role="tab" id="tab-run" aria-selected="true" aria-controls="pluginPanel" data-plugin-tab="run">闭环运行</button>
+              <button class="plugin-tab" type="button" role="tab" id="tab-project" aria-selected="false" aria-controls="pluginPanel" tabindex="-1" data-plugin-tab="project">工程发现</button>
+              <button class="plugin-tab" type="button" role="tab" id="tab-onboard" aria-selected="false" aria-controls="pluginPanel" tabindex="-1" data-plugin-tab="onboard">芯片接入</button>
+              <button class="plugin-tab" type="button" role="tab" id="tab-workspace" aria-selected="false" aria-controls="pluginPanel" tabindex="-1" data-plugin-tab="workspace">工作区树</button>
+            </div>
+            <div class="plugin-window" id="pluginPanel" role="tabpanel" aria-labelledby="tab-run">
+              <div class="plugin-window-bar">
+                <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>DSH 桌面版 · 右栏 Kharon</span>
+                <span class="plugin-window-tag">原生面板</span>
+              </div>
+              <div class="plugin-stage">
+                <img class="plugin-shot is-active" data-plugin-shot="run" src="assets/shots/plugin/run.png" width="720" height="929" alt="DSH 右栏 Kharon 面板实机截图：f411_breath 六步全绿，run 耗时 21.87 秒" loading="lazy" decoding="async">
+                <img class="plugin-shot" data-plugin-shot="project" src="assets/shots/plugin/project.png" width="2615" height="3119" alt="DSH 右栏工程发现页实机截图：自动列出工作区工程、芯片架构、构建状态与步骤可用性" loading="lazy" decoding="async" aria-hidden="true">
+                <img class="plugin-shot" data-plugin-shot="onboard" src="assets/shots/plugin/chip-onboard.png" width="1517" height="1413" alt="DSH 右栏芯片接入页实机截图：输入 esp32s3 解析出候选板，标记已适配并支持一键接入" loading="lazy" decoding="async" aria-hidden="true">
+                <img class="plugin-shot" data-plugin-shot="workspace" src="assets/shots/plugin/workspace.png" width="1514" height="1410" alt="DSH 右栏工作区树实机截图：厂商、系列、型号、项目，以及 west 依赖与工具链状态" loading="lazy" decoding="async" aria-hidden="true">
+              </div>
+              <div class="plugin-caption" data-plugin-caption>六步闭环在右栏跑完：run r-9ff44ad2 · ok · 21.87s，串口心跳命中 close_on。</div>
+            </div>
+          </div>
+
+          <div class="permission-grid" role="list" aria-label="写级与审批">
+            <div class="permission-item" role="listitem"><span class="level-badge">L0</span><div><strong>只读直通</strong><span>状态、工程、计划、日志，直接读取</span></div></div>
+            <div class="permission-item" role="listitem"><span class="level-badge">L1</span><div><strong>进程级</strong><span>编译与取消，不触碰硬件</span></div></div>
+            <div class="permission-item" role="listitem"><span class="level-badge">L2</span><div><strong>动硬件先弹卡</strong><span>烧录、调试、串口写，平台原生审批</span></div></div>
+            <div class="permission-item" role="listitem"><span class="level-badge">L3</span><div><strong>写工作区再确认</strong><span>接入芯片、装工具，再弹一次</span></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 教程 -->
+    <section class="section" id="tutorials" aria-labelledby="tutorials-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="eyebrow">教程 · 从第一行代码到实机闭环</p>
+          <h2 id="tutorials-title">两条上手路线，<br><span class="grad-text">每一步都有判据。</span></h2>
+          <p>119 篇教程与实测文档，全部带图、带命令、带实板证据。没实测的部分会明确写「未验证」，不拿猜测当结论。</p>
+        </header>
+
+        <div class="track-grid">
+          <article class="track-card glass reveal">
+            <div class="track-head">
+              <span class="track-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg></span>
+              <div><p class="track-kicker">项目上手</p><h3>IDE 上手 101</h3></div>
+              <span class="track-meta"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>约 1 小时</span>
+            </div>
+            <p class="track-desc">第一次用 Kharon：从装插件、首启环境到六步闭环，把「编译、烧录、串口、调试、判据」串成一次真实运行。</p>
+            <ol class="track-steps">
+              <li><span class="step-no">01</span><div><strong>装插件，打开右栏</strong><span>市场或 npm 安装并重启 DSH，在开始菜单找到 Kharon 驾驶舱。</span></div></li>
+              <li><span class="step-no">02</span><div><strong>首启准备与示例工作区</strong><span>四行状态体检与一键补齐；写入示例前弹确认，只补缺不覆盖。</span></div></li>
+              <li><span class="step-no">03</span><div><strong>选工程，先看事实</strong><span>芯片、架构、构建状态、每步阻断原因，先看清再动手。</span></div></li>
+              <li><span class="step-no">04</span><div><strong>跑通六步闭环</strong><span>运行前可预览命令；结束后以 verdict 和证据轨为准，不只看成功按钮。</span></div></li>
+              <li><span class="step-no">05</span><div><strong>串口、调试与 agent</strong><span>真实串口与 GDB 面板同源；让 agent 通过 13 个 MCP 工具接着干。</span></div></li>
+            </ol>
+            <div class="track-links">
+              <a class="btn btn-glass btn-sm" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/ide-101.md" target="_blank" rel="noopener noreferrer">读 IDE 上手 101<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
+              <a class="text-link" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/workspace-plugin.md" target="_blank" rel="noopener noreferrer">工作区皆插件<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+            </div>
+          </article>
+
+          <article class="track-card glass reveal" style="--d:100ms">
+            <div class="track-head">
+              <span class="track-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg></span>
+              <div><p class="track-kicker">Zephyr 上手</p><h3>Zephyr 上手 101</h3></div>
+              <span class="track-meta"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>10 步 · 半天</span>
+            </div>
+            <p class="track-desc">第一次用 Zephyr：从四层心智模型出发，装 SDK、建 west 工作区、编出镜像，再把同一份应用换到别的芯片上。</p>
+            <ol class="track-steps">
+              <li><span class="step-no">01</span><div><strong>建立四层心智模型</strong><span>应用、板级 overlay、设备树、绑定与驱动，先知道改动该写在哪一层。</span></div></li>
+              <li><span class="step-no">02</span><div><strong>装 SDK，拿工作区</strong><span>SDK、west 与模块闭包；manifest 钉住平台版本，命令带判据。</span></div></li>
+              <li><span class="step-no">03</span><div><strong>编出第一个镜像，烧进去</strong><span>west build 与 flash，按板选 openocd、esptool 或 UF2 runner。</span></div></li>
+              <li><span class="step-no">04</span><div><strong>从心跳到驱动与系统</strong><span>心跳才是主循环活着的判据，再走 GPIO、I2C、ADC 与 NVS。</span></div></li>
+              <li><span class="step-no">05</span><div><strong>无线、OTA 与跨芯片</strong><span>BLE、USB、局域网 OTA 与三次真实迁移，把板级差异摘出代码。</span></div></li>
+            </ol>
+            <div class="track-links">
+              <a class="btn btn-glass btn-sm" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/zephyr-101.md" target="_blank" rel="noopener noreferrer">读 Zephyr 上手 101<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
+              <a class="text-link" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/zephyr/README.md" target="_blank" rel="noopener noreferrer">Zephyr 主线<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+            </div>
+          </article>
+        </div>
+
+        <div class="more-tracks">
+          <a class="more-card reveal" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/can/CT117E-CAN总线-上车实战教程.md" target="_blank" rel="noopener noreferrer">
+            <span class="more-icon tone-pink"><svg class="icon" aria-hidden="true"><use href="#i-radio"></use></svg></span>
+            <div><strong>CT117E · CAN 上车实战</strong><span>24 章：物理层、帧、位定时、ISO-TP/UDS、A/B 升级与裸机 M_CAN。</span></div>
+            <svg class="icon more-arrow" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+          </a>
+          <a class="more-card reveal" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/14-Zephyr调试区操作.md" target="_blank" rel="noopener noreferrer">
+            <span class="more-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-bug"></use></svg></span>
+            <div><strong>调试区操作</strong><span>GDB 会话、断点、单步、变量、寄存器、实时内存与 Zephyr 线程。</span></div>
+            <svg class="icon more-arrow" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+          </a>
+          <a class="more-card reveal" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/07-串口面板使用.md" target="_blank" rel="noopener noreferrer">
+            <span class="more-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-audio-lines"></use></svg></span>
+            <div><strong>串口面板与波形</strong><span>行、字节、终端、波形四视图，编码解码与帧协议一次讲清。</span></div>
+            <svg class="icon more-arrow" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+          </a>
+          <a class="more-card reveal" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/13-Zephyr_OTA局域网升级.md" target="_blank" rel="noopener noreferrer">
+            <span class="more-icon tone-pink"><svg class="icon" aria-hidden="true"><use href="#i-git-branch"></use></svg></span>
+            <div><strong>Zephyr 局域网 OTA</strong><span>MCUboot 双槽、断点续传、回读校验与公网 OTA 验收记录。</span></div>
+            <svg class="icon more-arrow" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Zephyr 专区 -->
+    <section class="section section-tight" id="zephyr" aria-labelledby="zephyr-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="eyebrow">ZEPHYR 专区 · 可插拔工作台生态</p>
+          <h2 id="zephyr-title">内核不认识芯片，<br><span class="grad-text">所以能装下整个生态。</span></h2>
+          <p>芯片是适配包，工具链是 provider，工作区是插件，平台版本是一份锁。换芯片、换板、换版本，不用改 IDE 的内核。</p>
+        </header>
+
+        <div class="eco-stack reveal" aria-label="可插拔工作台的四层结构">
+          <div class="eco-tier eco-tier-entry">
+            <span class="tier-label">入口层</span>
+            <div class="tier-items">
+              <span><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>Web 驾驶舱</span>
+              <span><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>DSH 右栏</span>
+              <span><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>CLI</span>
+              <span><svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg>13 个 MCP 工具</span>
+            </div>
+          </div>
+          <div class="eco-link" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></div>
+          <div class="eco-tier eco-tier-core">
+            <span class="tier-label">内核层</span>
+            <div class="tier-core-copy"><strong>Kharon 内核</strong><span>发现 · 计划 · 编排 · 判据 · 事件流 · 审计</span></div>
+            <span class="core-badge">同一份 run，同一份证据</span>
+          </div>
+          <div class="eco-link" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></div>
+          <div class="eco-ports">
+            <div class="eco-port"><span class="port-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-cpu"></use></svg></span><strong>芯片适配包</strong><small>board target、烧录、串口、判据</small></div>
+            <div class="eco-port"><span class="port-icon tone-pink"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg></span><strong>工具链 Provider</strong><small>SDK、GCC、CMake、Ninja、OpenOCD</small></div>
+            <div class="eco-port"><span class="port-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-puzzle"></use></svg></span><strong>工作区插件</strong><small>骨架、板级、公共层、产品定义</small></div>
+            <div class="eco-port"><span class="port-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-git-branch"></use></svg></span><strong>平台版本锁</strong><small>manifest、lock、模块闭包</small></div>
+          </div>
+        </div>
+
+        <div class="eco-grid">
+          <article class="eco-card eco-card-wide glass reveal">
+            <div class="eco-card-copy">
+              <span class="eco-kicker">工作区即插件</span>
+              <h3>你的工程不入库，IDE 也能发现它。</h3>
+              <p>三种形态都认：工作区应用、west 树内样例、外来工程。判据只有三条，不靠扫盘；换工作区只是挪一根指针。</p>
+              <ul class="check-list" role="list">
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>applications 下有四件套，立刻出现在工程列表</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>workspace pack / pull 只收源文件，只写不存在的文件</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>切换只改本机指针，新端口打开立刻可用</li>
+              </ul>
+            </div>
+            <figure class="eco-figure">
+              <div class="eco-shot-bar"><span>DSH 右栏 · 工作区树</span><span class="mono">只读投影</span></div>
+              <img src="assets/shots/plugin/workspace.png" width="1514" height="1410" alt="工作区树实机截图：厂商、系列、型号与项目，右侧为 west 依赖与工具链状态" loading="lazy" decoding="async">
+            </figure>
+          </article>
+
+          <article class="eco-card glass reveal" style="--d:80ms">
+            <span class="eco-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-cpu"></use></svg></span>
+            <span class="eco-kicker">芯片适配包</span>
+            <h3>接新芯片，是装包。</h3>
+            <p>芯片差异只住在 <code>packs/</code>，板级真相放在 <code>kharon-boards/</code>。内核不认识具体芯片，也不为厂商开分支。</p>
+            <div class="chip-tags" aria-label="五颗芯片开箱示例">
+              <span>STM32F411CE</span><span>STM32F103C8T6</span><span>STM32G431RBT6</span><span>nRF52840</span><span>ESP32-S3</span>
+            </div>
+            <p class="eco-note">F411 完成六步实机验收，其余按同一份代码与适配包生成。</p>
+          </article>
+
+          <article class="eco-card glass reveal">
+            <span class="eco-icon tone-pink"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg></span>
+            <span class="eco-kicker">声明式 Provider</span>
+            <h3>工具链写进数据。</h3>
+            <p>工具链版本与命令模板只在 <code>providers/</code> 声明，执行器只认解析结果，换工具链不改业务代码。</p>
+            <dl class="spec-list">
+              <div><dt>Zephyr SDK</dt><dd>0.16.8</dd></div>
+              <div><dt>arm-none-eabi-gcc</dt><dd>13.3.1</dd></div>
+              <div><dt>CMake / Ninja</dt><dd>3.28.1 / 1.11.1</dd></div>
+              <div><dt>OpenOCD</dt><dd>0.12.0-3</dd></div>
+            </dl>
+            <p class="eco-note">全量约 1.4 GB，下载时流式校验 sha256，已就绪的跳过。</p>
+          </article>
+
+          <article class="eco-card glass reveal" style="--d:80ms">
+            <span class="eco-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-git-branch"></use></svg></span>
+            <span class="eco-kicker">Zephyr 版本可选</span>
+            <h3>作者实测基线加官方 tag。</h3>
+            <p>默认 4.5.99 基线，也可以切官方版本。默认全量拉取，按需只拉所选芯片的必需模块；选择落进同一份锁。</p>
+            <ul class="mini-list" role="list">
+              <li><code>platform versions</code><span>缓存优先，刷新才联网</span></li>
+              <li><code>platform use</code><span>写清单与 lock，再 checkout</span></li>
+              <li><code>bootstrap</code><span>按 lock 通道拉模块</span></li>
+            </ul>
+            <p class="eco-note">未实测版本需显式确认，证据会标 <code>verified=false</code>。</p>
+          </article>
+
+          <article class="eco-card glass reveal">
+            <span class="eco-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-file-code"></use></svg></span>
+            <span class="eco-kicker">可移植应用骨架</span>
+            <h3>四个文件，就是一颗芯片的起点。</h3>
+            <p><code>CMakeLists.txt</code>、<code>prj.conf</code>、<code>app.yaml</code>、<code>src/main.c</code>。示例只依赖 <code>printk</code> 与 <code>k_sleep</code>，不写任何板级节点。</p>
+            <ul class="check-list" role="list">
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>应用与产品 yaml 一对一</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>命令与判据写在产品里，不抄进文档</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>产物、日志、SDK 都不入库</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="zephyr-run glass reveal">
+          <div class="zephyr-run-copy">
+            <p class="eyebrow">从空目录到可跑工程</p>
+            <h3>把整条链，敲成四行命令。</h3>
+            <p>示例骨架落盘后，选版本、拉模块、跑闭环。所有命令都能先加 <code>--dry-run</code>，零副作用看清会做什么。</p>
+            <ul class="check-list" role="list">
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>骨架只在 <code>ZEPHYR_ROOT</code> 落盘，默认 5 颗芯片各一个最小工程</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>版本选择由驾驶舱、DSH 插件、CLI 读取同一份 <code>platform.lock.json</code></li>
+            </ul>
+          </div>
+          <div class="terminal-card">
+            <div class="terminal-bar">
+              <span class="terminal-title"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>PowerShell 7 · kharon-ide</span>
+              <button class="copy-btn copy-btn-dark" type="button" data-copy="kharon.cmd examples --init&#10;kharon.cmd platform use v4.5.0 --full&#10;kharon.cmd bootstrap&#10;kharon.cmd run -p hello_f411 --steps doctor,build,report,flash,debug_verify,monitor" aria-label="复制四行上手命令">
+                <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"></use></svg>
+                <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"></use></svg>
+                <span class="copy-label">复制命令</span>
+              </button>
+            </div>
+            <pre class="terminal-body" aria-label="四行上手命令"><code><span class="t-prompt">$</span> kharon.cmd examples --init
+<span class="t-prompt">$</span> kharon.cmd platform use v4.5.0 --full
+<span class="t-prompt">$</span> kharon.cmd bootstrap
+<span class="t-prompt">$</span> kharon.cmd run -p hello_f411 --steps doctor,build,report,flash,debug_verify,monitor</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 评价轮播 -->
+    <section class="section voices" id="voices" aria-labelledby="voices-title">
+      <div class="container voices-layout">
+        <div class="voices-intro reveal">
+          <p class="eyebrow">开发现场回声</p>
+          <h2 id="voices-title">他们这样用<br><span class="grad-text">Kharon。</span></h2>
+          <p>5 条来自实机验收、上手教程与开发过程的使用笔记。角色是场景标签，不是虚构的客户姓名。</p>
+          <div class="voices-controls">
+            <button class="round-btn" type="button" aria-label="上一条评价" data-carousel-prev><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg></button>
+            <span class="carousel-count" aria-hidden="true"><span data-carousel-current>01</span> / 05</span>
+            <button class="round-btn" type="button" aria-label="下一条评价" data-carousel-next><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>
+          </div>
+        </div>
+
+        <div class="carousel reveal" style="--d:90ms" data-carousel role="group" aria-roledescription="轮播" aria-label="使用评价，可拖拽或使用方向键切换" tabindex="0">
+          <div class="carousel-viewport">
+            <div class="carousel-track" data-carousel-track>
+              <article class="voice-slide is-active" aria-hidden="false">
+                <div class="voice-stars" role="img" aria-label="5 星评价"><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg></div>
+                <blockquote>六步全绿，整轮 <strong>r-9ff44ad2 · ok · 21.87 秒</strong>。串口闭环只认心跳行，启动横幅不算通过，这种判据让人踏实。</blockquote>
+                <footer><span class="avatar avatar-a" aria-hidden="true">F4</span><div><strong>F411 实机验收</strong><span>固件工程师 · Black Pill + DAP-Link</span></div><svg class="icon quote-mark" aria-hidden="true"><use href="#i-quote"></use></svg></footer>
+              </article>
+              <article class="voice-slide" aria-hidden="true">
+                <div class="voice-stars" role="img" aria-label="5 星评价"><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg></div>
+                <blockquote>输入 <strong>esp32s3</strong>，列出 42 个候选板，命中 <strong>esp32s3_devkitc</strong> 并标明已适配。接新芯片像装包，不用改 IDE。</blockquote>
+                <footer><span class="avatar avatar-b" aria-hidden="true">S3</span><div><strong>ESP32-S3 接入</strong><span>驱动开发者 · 芯片接入页</span></div><svg class="icon quote-mark" aria-hidden="true"><use href="#i-quote"></use></svg></footer>
+              </article>
+              <article class="voice-slide" aria-hidden="true">
+                <div class="voice-stars" role="img" aria-label="5 星评价"><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg></div>
+                <blockquote>先给只读计划，下载前弹确认卡，写入示例<strong>只补缺、不覆盖</strong>。把工作区交给它之前，我已经知道它会写什么。</blockquote>
+                <footer><span class="avatar avatar-c" aria-hidden="true">KR</span><div><strong>首次启动</strong><span>团队开发者 · 环境准备与示例工作区</span></div><svg class="icon quote-mark" aria-hidden="true"><use href="#i-quote"></use></svg></footer>
+              </article>
+              <article class="voice-slide" aria-hidden="true">
+                <div class="voice-stars" role="img" aria-label="5 星评价"><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg></div>
+                <blockquote>第一次分清了<strong>板级、SoC 和设备树</strong>各写在哪。跟着十步从环境走到心跳，出了问题知道该看哪一层。</blockquote>
+                <footer><span class="avatar avatar-d" aria-hidden="true">Z1</span><div><strong>Zephyr 101 读者</strong><span>嵌入式新人 · 从 0 到心跳</span></div><svg class="icon quote-mark" aria-hidden="true"><use href="#i-quote"></use></svg></footer>
+              </article>
+              <article class="voice-slide" aria-hidden="true">
+                <div class="voice-stars" role="img" aria-label="5 星评价"><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg><svg class="icon star-icon" aria-hidden="true"><use href="#i-star"></use></svg></div>
+                <blockquote>平台版本只钉一处，monitor 没命中 close_on 就落 <strong>inconclusive</strong>，门禁不给假绿。这比口头约定可靠。</blockquote>
+                <footer><span class="avatar avatar-e" aria-hidden="true">CI</span><div><strong>约束门禁</strong><span>仓库维护者 · CI 与交付检查</span></div><svg class="icon quote-mark" aria-hidden="true"><use href="#i-quote"></use></svg></footer>
+              </article>
+            </div>
+          </div>
+          <div class="carousel-footer">
+            <div class="carousel-dots" role="group" aria-label="选择评价">
+              <button class="carousel-dot is-active" type="button" data-carousel-dot="0" aria-label="查看第 1 条评价" aria-current="true"></button>
+              <button class="carousel-dot" type="button" data-carousel-dot="1" aria-label="查看第 2 条评价"></button>
+              <button class="carousel-dot" type="button" data-carousel-dot="2" aria-label="查看第 3 条评价"></button>
+              <button class="carousel-dot" type="button" data-carousel-dot="3" aria-label="查看第 4 条评价"></button>
+              <button class="carousel-dot" type="button" data-carousel-dot="4" aria-label="查看第 5 条评价"></button>
+            </div>
+            <span class="carousel-hint"><svg class="icon" aria-hidden="true"><use href="#i-move-horizontal"></use></svg>自动播放 · 可拖拽</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="container faq-layout">
+        <div class="faq-intro reveal">
+          <p class="eyebrow">常见问题</p>
+          <h2 id="faq-title">动手之前，<br><span class="grad-text">先把边界说清。</span></h2>
+          <p>哪些已经验证，哪些还没做，哪些操作会写盘或需要确认，这里不绕弯子。</p>
+          <div class="faq-aside glass">
+            <span class="faq-aside-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg></span>
+            <strong>还差一个具体答案？</strong>
+            <p>仓库里的文档索引、架构边界与 issue 区都有完整上下文。</p>
+            <div class="faq-aside-links">
+              <a class="text-link" href="https://github.com/xkk6663/kharon-ide/issues" target="_blank" rel="noopener noreferrer">去 issue 区提问<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
+              <a class="text-link" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/README.md" target="_blank" rel="noopener noreferrer">文档索引<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+            </div>
+          </div>
+        </div>
+
+        <div class="faq-list reveal" style="--d:90ms">
+          <article class="faq-item is-open">
+            <h3><button class="faq-q" type="button" id="faq-q1" aria-expanded="true" aria-controls="faq-a1"><span>Kharon 和 Zephyr 是什么关系？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
+            <div class="faq-a" id="faq-a1" role="region" aria-labelledby="faq-q1"><div><p>Zephyr 是平台，Kharon 把工程发现、闭环编排、串口、调试与判据做成一套内核和驾驶舱。CLI、Web、DSH 右栏和 agent 读同一份 run；芯片差异在适配包，工具链差异在 provider，内核不写芯片分支。</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-q" type="button" id="faq-q2" aria-expanded="false" aria-controls="faq-a2"><span>Kharon 会改我的工作区吗？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
+            <div class="faq-a" id="faq-a2" role="region" aria-labelledby="faq-q2" hidden><div><p><code>examples --init</code> 与 <code>chip onboard</code> 的写入判据是「目标文件已存在就跳过」，不删、不改、不合并。切换工作区只改本机指针，正在运行的实例要重启内核，或用「在新端口打开」立即生效。会写工作区的动作都会先弹确认卡或明确列出写入文件。</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-q" type="button" id="faq-q3" aria-expanded="false" aria-controls="faq-a3"><span>没有开发板，能体验到哪一步？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
+            <div class="faq-a" id="faq-a3" role="region" aria-labelledby="faq-q3" hidden><div><p>可以完成安装、环境体检、写入示例工作区、选工程、预览命令，以及 <code>doctor</code>、<code>build</code>、<code>report</code>、设备树、Kconfig 与用量报告等页面。烧录、串口闭环和交互调试需要探针与目标板；仓库里的 F411 六步验收使用 Black Pill 与 DAP-Link。</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-q" type="button" id="faq-q4" aria-expanded="false" aria-controls="faq-a4"><span>支持哪些系统和芯片？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
+            <div class="faq-a" id="faq-a4" role="region" aria-labelledby="faq-q4" hidden><div><p>验收基线是 Windows 11 + PowerShell 7，Linux 与 macOS 未作为主路径验证。默认骨架提供 5 颗芯片各一个最小工程：STM32F411CE、STM32F103C8T6、STM32G431RBT6、nRF52840、ESP32-S3。F411 已完成六步实机验收，其余按同一份代码与适配包生成，换板请走接入页并完成实机验证。</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-q" type="button" id="faq-q5" aria-expanded="false" aria-controls="faq-a5"><span>为什么 agent 调烧录会被拦截或弹卡？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
+            <div class="faq-a" id="faq-a5" role="region" aria-labelledby="faq-q5" hidden><div><p>写操作按 L0 到 L3 分级，L2 动硬件与 L3 写工作区、装工具默认返回 DSH 平台原生审批卡。如果当前处于完全权限模式，平台不弹卡，这类调用会被自动拒绝；可以切回默认权限让 agent 重试，或由人在右栏面板直接点击执行。</p></div></div>
+          </article>
+          <article class="faq-item">
+            <h3><button class="faq-q" type="button" id="faq-q6" aria-expanded="false" aria-controls="faq-a6"><span>我的代码和数据会离开本机吗？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
+            <div class="faq-a" id="faq-a6" role="region" aria-labelledby="faq-q6" hidden><div><p>驾驶舱内核默认监听 127.0.0.1，DSH 插件只连 loopback，串口与调试数据留在本机。官网是纯静态页面，没有统计脚本和第三方请求；订阅邮箱只暂存在当前浏览器，注册表不会上传。</p></div></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下载与开始 -->
+    <section class="section download-section" id="download" aria-labelledby="download-title">
+      <div class="container">
+        <div class="cta-panel reveal">
+          <div class="cta-glow" aria-hidden="true"></div>
+          <p class="eyebrow">开始使用 · MIT 开源</p>
+          <h2 id="download-title">把下一颗芯片，<br><span class="grad-text">交给闭环。</span></h2>
+          <p class="cta-lede">装一个插件，或者克隆源码。五颗芯片的最小工程已经就位，下一步只差你的板子。</p>
+
+          <div class="download-grid">
+            <a class="download-card" href="https://www.npmjs.com/package/dsh-kharon-cockpit" target="_blank" rel="noopener noreferrer">
+              <span class="download-icon tone-violet"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg></span>
+              <span class="download-copy"><small>推荐 · DSH 插件 v1.2.0</small><strong>npm install dsh-kharon-cockpit</strong><span>右栏原生驾驶舱与 13 个 MCP 工具</span></span>
+              <svg class="icon download-arrow" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+            </a>
+            <a class="download-card" href="https://github.com/xkk6663/kharon-ide/archive/refs/heads/main.zip">
+              <span class="download-icon tone-pink"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></span>
+              <span class="download-copy"><small>源码仓库 · main 分支</small><strong>下载源码 ZIP</strong><span>内核、驾驶舱、插件、适配包与骨架</span></span>
+              <svg class="icon download-arrow" aria-hidden="true"><use href="#i-arrow-down"></use></svg>
+            </a>
+            <button class="download-card" type="button" data-copy="kharon.cmd examples --init">
+              <span class="download-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg></span>
+              <span class="download-copy"><small>默认工作区 · 复制命令</small><strong>kharon.cmd examples --init</strong><span>5 颗芯片各一个最小工程，只写不存在的文件</span></span>
+              <svg class="icon download-arrow" aria-hidden="true"><use href="#i-copy"></use></svg>
+            </button>
+          </div>
+
+          <div class="cta-actions">
+            <a class="btn btn-primary btn-lg" href="https://github.com/xkk6663/kharon-ide" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span>在 GitHub 查看仓库</span></a>
+            <a class="btn btn-glass btn-lg" href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/README.md" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg><span>打开教程总目录</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#home" aria-label="Kharon 首页">
+          <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+            <defs>
+              <linearGradient id="brandGradFooter" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#7C3AED"/><stop offset=".55" stop-color="#C084FC"/><stop offset="1" stop-color="#F472B6"/>
+              </linearGradient>
+            </defs>
+            <rect x="1" y="1" width="34" height="34" rx="11" fill="url(#brandGradFooter)"/>
+            <path d="M12 10v16M12 18.4l8.4-8.4M14.8 16.2l6.8 9.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="26" cy="11" r="2.2" fill="#fff" opacity=".92"/>
+          </svg>
+          <span class="brand-text">KHARON<small>EMBEDDED OPS</small></span>
+        </a>
+        <p>一个插件，让 agent 接管任意芯片的嵌入式开发。编译、烧录、串口、调试与判据，共用同一份事实。</p>
+        <span class="local-pill"><i aria-hidden="true"></i>内核本地运行 · loopback only</span>
+      </div>
+
+      <nav class="footer-col" aria-label="产品">
+        <h3>产品</h3>
+        <ul role="list">
+          <li><a href="#cockpit">Web 驾驶舱</a></li>
+          <li><a href="#dsh">DSH 插件</a></li>
+          <li><a href="#tutorials">上手教程</a></li>
+          <li><a href="#zephyr">Zephyr 专区</a></li>
+          <li><a href="#faq">常见问题</a></li>
+        </ul>
+      </nav>
+
+      <nav class="footer-col" aria-label="资源">
+        <h3>资源</h3>
+        <ul role="list">
+          <li><a href="https://github.com/xkk6663/kharon-ide" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></li>
+          <li><a href="https://github.com/xkk6663/kharon-ide/blob/main/docs/tutorials/README.md" target="_blank" rel="noopener noreferrer">教程总目录</a></li>
+          <li><a href="https://github.com/xkk6663/kharon-ide/blob/main/packages/dsh-kharon-cockpit/README.md" target="_blank" rel="noopener noreferrer">插件说明与排障</a></li>
+          <li><a href="https://github.com/xkk6663/kharon-ide/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">架构边界</a></li>
+          <li><a href="https://www.npmjs.com/package/dsh-kharon-cockpit" target="_blank" rel="noopener noreferrer">npm 包</a></li>
+        </ul>
+      </nav>
+
+      <div class="subscribe">
+        <h3>订阅发版动态</h3>
+        <p>只发版本与重要变更，不发营销邮件。</p>
+        <form class="subscribe-form" id="subscribeForm" novalidate>
+          <label class="sr-only" for="subscribeEmail">邮箱地址</label>
+          <div class="subscribe-field">
+            <input id="subscribeEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="subscribeNote subscribeMsg">
+            <button class="btn btn-primary subscribe-btn" type="submit" id="subscribeBtn">
+              <span class="spinner" aria-hidden="true"></span>
+              <span class="btn-label">订阅</span>
+            </button>
+          </div>
+          <p class="form-msg" id="subscribeMsg" role="status" aria-live="polite"></p>
+          <p class="form-note" id="subscribeNote">静态站点阶段，订阅暂存于当前浏览器，不会上传。</p>
+        </form>
+      </div>
+    </div>
+
+    <div class="container footer-bottom">
+      <p>© 2026 Kharon · MIT License</p>
+      <p>原生 CSS 与 JavaScript · 托管于 GitHub Pages</p>
+      <a class="back-top" href="#home"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up"></use></svg>回到顶部</a>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true">
+    <span class="toast-icon" aria-hidden="true"><svg class="icon"><use href="#i-check"></use></svg></span>
+    <span id="toastText"></span>
+  </div>
+</body>
+</html>
