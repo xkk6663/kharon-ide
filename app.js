@@ -617,103 +617,45 @@
     });
   });
 
-  /* Footer subscribe: local-only static site form with loading state and toast. */
-  var subscribeForm = document.getElementById('subscribeForm');
-  if (subscribeForm) {
-    var emailInput = document.getElementById('subscribeEmail');
-    var subscribeButton = document.getElementById('subscribeBtn');
-    var subscribeMessage = document.getElementById('subscribeMsg');
-    var subscribeLabel = subscribeButton ? subscribeButton.querySelector('.btn-label') : null;
-    var emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    var submitting = false;
+  /* Glass spotlight: a soft highlight follows the pointer across cards. */
+  var spotSelector = '.feature-card, .track-card, .eco-card, .more-card, .download-card, .shot-frame, .dsh-panel, .cta-panel, .voice-slide, .faq-item';
+  var spotFrame = 0;
+  var spotEvent = null;
 
-    var readSubscriptions = function () {
-      var raw = storage.get('kharon-subscribe');
-      if (!raw) {
-        return [];
-      }
-      try {
-        var parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed.filter(function (item) {
-          return typeof item === 'string';
-        }) : [];
-      } catch (error) {
-        return [];
-      }
-    };
-
-    var setSubscribeMessage = function (message, isError) {
-      if (!subscribeMessage) {
-        return;
-      }
-      subscribeMessage.textContent = message;
-      subscribeMessage.classList.toggle('is-error', Boolean(isError));
-    };
-
-    var finishSubmission = function (email) {
-      var list = readSubscriptions();
-      if (list.indexOf(email) !== -1) {
-        setSubscribeMessage('这个邮箱已经在本机订阅列表里了。', false);
-        showToast('这个邮箱已经订阅过了');
-      } else {
-        list.push(email);
-        var saved = storage.set('kharon-subscribe', JSON.stringify(list));
-        if (saved) {
-          setSubscribeMessage('已加入本机订阅列表。邮件通道接入后，会先同步发版动态。', false);
-          showToast('订阅意向已保存至本机');
-        } else {
-          setSubscribeMessage('当前浏览器禁止本地存储，订阅没有保存。', true);
-          showToast('订阅未保存，请检查浏览器设置');
-        }
-      }
-      submitting = false;
-      subscribeForm.classList.remove('is-loading');
-      subscribeForm.removeAttribute('aria-busy');
-      if (subscribeButton) {
-        subscribeButton.disabled = false;
-        subscribeButton.removeAttribute('aria-busy');
-      }
-      if (subscribeLabel) {
-        subscribeLabel.textContent = '订阅';
-      }
-    };
-
-    subscribeForm.addEventListener('submit', function (event) {
-      event.preventDefault();
-      if (submitting || !emailInput) {
-        return;
-      }
-      var email = emailInput.value.trim().toLowerCase();
-      if (!emailPattern.test(email)) {
-        emailInput.setAttribute('aria-invalid', 'true');
-        setSubscribeMessage('请输入有效的邮箱地址，例如 you@example.com。', true);
-        emailInput.focus();
-        return;
-      }
-      emailInput.removeAttribute('aria-invalid');
-      setSubscribeMessage('', false);
-      submitting = true;
-      subscribeForm.classList.add('is-loading');
-      subscribeForm.setAttribute('aria-busy', 'true');
-      if (subscribeButton) {
-        subscribeButton.disabled = true;
-        subscribeButton.setAttribute('aria-busy', 'true');
-      }
-      if (subscribeLabel) {
-        subscribeLabel.textContent = '提交中';
-      }
-      window.setTimeout(function () {
-        finishSubmission(email);
-      }, 900);
-    });
-
-    if (emailInput) {
-      emailInput.addEventListener('input', function () {
-        if (emailInput.getAttribute('aria-invalid') === 'true' && emailPattern.test(emailInput.value.trim())) {
-          emailInput.removeAttribute('aria-invalid');
-          setSubscribeMessage('', false);
-        }
-      });
+  function applySpot() {
+    spotFrame = 0;
+    if (!spotEvent) {
+      return;
     }
+    var card = spotEvent.target && spotEvent.target.closest ? spotEvent.target.closest(spotSelector) : null;
+    spotEvent = null;
+    if (!card) {
+      return;
+    }
+    var rect = card.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      return;
+    }
+    var mx = Math.max(0, Math.min(100, ((spotEventX - rect.left) / rect.width) * 100));
+    var my = Math.max(0, Math.min(100, ((spotEventY - rect.top) / rect.height) * 100));
+    card.style.setProperty('--mx', mx.toFixed(1) + '%');
+    card.style.setProperty('--my', my.toFixed(1) + '%');
+  }
+
+  var spotEventX = 0;
+  var spotEventY = 0;
+
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.addEventListener('pointermove', function (event) {
+      if (reduceMotion.matches || event.pointerType === 'touch') {
+        return;
+      }
+      spotEvent = event;
+      spotEventX = event.clientX;
+      spotEventY = event.clientY;
+      if (!spotFrame) {
+        spotFrame = window.requestAnimationFrame(applySpot);
+      }
+    }, { passive: true });
   }
 })();

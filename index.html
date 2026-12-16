@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kharon · 把嵌入式开发收进一条闭环</title>
-  <meta name="description" content="Kharon 是一个插件，让 agent 接管任意芯片的嵌入式开发。Web 驾驶舱、DSH 右栏、CLI 与 13 个 MCP 工具共享同一个内核、同一轮 run 与同一份判据。">
+  <title>Kharon · 接入 Zephyr 生态，开发任意芯片</title>
+  <meta name="description" content="Kharon 是面向 Zephyr 生态的嵌入式开发 agent 闭环：一个插件，让 agent 接管任意芯片的工程发现、编译、烧录、串口、调试与判据。Web 驾驶舱、DSH 右栏、CLI 与 13 个 MCP 工具共享同一个内核、同一轮 run 与同一份判据。">
   <meta name="theme-color" content="#0A0B1A">
   <meta name="color-scheme" content="dark light">
   <link rel="canonical" href="https://xkk6663.github.io/kharon-ide/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Kharon · 把嵌入式开发收进一条闭环">
-  <meta property="og:description" content="一个插件，让 agent 接管任意芯片的嵌入式开发。编译、烧录、串口、调试与判据，共用同一份事实。">
+  <meta property="og:title" content="Kharon · 接入 Zephyr 生态，开发任意芯片">
+  <meta property="og:description" content="嵌入式开发 agent 闭环，接入 Zephyr 生态，开发任意芯片。编译、烧录、串口、调试与判据，共用同一份事实。">
   <meta property="og:url" content="https://xkk6663.github.io/kharon-ide/">
   <meta property="og:image" content="https://xkk6663.github.io/kharon-ide/assets/shots/web/cockpit-run.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -27,7 +27,8 @@
     })();
   </script>
   <link rel="stylesheet" href="styles.css">
-  <noscript><style>.reveal{opacity:1!important;transform:none!important}.plugin-shot:not(:first-child){display:none}</style></noscript>
+  <noscript><style>.reveal{opacity:1!important;transform:none!important}.plugin-shot:not(:first-child){display:none}.cosmos-canvas{display:none}</style></noscript>
+  <script src="particles.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -78,12 +79,15 @@
     <symbol id="i-timer" viewBox="0 0 24 24"><path d="M10 2h4"/><path d="M12 14v-4"/><circle cx="12" cy="14" r="8"/></symbol>
     <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
     <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
+    <symbol id="i-mouse-pointer" viewBox="0 0 24 24"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/><path d="m12.5 12.5 4 7.5"/></symbol>
   </svg>
 
   <div class="cosmos" aria-hidden="true">
     <span class="orb orb-a"></span>
     <span class="orb orb-b"></span>
     <span class="orb orb-c"></span>
+    <canvas class="cosmos-canvas" id="cosmosCanvas"></canvas>
+    <span class="cosmos-veil"></span>
   </div>
   <div class="scroll-progress" aria-hidden="true"><span id="scrollBar"></span></div>
 
@@ -119,7 +123,7 @@
           <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
           <span class="btn-text">GitHub 仓库</span>
         </a>
-        <a class="btn btn-primary download-btn" href="#download">
+        <a class="btn btn-primary download-btn" href="https://github.com/xkk6663/kharon-ide/releases/download/v1.2.0/kharon-ide-1.2.0.zip">
           <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
           <span>下载</span>
         </a>
@@ -141,7 +145,7 @@
             <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg>
             <span>GitHub 仓库</span>
           </a>
-          <a class="btn btn-primary" href="#download">
+          <a class="btn btn-primary" href="https://github.com/xkk6663/kharon-ide/releases/download/v1.2.0/kharon-ide-1.2.0.zip">
             <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
             <span>下载 Kharon</span>
           </a>
@@ -155,9 +159,9 @@
     <section class="hero" id="home" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow hero-eyebrow"><span class="pulse-dot" aria-hidden="true"></span>v1.2.0 · DSH 插件与 Zephyr 驾驶舱</p>
-          <h1 id="hero-title">把嵌入式开发，<br><span class="grad-text">收进一条闭环。</span></h1>
-          <p class="hero-lede">一个插件，让 agent 接管任意芯片的嵌入式开发。发现工程、编译、烧录、串口、调试与判据共用同一份事实，你在驾驶舱里看到的，正是 agent 正在做的。</p>
+          <p class="eyebrow hero-eyebrow"><span class="pulse-dot" aria-hidden="true"></span>v1.2.0 · 嵌入式开发 agent 闭环</p>
+          <h1 id="hero-title">接入 Zephyr 生态<br><span class="grad-text">开发任意芯片。</span></h1>
+          <p class="hero-lede">一个插件，让 agent 以同一条闭环接管 Zephyr 生态的所有芯片：发现工程、编译、烧录、串口、调试与判据共用同一份事实，你在驾驶舱里看到的，正是 agent 正在做的。</p>
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" href="#download">
               <span>开始使用</span>
@@ -173,6 +177,10 @@
             <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>本机 loopback 运行</li>
             <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Win11 实机验收</li>
           </ul>
+          <p class="hero-field-note">
+            <svg class="icon" aria-hidden="true"><use href="#i-mouse-pointer"></use></svg>
+            <span>实时 3D 粒子场 · 移动指针扰动，点击释放冲击波</span>
+          </p>
         </div>
 
         <div class="hero-visual" data-tilt-stage>
@@ -211,7 +219,7 @@
 
       <div class="container">
         <dl class="hero-stats reveal" aria-label="Kharon 关键事实">
-          <div class="stat"><dt>芯片开箱示例</dt><dd><span class="stat-num">05</span><span class="stat-unit">颗</span></dd><p>同一份代码，换芯片照跑</p></div>
+          <div class="stat"><dt>支持芯片</dt><dd><span class="stat-num">Zephyr</span><span class="stat-unit">全生态</span></dd><p>任意芯片开发，按需适配与拉取</p></div>
           <div class="stat"><dt>MCP 意图级工具</dt><dd><span class="stat-num">13</span><span class="stat-unit">个</span></dd><p>agent 与面板共享同一内核</p></div>
           <div class="stat"><dt>闭环步骤</dt><dd><span class="stat-num">06</span><span class="stat-unit">步</span></dd><p>每步一个判据，结论看 verdict</p></div>
           <div class="stat"><dt>教程与实测记录</dt><dd><span class="stat-num">119</span><span class="stat-unit">篇</span></dd><p>带图、带命令、带实板验收</p></div>
@@ -557,10 +565,10 @@
             <span class="eco-kicker">芯片适配包</span>
             <h3>接新芯片，是装包。</h3>
             <p>芯片差异只住在 <code>packs/</code>，板级真相放在 <code>kharon-boards/</code>。内核不认识具体芯片，也不为厂商开分支。</p>
-            <div class="chip-tags" aria-label="五颗芯片开箱示例">
-              <span>STM32F411CE</span><span>STM32F103C8T6</span><span>STM32G431RBT6</span><span>nRF52840</span><span>ESP32-S3</span>
+            <div class="chip-tags" aria-label="芯片覆盖范围">
+              <span>Zephyr 生态全部芯片</span><span>任意芯片开发</span><span>板卡自动解析</span>
             </div>
-            <p class="eco-note">F411 完成六步实机验收，其余按同一份代码与适配包生成。</p>
+            <p class="eco-note">已适配芯片直接接入，其他芯片由接入页解析板卡并补齐适配包，不局限于默认示例。</p>
           </article>
 
           <article class="eco-card glass reveal">
@@ -609,7 +617,7 @@
             <h3>把整条链，敲成四行命令。</h3>
             <p>示例骨架落盘后，选版本、拉模块、跑闭环。所有命令都能先加 <code>--dry-run</code>，零副作用看清会做什么。</p>
             <ul class="check-list" role="list">
-              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>骨架只在 <code>ZEPHYR_ROOT</code> 落盘，默认 5 颗芯片各一个最小工程</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>骨架只在 <code>ZEPHYR_ROOT</code> 落盘，内置 5 个开箱例程，任意芯片可接入</li>
               <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>版本选择由驾驶舱、DSH 插件、CLI 读取同一份 <code>platform.lock.json</code></li>
             </ul>
           </div>
@@ -722,7 +730,7 @@
           </article>
           <article class="faq-item">
             <h3><button class="faq-q" type="button" id="faq-q4" aria-expanded="false" aria-controls="faq-a4"><span>支持哪些系统和芯片？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
-            <div class="faq-a" id="faq-a4" role="region" aria-labelledby="faq-q4" hidden><div><p>验收基线是 Windows 11 + PowerShell 7，Linux 与 macOS 未作为主路径验证。默认骨架提供 5 颗芯片各一个最小工程：STM32F411CE、STM32F103C8T6、STM32G431RBT6、nRF52840、ESP32-S3。F411 已完成六步实机验收，其余按同一份代码与适配包生成，换板请走接入页并完成实机验证。</p></div></div>
+            <div class="faq-a" id="faq-a4" role="region" aria-labelledby="faq-q4" hidden><div><p>验收基线是 Windows 11 + PowerShell 7，Linux 与 macOS 未作为主路径验证。支持开发 Zephyr 生态的全部芯片：已适配芯片可直接接入，未适配芯片由接入页解析板卡并生成适配包，不局限于默认骨架内置的 5 个最小工程示例。F411 已完成六步实机验收，换板请走接入页并完成实机验证。</p></div></div>
           </article>
           <article class="faq-item">
             <h3><button class="faq-q" type="button" id="faq-q5" aria-expanded="false" aria-controls="faq-a5"><span>为什么 agent 调烧录会被拦截或弹卡？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
@@ -730,7 +738,7 @@
           </article>
           <article class="faq-item">
             <h3><button class="faq-q" type="button" id="faq-q6" aria-expanded="false" aria-controls="faq-a6"><span>我的代码和数据会离开本机吗？</span><span class="faq-icon" aria-hidden="true"><svg class="icon"><use href="#i-arrow-down"></use></svg></span></button></h3>
-            <div class="faq-a" id="faq-a6" role="region" aria-labelledby="faq-q6" hidden><div><p>驾驶舱内核默认监听 127.0.0.1，DSH 插件只连 loopback，串口与调试数据留在本机。官网是纯静态页面，没有统计脚本和第三方请求；订阅邮箱只暂存在当前浏览器，注册表不会上传。</p></div></div>
+            <div class="faq-a" id="faq-a6" role="region" aria-labelledby="faq-q6" hidden><div><p>驾驶舱内核默认监听 127.0.0.1，DSH 插件只连 loopback，串口与调试数据留在本机。官网是纯静态页面，没有统计脚本和第三方请求。</p></div></div>
           </article>
         </div>
       </div>
@@ -743,7 +751,7 @@
           <div class="cta-glow" aria-hidden="true"></div>
           <p class="eyebrow">开始使用 · MIT 开源</p>
           <h2 id="download-title">把下一颗芯片，<br><span class="grad-text">交给闭环。</span></h2>
-          <p class="cta-lede">装一个插件，或者克隆源码。五颗芯片的最小工程已经就位，下一步只差你的板子。</p>
+          <p class="cta-lede">装一个插件，或者下载版本发布包。接入 Zephyr 生态，任意芯片的闭环开发已经就位，下一步只差你的板子。</p>
 
           <div class="download-grid">
             <a class="download-card" href="https://www.npmjs.com/package/dsh-kharon-cockpit" target="_blank" rel="noopener noreferrer">
@@ -751,14 +759,14 @@
               <span class="download-copy"><small>推荐 · DSH 插件 v1.2.0</small><strong>npm install dsh-kharon-cockpit</strong><span>右栏原生驾驶舱与 13 个 MCP 工具</span></span>
               <svg class="icon download-arrow" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
             </a>
-            <a class="download-card" href="https://github.com/xkk6663/kharon-ide/archive/refs/heads/main.zip">
+            <a class="download-card" href="https://github.com/xkk6663/kharon-ide/releases/download/v1.2.0/kharon-ide-1.2.0.zip">
               <span class="download-icon tone-pink"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></span>
-              <span class="download-copy"><small>源码仓库 · main 分支</small><strong>下载源码 ZIP</strong><span>内核、驾驶舱、插件、适配包与骨架</span></span>
+              <span class="download-copy"><small>版本发布包 · v1.2.0</small><strong>下载 kharon-ide-1.2.0.zip</strong><span>内核、驾驶舱、插件、适配包与骨架</span></span>
               <svg class="icon download-arrow" aria-hidden="true"><use href="#i-arrow-down"></use></svg>
             </a>
             <button class="download-card" type="button" data-copy="kharon.cmd examples --init">
               <span class="download-icon tone-cyan"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg></span>
-              <span class="download-copy"><small>默认工作区 · 复制命令</small><strong>kharon.cmd examples --init</strong><span>5 颗芯片各一个最小工程，只写不存在的文件</span></span>
+              <span class="download-copy"><small>默认工作区 · 复制命令</small><strong>kharon.cmd examples --init</strong><span>内置 5 个开箱例程，任意芯片可接入，只写不存在的文件</span></span>
               <svg class="icon download-arrow" aria-hidden="true"><use href="#i-copy"></use></svg>
             </button>
           </div>
@@ -788,7 +796,7 @@
           </svg>
           <span class="brand-text">KHARON<small>EMBEDDED OPS</small></span>
         </a>
-        <p>一个插件，让 agent 接管任意芯片的嵌入式开发。编译、烧录、串口、调试与判据，共用同一份事实。</p>
+        <p>嵌入式开发 agent 闭环：接入 Zephyr 生态，让 agent 开发任意芯片。编译、烧录、串口、调试与判据，共用同一份事实。</p>
         <span class="local-pill"><i aria-hidden="true"></i>内核本地运行 · loopback only</span>
       </div>
 
@@ -811,25 +819,9 @@
           <li><a href="https://github.com/xkk6663/kharon-ide/blob/main/packages/dsh-kharon-cockpit/README.md" target="_blank" rel="noopener noreferrer">插件说明与排障</a></li>
           <li><a href="https://github.com/xkk6663/kharon-ide/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">架构边界</a></li>
           <li><a href="https://www.npmjs.com/package/dsh-kharon-cockpit" target="_blank" rel="noopener noreferrer">npm 包</a></li>
+          <li><a href="https://github.com/xkk6663/kharon-ide/releases" target="_blank" rel="noopener noreferrer">发行版本</a></li>
         </ul>
       </nav>
-
-      <div class="subscribe">
-        <h3>订阅发版动态</h3>
-        <p>只发版本与重要变更，不发营销邮件。</p>
-        <form class="subscribe-form" id="subscribeForm" novalidate>
-          <label class="sr-only" for="subscribeEmail">邮箱地址</label>
-          <div class="subscribe-field">
-            <input id="subscribeEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="subscribeNote subscribeMsg">
-            <button class="btn btn-primary subscribe-btn" type="submit" id="subscribeBtn">
-              <span class="spinner" aria-hidden="true"></span>
-              <span class="btn-label">订阅</span>
-            </button>
-          </div>
-          <p class="form-msg" id="subscribeMsg" role="status" aria-live="polite"></p>
-          <p class="form-note" id="subscribeNote">静态站点阶段，订阅暂存于当前浏览器，不会上传。</p>
-        </form>
-      </div>
     </div>
 
     <div class="container footer-bottom">
