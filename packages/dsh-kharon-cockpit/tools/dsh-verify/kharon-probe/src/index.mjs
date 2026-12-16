@@ -20,7 +20,7 @@ const OUT = process.env.KHARON_PROBE_OUT
 const POLICY_URL = process.env.KHARON_POLICY_URL
   || 'file:///C:/Users/xiao1/Desktop/ELAB/kharon/kharon-ide/packages/dsh-kharon-cockpit/src/policy.mjs'
 const WAIT_MS = Number(process.env.KHARON_PROBE_WAIT_MS) > 0 ? Number(process.env.KHARON_PROBE_WAIT_MS) : 45_000
-const EXPECT = 12
+const EXPECT = 13
 
 function safe(fn, fallback) {
   try {

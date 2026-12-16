@@ -115,6 +115,13 @@ function fakeCtx({ mcpManager = true, webServer = true, services = {} } = {}) {
   return { ctx, toolDefs, guards, listeners, effects, injected, mcpRegistered, routes, warns }
 }
 
+test('engines.dsh 下限挡住会忽略路由 auth 的宿主（<0.2.3）', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.ok(pkg.engines.dsh.includes('0.2.3'), '下限必须是 0.2.3（首个认路由 auth 的版本）')
+  assert.ok(!pkg.engines.dsh.includes('0.2.0') && !pkg.engines.dsh.includes('0.2.2'),
+    '不能允许 0.2.0–0.2.2：它们会忽略 WebRoute.auth，路由等于裸奔')
+})
+
 test('根可解析：桥 + 闸 + 路由三件都接上，且不注册兜底工具', async () => {
   const t = fakeCtx()
   const ideRoot = makeIdeRoot()

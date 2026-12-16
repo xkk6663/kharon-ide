@@ -26,7 +26,7 @@ agent 时代的 Zephyr 开发插件 —— 自然语言开发嵌入式硬件，�
   <a href="https://www.npmjs.com/package/dsh-kharon-cockpit"><img src="https://img.shields.io/npm/v/dsh-kharon-cockpit?label=npm&color=2f6fed" alt="npm version"></a>
   <img src="https://img.shields.io/badge/license-MIT-3a7d44" alt="MIT">
   <img src="https://img.shields.io/badge/node-%E2%89%A520-339933" alt="node >=20">
-  <img src="https://img.shields.io/badge/DSH-0.2%20%7C%200.3-5b5bd6" alt="DSH 0.2 / 0.3">
+  <img src="https://img.shields.io/badge/DSH-%E2%89%A50.2.3%20%7C%200.3-5b5bd6" alt="DSH >= 0.2.3 / 0.3">
   <img src="https://img.shields.io/badge/unit%20tests-141%20passed-2ea043" alt="unit tests 141">
   <img src="https://img.shields.io/badge/hardware-STM32F411CE%20%2B%20DAP--Link-blue" alt="hardware verified">
   <img src="https://img.shields.io/badge/examples-6%20chips-orange" alt="6 chip examples">
@@ -78,6 +78,8 @@ agent 时代的 Zephyr 开发插件 —— 自然语言开发嵌入式硬件，�
 ## 安装
 
 三条路，装完都要**重启 DSH**（插件在宿主启动时加载）。包名与命令以本目录 `package.json` 为准。
+**要求 DSH ≥ 0.2.3**：更早的宿主会忽略面板路由的 `auth` 字段，`engines.dsh` 因此把下限卡在
+0.2.3，旧版本会在安装阶段被平台拒绝，而不是"装上了但没鉴权"。
 
 ### 1. DSH 插件市场（推荐）
 
