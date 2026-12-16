@@ -197,6 +197,12 @@ def test_checkout_failure_rolls_back(ws, monkeypatch) -> None:
     assert not list(ws.west.parent.glob("*.bak"))
 
 
+def test_bootstrap_tag_refuses_readonly_check(ws, capsys) -> None:
+    assert bootstrap.main(["--tag", "v9.9.9", "--check"]) == 2
+    assert "只读" in capsys.readouterr().err
+    assert ws.west.read_text(encoding="utf-8") == WEST_TEXT
+
+
 def test_bootstrap_derives_commit_from_revision(ws, monkeypatch) -> None:
     manifest = platform.load_manifest()
     monkeypatch.setattr(bootstrap, "_locked_commit", lambda: "")
