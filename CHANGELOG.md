@@ -32,6 +32,10 @@
 - 设置页「环境准备」新增 Zephyr 版本下拉（作者实测基线 + 官方 tag、LTS 标记、RC 折叠）、
   拉取模式与芯片选择、影响预览、未实测勾选与切版 job；接口 `GET/POST /kharon/api/platform`
   （GET L0 / POST L2），默认全量、只增不删旧模块。
+- 驾驶舱 Web 端同步：工作区弹窗新增「当前工作区 · Zephyr 版本」（版本 / 全量或按需芯片 /
+  预览 / 切版），后端新增 `GET /api/platform/versions`、`GET /api/platform/preview`、
+  `POST /api/platform/use`（必须 `confirm:true`），按**当前活动工作区**起 `kharon platform`
+  子进程；与 DSH 插件共用同一套 CLI，不复制逻辑。
 
 ---
 

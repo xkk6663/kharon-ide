@@ -4,14 +4,23 @@
  * 解决两件事：
  *   ① 手动选一个工作区路径（浏览器拿不到绝对路径 → 请同机内核开系统对话框，
  *      与 ProjectsRail 的「适配新工程」同一条 `POST /api/pick-folder`）；
- *   ② 在这个路径上「导入示例」—— 落官方骨架（6 个示例工程），只补缺、不覆盖。
+ *   ② 在这个路径上「导入示例」—— 落官方骨架（5 个示例工程），只补缺、不覆盖；
+ *   ③ 「当前工作区 · Zephyr 版本」—— 版本 / 拉取模式（全量 / 按需芯片）与切版，
+ *      与 DSH 插件的「环境准备」同源（同一套 `kharon platform` CLI）。
  *
  * ★ 切换只改 `.kharon/active-workspace` 指针：CLI 下一条命令生效；**本进程的根
  *   在启动时固化**，所以界面上明确写「重启驾驶舱后生效」，不假装热切换。
  */
 import { useCallback, useEffect, useState } from "react";
 
-import { api, type WorkspaceCandidate, type WorkspaceEntry, type WorkspacesResponse } from "../api/client";
+import {
+  api,
+  type PlatformPlan,
+  type PlatformVersionsResponse,
+  type WorkspaceCandidate,
+  type WorkspaceEntry,
+  type WorkspacesResponse,
+} from "../api/client";
 import { Button } from "../primitives/Button";
 import s from "./WorkspaceSwitch.module.css";
 
@@ -29,6 +38,64 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
   const [scan, setScan] = useState<WorkspaceCandidate[] | null>(null);
   const [pkg, setPkg] = useState("");
   const [launchUrl, setLaunchUrl] = useState("");
+
+  // 当前工作区 · Zephyr 版本（与 DSH 插件「环境准备」同源）
+  const [plat, setPlat] = useState<PlatformVersionsResponse | null>(null);
+  const [platRef, setPlatRef] = useState("");
+  const [platMode, setPlatMode] = useState<"chip" | "full">("full");
+  const [platChip, setPlatChip] = useState("");
+  const [platPlan, setPlatPlan] = useState<PlatformPlan | null>(null);
+  const [platAccept, setPlatAccept] = useState(false);
+  const [platBusy, setPlatBusy] = useState("");
+  const [platErr, setPlatErr] = useState("");
+
+  const loadPlat = useCallback(async (refresh = false) => {
+    setPlatErr("");
+    try {
+      const res = await api.platformVersions(refresh);
+      setPlat(res);
+      if (!res.ok) {
+        setPlatErr(res.message || res.hint || "版本列表读取失败");
+        return;
+      }
+      setPlatRef((prev) => prev || res.verified?.commit || "");
+      setPlatChip((prev) => prev || res.chips?.[0]?.target || "");
+    } catch (e) {
+      setPlatErr(`版本列表读取失败：${errmsg(e)}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPlat();
+  }, [loadPlat]);
+
+  // 选中即预览（后端 `platform use --dry-run`：不写盘、不联网）
+  useEffect(() => {
+    if (platRef === "") return;
+    if (platMode === "chip" && platChip === "") {
+      setPlatPlan(null);
+      return;
+    }
+    let alive = true;
+    setPlatBusy("preview");
+    setPlatErr("");
+    api.platformPreview({ ref: platRef, mode: platMode, chip: platChip })
+      .then((r) => {
+        if (!alive) return;
+        setPlatPlan(r.plan ?? null);
+        setPlatAccept(false);
+        if (!r.ok) setPlatErr(r.message || r.plan?.error || "预览失败");
+      })
+      .catch((e) => {
+        if (alive) setPlatErr(`预览失败：${errmsg(e)}`);
+      })
+      .finally(() => {
+        if (alive) setPlatBusy("");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [platRef, platMode, platChip]);
 
   const load = useCallback(async () => {
     setErr("");
@@ -194,6 +261,47 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function applyPlatform() {
+    if (!platPlan) {
+      setPlatErr("先选一个版本，等预览出来再切");
+      return;
+    }
+    const scope = platMode === "full" ? "全量" : `按需（${platChip}）`;
+    const risk = platPlan.needAccept ? "\n\n注意：作者未实测这个版本，仍要切换？" : "";
+    const ok = window.confirm(
+      `把当前工作区切到 ${platRef}（${scope}）？\n\n` +
+      "会改 kharon-manifest 下的 west.yml / platform.lock.json / workspace.yaml，并 git checkout。" +
+      risk,
+    );
+    if (!ok) return;
+    setPlatBusy("use");
+    setPlatErr("");
+    setNotice("");
+    try {
+      const r = await api.platformUse({
+        ref: platRef,
+        mode: platMode,
+        chip: platMode === "chip" ? platChip : "",
+        acceptUnverified: platAccept,
+        confirm: true,
+      });
+      if (r.ok === false) {
+        setPlatErr(r.message || r.error || "切版失败");
+        return;
+      }
+      const zephyr = r.active?.zephyr || {};
+      setNotice(
+        `已切到 ${zephyr.tag || (zephyr.commit || platRef).slice(0, 12)}（${scope}）。\n` +
+        "模块与工具链请在 DSH 设置页点「一键准备」，或命令行 kharon bootstrap --learning / --pinned。",
+      );
+      await loadPlat();
+    } catch (e) {
+      setPlatErr(errmsg(e));
+    } finally {
+      setPlatBusy("");
+    }
+  }
+
   async function removeEntry(entry: WorkspaceEntry) {    if (!window.confirm(`只移除登记，不删目录：\n${entry.path}\n继续？`)) return;
     setBusy(`remove:${entry.name}`);
     setErr("");
@@ -259,6 +367,98 @@ export function WorkspaceSwitch({ onClose }: { onClose: () => void }) {
               </div>
             ))
           )}
+        </div>
+
+        <label className={s.sub} htmlFor="plat-ref">
+          当前工作区 · Zephyr 版本
+          {plat?.active?.zephyr?.commit
+            ? `（现在 ${plat.active.zephyr.tag || plat.active.zephyr.commit.slice(0, 12)}`
+              + ` · ${plat.active.channel || "pinned"}${plat.active.verified ? "" : " · 未实测"}）`
+            : "（还没有 platform.lock.json）"}
+        </label>
+        <div className={s.form}>
+          <select
+            id="plat-ref"
+            className={s.input}
+            style={{ maxWidth: 260 }}
+            value={platRef}
+            disabled={platBusy !== ""}
+            onChange={(e) => setPlatRef(e.currentTarget.value)}
+          >
+            {plat?.verified?.commit ? (
+              <option value={plat.verified.commit}>
+                {`${plat.verified.label || "作者实测基线"}${plat.verified.version ? ` · ${plat.verified.version}` : ""}`}
+              </option>
+            ) : null}
+            {(plat?.tags ?? []).filter((tag) => !tag.rc).map((tag) => (
+              <option key={tag.tag} value={tag.tag}>
+                {`${tag.tag}${tag.lts ? " · LTS" : ""}`}
+              </option>
+            ))}
+          </select>
+          <select
+            className={s.input}
+            style={{ maxWidth: 170 }}
+            value={platMode}
+            disabled={platBusy !== ""}
+            onChange={(e) => setPlatMode(e.currentTarget.value === "chip" ? "chip" : "full")}
+          >
+            <option value="full">全量（默认）</option>
+            <option value="chip">按需（芯片）</option>
+          </select>
+          {platMode === "chip" ? (
+            <select
+              className={s.input}
+              style={{ maxWidth: 240 }}
+              value={platChip}
+              disabled={platBusy !== ""}
+              onChange={(e) => setPlatChip(e.currentTarget.value)}
+            >
+              {(plat?.chips ?? []).length === 0 ? (
+                <option value="">（没有芯片包：先装芯片包或切全量）</option>
+              ) : null}
+              {(plat?.chips ?? []).map((chip) => (
+                <option key={chip.target} value={chip.target}>
+                  {`${chip.label} · ${chip.target}`}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <Button size="sm" variant="outline" disabled={platBusy !== ""} onClick={() => void loadPlat(true)}>
+            {platBusy === "refresh" ? "刷新中…" : "刷新列表"}
+          </Button>
+          {plat?.stale ? <span className={s.tags}>缓存过期（刷新列表可联网取 tag）</span> : null}
+        </div>
+        {platPlan ? (
+          <div className={s.sub} style={{ whiteSpace: "pre-wrap" }}>
+            {`目标 ${platPlan.tag || "(commit)"} ${(platPlan.sha || "").slice(0, 12)}`
+              + ` · ${platPlan.verified ? "作者实测" : "作者未实测"}`
+              + ` · ${platPlan.scope === "full" ? "全量" : `按需 ${(platPlan.chips || []).join(", ")}`}`
+              + ` · 闭包 ${platPlan.closure || "—"} · 模块 ${platPlan.modules?.updated ?? 0} 条\n`
+              + (platPlan.changes || []).map((line) => `- ${line}`).join("\n")}
+          </div>
+        ) : null}
+        {platPlan?.needAccept ? (
+          <label className={s.sub}>
+            <input
+              type="checkbox"
+              checked={platAccept}
+              onChange={(e) => setPlatAccept(e.currentTarget.checked)}
+            />
+            {" 作者未实测这个版本，自行承担兼容风险"}
+          </label>
+        ) : null}
+        {platErr ? <div className={s.err}>{platErr}</div> : null}
+        <div className={s.form}>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!platPlan || platBusy !== ""}
+            onClick={() => void applyPlatform()}
+          >
+            {platBusy === "use" ? "切换中…" : "切到该版本"}
+          </Button>
+          <span className={s.sub}>只切版本与 lock；模块 / 工具链仍需「一键准备」</span>
         </div>
 
         <div className={s.form} style={{ marginTop: 8 }}>

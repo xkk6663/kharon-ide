@@ -243,6 +243,90 @@ export interface LaunchResponse {
   reused: boolean;
 }
 
+// ── Zephyr 版本 / 拉取模式（Web 端「环境准备」，与 DSH 插件同源） ──────────
+
+export interface PlatformTag {
+  tag: string;
+  sha: string;
+  rc?: boolean;
+  lts?: boolean;
+  verified?: boolean;
+}
+
+export interface PlatformChipChoice {
+  id: string;
+  label: string;
+  target: string;
+  core?: string;
+}
+
+export interface PlatformLockSummary {
+  channel?: string;
+  scope?: string;
+  chips?: string[];
+  zephyr?: { commit?: string; tag?: string };
+  verified?: boolean;
+  sdk?: { packId?: string; sdkVersion?: string };
+}
+
+export interface PlatformVersionsResponse {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  hint?: string;
+  at?: string;
+  verified?: {
+    label?: string;
+    commit?: string;
+    verified?: boolean;
+    version?: string;
+    note?: string;
+  };
+  tags?: PlatformTag[];
+  stale?: boolean;
+  cache?: string;
+  chips?: PlatformChipChoice[];
+  active?: PlatformLockSummary;
+}
+
+export interface PlatformPlan {
+  ok?: boolean;
+  ref?: string;
+  sha?: string;
+  tag?: string;
+  verified?: boolean;
+  needAccept?: boolean;
+  error?: string;
+  scope?: string;
+  chips?: string[];
+  closure?: string;
+  changes?: string[];
+  files?: string[];
+  modules?: { updated?: number; dropped?: string[] };
+  sdk?: { packId?: string; sdkVersion?: string };
+}
+
+export interface PlatformPreviewResponse {
+  ok: boolean;
+  code?: string;
+  message?: string;
+  hint?: string;
+  at?: string;
+  plan?: PlatformPlan;
+  lines?: string[];
+}
+
+export interface PlatformUseResponse {
+  ok?: boolean;
+  error?: string;
+  code?: string;
+  message?: string;
+  hint?: string;
+  at?: string;
+  lines?: string[];
+  active?: PlatformLockSummary;
+}
+
 export const api = {
   capabilities: () => req<Capabilities>("/api/capabilities"),  projects: () => req<ProjectsResponse>("/api/projects"),
   /** 工作区登记簿：这台机器上有哪些工作区、现在用哪个（切换整个工作区）。 */
@@ -258,7 +342,7 @@ export const api = {
     post<WorkspaceOpResponse>("/api/workspaces/active", { target }),
   removeWorkspace: (target: string) =>
     post<WorkspaceOpResponse>("/api/workspaces/remove", { target }),
-  /** 把官方骨架（6 个示例）写到指定目录：只补缺、不覆盖。 */
+  /** 把官方骨架（5 个示例）写到指定目录：只补缺、不覆盖。 */
   initWorkspace: (body: { path: string; name?: string; use?: boolean }) =>
     post<WorkspaceOpResponse>("/api/workspaces/init", body, TIMEOUT_PULL_MS),
   /** 拉入别人打包的工作区（zip 或目录），只写不存在的文件。 */
@@ -270,6 +354,25 @@ export const api = {
   /** 给某个工作区起一台独立实例（新端口），返回可直接打开的 URL。 */
   launchWorkspace: (target: string) =>
     post<LaunchResponse>("/api/workspaces/launch", { target }, TIMEOUT_PULL_MS),
+  /** 当前工作区的 Zephyr 版本列表（默认只读缓存；refresh=1 才联网 ls-remote）。 */
+  platformVersions: (refresh = false) =>
+    req<PlatformVersionsResponse>(
+      `/api/platform/versions${refresh ? "?refresh=1" : ""}`, undefined, TIMEOUT_LONG_MS),
+  /** 切版影响预览：后端跑 `platform use --dry-run`（零写盘、零网络）。 */
+  platformPreview: (opts: { ref: string; mode: "chip" | "full"; chip?: string }) => {
+    const q = new URLSearchParams({ ref: opts.ref, mode: opts.mode });
+    if (opts.mode === "chip" && opts.chip) q.set("chip", opts.chip);
+    return req<PlatformPreviewResponse>(
+      `/api/platform/preview?${q.toString()}`, undefined, TIMEOUT_LONG_MS);
+  },
+  /** 切版（L2 写操作）：改清单 / lock / workspace.yaml 并 git checkout。 */
+  platformUse: (body: {
+    ref: string;
+    mode: "chip" | "full";
+    chip?: string;
+    acceptUnverified?: boolean;
+    confirm: true;
+  }) => post<PlatformUseResponse>("/api/platform/use", body, TIMEOUT_PULL_MS),
   /** Board / APP / Product 拓扑（只读；板级真相与 APP 归属的驾驶舱事实源） */
   architecture: () => req<ArchitectureResponse>("/api/architecture"),
   /** 首屏全屏工作区树：内核 / 板级 / 产品 / 依赖 / 工具链版本 / 芯片包 */
