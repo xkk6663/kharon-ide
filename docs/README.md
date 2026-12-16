@@ -16,7 +16,7 @@
 | [00 项目全览与快速开始](tutorials/00-项目全览与架构解读.md) | clone → bootstrap → 编译 F411，四层事实源与目录地图 |
 | [07 串口面板使用](tutorials/07-串口面板使用.md) | 串口视图、编码/解码、帧协议 |
 | [09 协议上手_Modbus](tutorials/09-协议上手_Modbus.md) | Modbus 主站/从站入门 |
-| [10 Zephyr 模式上手](tutorials/10-Zephyr模式上手.md) | Kharon provider、工程登记、闭环步骤 |
+| [10 Zephyr 模式上手](tutorials/10-Zephyr模式上手.md) | Kharon provider、工程登记、闭环步骤；§2.5 驾驶舱版本选择与一键拉取（图文） |
 | [11 Zephyr Modbus 从站](tutorials/11-Zephyr_Modbus从站.md) | Zephyr 侧 Modbus 从站与串口判据 |
 | [12 Zephyr 工作区三形态](tutorials/12-Zephyr工作区三形态.md) | 仓库应用 / 工作区 / 独立应用三种形态 |
 | [13 Zephyr OTA 局域网升级](tutorials/13-Zephyr_OTA局域网升级.md) | MCUboot + 局域网 OTA |

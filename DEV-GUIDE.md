@@ -33,7 +33,7 @@
 
 它不是固件仓，也不是 west 工作区：**Zephyr 树、应用、板级都不在这里**，而在同级的 `zephyr-workspace/`。
 工作区不用手搭 —— 本仓随包带一份**默认工作区骨架** [`zephyr-workspace-exp/`](packages/dsh-kharon-cockpit/zephyr-workspace-exp/README.md)
-（6 颗芯片各一个最小工程 + 板级 + 公共层 + west 清单），`kharon examples --init` 一份就是能开工的工作区。
+（5 颗芯片各一个最小工程 + 板级 + 公共层 + west 清单），`kharon examples --init` 一份就是能开工的工作区。
 它也不负责“所有芯片都能编”——芯片差异做成可安装的包，工具链做成声明式 provider，IDE 只做编排和展示。
 
 | 是 | 不是 |
@@ -46,7 +46,7 @@
 ### 一句话装进 DSH
 
 ```powershell
-dsh plugin --profile web add dsh-kharon-cockpit@^1.0.1
+dsh plugin --profile web add dsh-kharon-cockpit@^1.2.0
 ```
 
 装完重启 DSH，右栏 `开始 → 更多 → Kharon 驾驶舱`。插件随包带内核 + 默认工作区骨架，点两下
@@ -235,6 +235,31 @@ notepad host.local.yaml      # SDK / gdb / openocd 的本机绝对路径
 >
 > 全新 clone 默认 `learning`；已有工作区沿用上次记录的通道。当前本机是 `pinned`，`--check` 不会因为切通道而误删模块。
 
+### 3c. 选 Zephyr 版本与拉取模式（`platform`）
+
+版本不再手改多处：一条命令把 `west.yml` revision、模块闭包、`platform.lock.json`、
+`workspace.yaml` 一次写齐，并 `git checkout` 到目标 commit。
+
+```powershell
+.\kharon.cmd platform versions --json                    # 版本列表（缓存优先；--refresh 才联网）
+.\kharon.cmd platform use v4.5.0 --full                   # 全量（默认，跟 Zephyr 教程一致）
+.\kharon.cmd platform use v4.5.0 --chip weact/blackpill_f411ce  # 按需：只要这块板必需的模块
+.\kharon.cmd platform use 25851fa15cdc... --pinned        # 复现：只刷 revision，给 CI / 回归
+.\kharon.cmd platform use v4.5.0 --full --dry-run --json  # 影响预览：零写盘、零网络
+.\kharon.cmd bootstrap                                    # 按 lock 通道拉模块（界面「一键拉取」等价）
+```
+
+- **默认全量**：lock 记 `channel=learning`，`bootstrap` 做全量 `west update`；要省盘再显式 `--chip`。
+- **未实测版本**：必须加 `--accept-unverified`；doctor / run 证据里会标 `verified=false`。
+- **写级**：`platform use` 是写操作（原子写 + 失败回滚）；`--dry-run` 只打印计划。
+- **三方同源**：驾驶舱 Web 端、DSH 设置页、CLI 都调这套命令，不各写一份逻辑。
+- **锁定文件**：`kharon-manifest/platform.lock.json` 是工作区的一部分，`workspace pack/pull` 会带上它。
+
+没有代理时：SDK / 工具链下载可设 `KHARON_GITHUB_MIRROR`（GitHub 直链走镜像，官方源兜底）
+或把包存成 `%USERPROFILE%\.kharon\env\<平台>\<toolId>.<ext>` 直接复用；
+内网/离线清单用 `KHARON_ENVPACKS` 指向自己的 `envpacks.json`。`bootstrap --env --dry-run`
+会先打印当前网络状态（检测到代理 / 只有 git 代理 / 都没有）。
+
 ### 4. 看事实、编译、判闭环
 
 ```powershell
@@ -244,7 +269,7 @@ notepad host.local.yaml      # SDK / gdb / openocd 的本机绝对路径
 .\kharon.cmd monitor -p hello_f411 --seconds 5
 ```
 
-`hello_f411` 是第 1 步复制出来的**随包示例**（6 颗芯片各一个）——换成你自己的产品名同样成立；
+`hello_f411` 是第 1 步复制出来的**随包示例**（5 颗芯片各一个）——换成你自己的产品名同样成立；
 `kharon list` 能列出工作区里全部可用产品名。
 
 不确定命令会做什么时，先加 `--dry-run`：只打印即将执行的命令，不执行任何东西。
@@ -356,6 +381,10 @@ Kconfig 与设备树都从**本次构建产物**解析，不是编辑器里的�
 .\kharon.cmd bootstrap --check
 .\kharon.cmd bootstrap --full --dry-run   # 环境包计划（零网络请求）
 .\kharon.cmd bootstrap --full             # venv + 工作区 + SDK + 工具链（装到 ~/.kharon/env）
+.\kharon.cmd platform versions --json     # Zephyr 官方 tag（缓存优先）
+.\kharon.cmd platform use v4.5.0 --full   # 切版本（写清单 / lock + checkout）
+.\kharon.cmd platform use v4.5.0 --chip <vendor/board>  # 按需：只拉该芯片必需模块
+.\kharon.cmd bootstrap                    # 按 lock 通道拉模块
 .\kharon.cmd doctor -p hello_f411
 .\kharon.cmd doctor -p hello_f411 --workspace
 
@@ -450,7 +479,7 @@ provider: zephyr/west@>=1 <2
 | `cockpit/server.py` | 驾驶舱 HTTP 面 + SSE + 串口自描述 |
 | `cockpit/web/**` | 驾驶舱前端（产物在 `dist/`） |
 | `packages/cockpit-ui-core/**` | 驾驶舱前端共用组件 |
-| `packages/dsh-kharon-cockpit/**` | DSH 右栏插件（宿主，不认识 Zephyr）；npm `dsh-kharon-cockpit@1.0.1` |
+| `packages/dsh-kharon-cockpit/**` | DSH 右栏插件（宿主，不认识 Zephyr）；npm `dsh-kharon-cockpit@1.2.0` |
 | `providers/official/zephyr/**` | Zephyr 工具链 provider（声明式数据） |
 | `packs/official/zephyr/**` | Zephyr 框架包 / 芯片事实 |
 | `manifests/zephyr.west.yml` | west 允许清单（zephyr commit + module revisions） |
@@ -496,5 +525,5 @@ provider: zephyr/west@>=1 <2
 ---
 
 <div align="center">
-<sub>内核 0.1.x · DSH 插件 1.0.1 · 最后更新 2026-12-15 · 版本与边界以 <a href="docs/current/README.md">docs/current</a> 为准</sub>
+<sub>内核 0.1.x · DSH 插件 1.2.0 · 最后更新 2026-12-16 · 版本与边界以 <a href="docs/current/README.md">docs/current</a> 为准</sub>
 </div>

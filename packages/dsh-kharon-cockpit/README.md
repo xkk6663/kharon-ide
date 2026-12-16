@@ -20,14 +20,14 @@ agent 时代的 Zephyr 开发插件 —— 自然语言开发嵌入式硬件，�
 > 真实硬件 **STM32F411CE（Black Pill）+ DAP-Link（CMSIS-DAP，CDC = COM10）** 上，在 DSH 桌面右栏 `Kharon` 面板里选择 `f411_breath`，勾选六步并点击 **运行**：
 > **工具链探活 ✅ → 编译 ✅ → 用量报告 ✅ → 烧录 ✅ → 断到 main ✅ → 串口闭环 ✅**，整轮 **`run r-9ff44ad2 · ok · 21.87s`**（actor = human）。串口收到真实心跳并命中 `close_on`，`late=0`、`frames` 持续递增。不是设计稿，也不是模拟数据。
 >
-> 插件离线单测 **141/141 通过**；更细的验收数据见 [实机验收记录](#-实机验收记录2026-12-15)。
+> 插件离线单测 **153 项通过**（1 项按宿主条件跳过）；更细的验收数据见 [实机验收记录](#-实机验收记录2026-12-15)。
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-kharon-cockpit"><img src="https://img.shields.io/npm/v/dsh-kharon-cockpit?label=npm&color=2f6fed" alt="npm version"></a>
   <img src="https://img.shields.io/badge/license-MIT-3a7d44" alt="MIT">
   <img src="https://img.shields.io/badge/node-%E2%89%A520-339933" alt="node >=20">
   <img src="https://img.shields.io/badge/DSH-%E2%89%A50.2.3%20%7C%200.3-5b5bd6" alt="DSH >= 0.2.3 / 0.3">
-  <img src="https://img.shields.io/badge/unit%20tests-141%20passed-2ea043" alt="unit tests 141">
+  <img src="https://img.shields.io/badge/unit%20tests-153%20passed-2ea043" alt="unit tests 153">
   <img src="https://img.shields.io/badge/hardware-STM32F411CE%20%2B%20DAP--Link-blue" alt="hardware verified">
   <img src="https://img.shields.io/badge/examples-5%20chips-orange" alt="5 chip examples">
 </p>
@@ -139,6 +139,22 @@ dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-k
   5. 再跑一遍体检，把仍缺的项打出来。
 - 进度就是内核的**逐行中文输出**（宿主侧合并 stdout/stderr，只留最近 200 行，实时滚动）；结束后自动重拉一次计划。失败时给**最后 5 行 + 退出码**，并附等价的 CLI 命令：`cd kharon-ide && kharon.cmd bootstrap --full`。
 - `KHARON_OFFLINE=1` 时「一键准备」直接拒绝（只读计划仍可用）；同一时间只允许跑一轮（第二轮返回 `busy`）。
+
+**Zephyr 版本与拉取模式（同卡片内的版本区）**
+
+「环境准备」里还带一个版本选择器，解决"版本被写死在四个地方"：
+
+| 控件 | 行为 |
+|---|---|
+| 版本下拉 | 首项是**作者实测基线 4.5.99**；下面是官方 tag（RC 折叠、LTS 标记）。首次只读缓存，「刷新列表」才联网 |
+| 模式 | **默认全量**（跟 Zephyr 教程一致）；切「按需」再选芯片，只拉该芯片必需模块 + 公共最小集 |
+| 影响预览 | 选中即算：列出要改的 `west.yml` / `platform.lock.json` / `workspace.yaml`、模块条数、SDK 映射；不写盘、不联网 |
+| 切版 | 写清单与 lock 并 `git checkout`；失败按 `.bak` 回滚，同一时间只允许一轮 |
+| 未实测版本 | 必须勾「作者未实测，自行承担兼容风险」，否则切不了；doctor / run 证据标 `verified=false` |
+
+对应的 CLI 是同一套事实：`kharon platform versions` / `kharon platform use <tag|sha> --full|--chip|--pinned`，
+切完再 `bootstrap` 按 lock 通道拉模块。Web 驾驶舱的工作区弹窗也有同样的版本区（见
+[上手教程 §2.5](../../docs/tutorials/10-Zephyr模式上手.md)）。
 
 > **最后一公里仍是手动的（如实说）**：Zephyr SDK 是 `.7z`，标准库解不了，bootstrap 只做「下载 + 校验」，然后打印「请运行安装器」。
 > 你要自己解压 `zephyr-sdk-0.16.8_windows-x86_64.7z`、跑其中的 `setup.cmd`，再把目录写进 host 的 `tools.zephyr.sdk`（或设 `ZEPHYR_SDK_INSTALL_DIR`）。
@@ -432,7 +448,7 @@ serial:
 
 ### Q8. 设置页「示例工作区」检查报「骨架缺失」/ 写入后工程列表没变？
 
-- **骨架缺失**：说明这次安装不完整（缺 `zephyr-workspace-exp/**`，它随本包发布）。重装插件（`dsh plugin add dsh-kharon-cockpit@^1.0.0`）后点 `重新检查`。
+- **骨架缺失**：说明这次安装不完整（缺 `zephyr-workspace-exp/**`，它随本包发布）。重装插件（`dsh plugin add dsh-kharon-cockpit@^1.2.0`）后点 `重新检查`。
 - **写入成功但列表没变**：内核的工程清单是**进程内缓存**。卡片默认会在写完请宿主停掉托管内核，下一次请求按需拉起；若你在确认时选了不重载（或内核是手动起的），点一次面板 `刷新`，仍不变就重启 DSH。
 - **只想先看会写什么**：命令行 `kharon.cmd examples --init --dry-run` 只打印清单，磁盘不动。
 
@@ -501,7 +517,7 @@ DSH webServer prefix 路由 /kharon/api ── 方法+路径白名单 / actor �
 | `src/client/components/*` · `KharonSettings.tsx` · `WorkspaceTreeView.tsx` | 六页组件与设置页四块（环境总览 / 芯片矩阵 / 主树唯一入口 / 工具能力页 A–D） |
 | `lib/client.js` | `npm run build` 生成的浏览器产物（只编译本包 `src/client/**`） |
 | `scripts/build-client.mjs` · `scripts/verify-client-contract.mjs` | 构建外壳与契约校验（原生形状、作用域 CSS、无 iframe 等） |
-| `test/*.test.mjs` | 141 项离线单测：策略 / 闸 / 桥 / 路由 / 根 / 内核托管 / 工具面 / 环境准备 / 客户端契约 |
+| `test/*.test.mjs` | 153 项离线单测：策略 / 闸 / 桥 / 路由 / 根 / 内核托管 / 工具面 / 环境准备 / 版本与切版 / 客户端契约 |
 | `tools/platform-survey.mjs` | 只读测绘桌面 `app.asar` 的平台契约（slot、路由、模块加载器） |
 | `cordis.patch.yml` · `docs/assets/*` | 插件配置补丁与 README 真实截图 |
 
@@ -510,7 +526,7 @@ DSH webServer prefix 路由 /kharon/api ── 方法+路径白名单 / actor �
 ```powershell
 cd kharon-ide\packages\dsh-kharon-cockpit
 npm run check         # node --check 全部源文件
-npm test              # 141/141 通过（无需 DSH 宿主；假 ctx / 假 HTTP / 假 spawn）
+npm test              # 153 项（1 项按宿主条件跳过；无需 DSH 宿主，假 ctx / 假 HTTP / 假 spawn）
 npm run build         # 重新编译 lib/client.js 并校验客户端契约
 npm run verify:contract
 ```

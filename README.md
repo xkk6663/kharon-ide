@@ -22,6 +22,8 @@ agent 时代的 Zephyr 开发插件 · 一句话完成任意芯片的环境与�
 
 - 发现工程 → 编译 → 烧录 → 串口 → 调试 → 判闭环，每步留证据，结论落 `verdict`。
 - 芯片是**可安装的适配包**，工具链是**声明式 provider**：接新芯片是装包，不是改 IDE。
+- Zephyr 版本**可选**：作者实测基线 + 官方 tag；默认全量，也可按芯片只拉必需模块。
+  选择落进 `platform.lock.json`，驾驶舱、DSH 插件、CLI 读的是同一份锁。
 - 13 个 MCP 工具桥给 agent（含工作区的发现 / 切换 / 导入）；读的随便调，碰硬件、写工作区一律先弹卡。
 
 ## 有什么功能
@@ -59,9 +61,12 @@ agent 时代的 Zephyr 开发插件 · 一句话完成任意芯片的环境与�
 ## 怎么用
 
 ```powershell
-dsh plugin --profile web add dsh-kharon-cockpit@^1.0.1   # 1. 装插件（随包带内核 + 默认骨架）
-kharon.cmd examples --init                                # 2. 骨架落盘：6 颗芯片各一个最小工程
-kharon.cmd run -p hello_f411 --steps doctor,build,report  # 3. 跑；有板子再加 flash,debug_verify,monitor
+dsh plugin --profile web add dsh-kharon-cockpit@^1.2.0   # 1. 装插件（随包带内核 + 默认骨架）
+kharon.cmd examples --init                                # 2. 骨架落盘：5 颗芯片各一个最小工程
+kharon.cmd platform versions --json                       # 3. 看官方 tag（缓存优先，--refresh 才联网）
+kharon.cmd platform use v4.5.0 --full                     # 4. 切版本：写清单 / lock + checkout
+kharon.cmd bootstrap                                      # 5. 按 lock 通道拉模块
+kharon.cmd run -p hello_f411 --steps doctor,build,report  # 6. 跑；有板子再加 flash,debug_verify,monitor
 ```
 
 浏览器打开 `http://127.0.0.1:8333` 是同一套界面的 Web 版；右栏面板是 DSH 里的同一套壳。
@@ -69,7 +74,7 @@ kharon.cmd run -p hello_f411 --steps doctor,build,report  # 3. 跑；有板子�
 ## 边界（如实写）
 
 - 验收基线 **Windows 11 + PowerShell 7**；Linux / macOS 未作为主路径验证。
-- 六步走完的实机记录是 **STM32F411CE + DAP-Link**；其余 5 颗芯片骨架工程构建通过，未逐块实机验收。
+- 六步走完的实机记录是 **STM32F411CE + DAP-Link**；其余 4 颗芯片骨架工程构建通过，未逐块实机验收。
 - 串口没命中 `close_on` 会落 `inconclusive`，**不计通过**。
 
 ## 深入

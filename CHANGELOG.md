@@ -5,9 +5,11 @@
 
 ---
 
-## [Unreleased]
+## [1.2.0] — 2026-12-16
 
-### 2026-12-16 · Zephyr 版本选择与默认骨架去 ESP32-S31
+**DSH 插件 `dsh-kharon-cockpit` 1.2.0。** Zephyr 版本可选、拉取可分模式，CLI / 插件设置页 / Web 驾驶舱三方同源。
+
+### 新增 / 变更
 
 - 新增 `kharon platform versions` / `kharon platform use <tag|sha>`：前者列「作者实测基线 +
   官方 tag（RC 折叠、LTS 标记，缓存 24h，离线标 stale）」，后者把所选版本一次写进
@@ -46,6 +48,9 @@
   `KHARON_ENVPACKS`（内网 / 离线清单，URL 可写 `file://`）、手动归档复用
   （把包存成 `<toolId>.<ext>` 即跳过下载，仍校验 sha256）、整目录拷贝
   `~/.kharon/env` 并用 `KHARON_ENV_ROOT` 指向、`bootstrap --offline` 只体检不联网。
+- 插件版本 **1.1.3 → 1.2.0**；文档同步：根 README / DEV-GUIDE（新增「3c. 选 Zephyr 版本与拉取模式」）/
+  `docs/README.md` 索引 / 插件 README（版本区与拉取模式表、单测 153 项）；安装命令统一为
+  `dsh-kharon-cockpit@^1.2.0`，骨架示例计数统一为 5 颗芯片。
 
 ---
 

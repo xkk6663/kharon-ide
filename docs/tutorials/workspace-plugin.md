@@ -69,7 +69,7 @@
 
 ```powershell
 .\kharon.cmd examples --check            # 只读：会往工作区写哪些文件
-.\kharon.cmd examples --init             # 落盘 166 个文件、6 颗芯片各一个最小工程
+.\kharon.cmd examples --init             # 落盘默认骨架、5 颗芯片各一个最小工程
 .\kharon.cmd examples --init --root D:\my-ws   # 指定落点（不写默认的 ../zephyr-workspace）
 ```
 

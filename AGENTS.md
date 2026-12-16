@@ -41,7 +41,7 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 .\kharon.cmd workspace current                     # 当前根 + 它从哪来
 .\kharon.cmd workspace list                        # 已登记的全部工作区
 
-.\kharon.cmd workspace init D:\new-ws --use        # 落官方骨架（6 个示例）并切过去
+.\kharon.cmd workspace init D:\new-ws --use        # 落官方骨架（5 个示例）并切过去
 .\kharon.cmd workspace pack --out my-ws.zip        # 打包（白名单：只收源文件与清单）
 .\kharon.cmd workspace pull my-ws.zip --use        # 拉别人的工作区（只写不存在的文件）
 ```
@@ -81,6 +81,7 @@ CLI 与 Web 驾驶舱共用同一个内核、同一份运行事件。
 
 `kharon` 自有：`deps [--check]` · `bootstrap [--check|--full|--pinned|--learning|--dry-run|--write-local|--env|--sdk|--tools|--offline]` ·
 `examples [--check|--init [--dry-run]]` · `workspace [list|add|use|current|remove|init|pack|pull]` · `where` · `env [--out P]` · `adapt APP [--write]` ·
+`platform versions|use <tag|sha> [--full|--chip <vendor/board>|--pinned] [--dry-run] [--accept-unverified]` ·
 `cockpit [--port N]` · `mcp [--url URL]` · `chip ensure|scan|resolve|onboard`。
 
 转发给 `elab`：`list` · `doctor [-p <p>] [--deep] [--workspace]` · `ws [-p <p>|--app <dir>] [--modules]` ·
@@ -120,7 +121,7 @@ MCP 侧另有 `plan` 与 `workspace`（discover / list / inspect / register / sw
 ## 7. 任务配方
 
 **加一个示例工程（骨架内）**
-1. 复制 `applications/_template` → `applications/<family>/<name>/`（`family` ∈ `stm32f1 stm32f4 stm32g4 nrf52 esp32s3 esp32s31`）。
+1. 复制 `applications/_template` → `applications/<family>/<name>/`（`family` ∈ `stm32f1 stm32f4 stm32g4 nrf52 esp32s3`）。
 2. 改 `prj.conf` 与 `src/main.c`：只依赖 `printk` + `k_sleep`，每秒一行 `t=%3u s <name> alive`。
 3. 加 `kharon-manifest/products/kharon/<name>.yaml`：`name` = 目录名，`root: ${ZEPHYR_ROOT}/applications/<family>/<name>`，
    `serial.baud: 115200`，`monitor.close_on` 指向心跳行。
