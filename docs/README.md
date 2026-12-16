@@ -63,6 +63,7 @@
 | [ICD_cockpit_events](design/ICD_cockpit_events.md) | 事件契约与 SSE |
 | [技术方案_调试面板复刻cortex-debug](design/技术方案_调试面板复刻cortex-debug.md) | 调试工作区 P0–P3 |
 | [DSH 插件 · Zephyr 驾驶舱可行性调研](design/DSH插件-Zephyr驾驶舱-可行性调研_2026-12-14.md) | 插件形态、客户端契约、设置页与构建链路取证 |
+| [技术方案_Zephyr版本选择与默认工作区](design/技术方案_Zephyr版本选择与默认工作区_2026-12-16.md) | 版本选择器、platform use 写入顺序、锁文件与骨架去 S31 |
 
 ## assets/
 
