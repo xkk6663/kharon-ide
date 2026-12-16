@@ -81,6 +81,7 @@
     <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></symbol>
     <symbol id="i-mouse-pointer" viewBox="0 0 24 24"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/><path d="m12.5 12.5 4 7.5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-upload-cloud" viewBox="0 0 24 24"><path d="M12 13v8"/><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="m8 17 4-4 4 4"/></symbol>
   </svg>
 
   <div class="cosmos" aria-hidden="true">
@@ -434,7 +435,7 @@
             <span>打开站内教程文档</span>
             <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
           </a>
-          <span class="tutorials-cta-note">119 篇教程全部可在页面内阅读，支持目录、搜索与上一篇 / 下一篇。</span>
+          <span class="tutorials-cta-note">119 篇教程整理成 10 个部分，支持分区入口、目录折叠、搜索与逐篇阅读。</span>
         </div>
       </div>
     </section>
@@ -703,24 +704,56 @@
       <div class="container docs-shell" id="docsShell">
         <aside class="docs-rail" id="docsRail" aria-label="教程目录">
           <div class="docs-rail-head">
-            <span class="docs-rail-title">教程文档</span>
+            <span class="docs-rail-title">教程目录</span>
             <span class="docs-rail-hint" id="docRailHint">加载中</span>
+            <button class="docs-rail-btn" id="docsRailCollapse" type="button" title="收起目录" aria-label="收起教程目录">
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+            </button>
           </div>
+          <a class="docs-all-link" href="#/docs" data-route="/docs" id="docsAllLink">
+            <svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg>
+            <span>全部教程分区</span>
+            <svg class="icon docs-all-arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </a>
           <label class="docs-search">
             <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
-            <input type="search" id="docSearch" placeholder="搜索教程标题或摘要…" autocomplete="off">
+            <input type="search" id="docSearch" placeholder="搜索标题、摘要或分区…" autocomplete="off">
           </label>
           <div class="doc-list" id="docList"></div>
         </aside>
+
+        <div class="docs-resizer docs-rail-resizer" id="docsRailResizer" role="separator" aria-orientation="vertical" aria-label="拖动调整教程目录宽度（双击复位）" tabindex="0"><i></i></div>
 
         <div class="docs-main">
           <div class="docs-overview" id="docOverview">
             <header class="docs-hero reveal">
               <p class="eyebrow">教程文档 · DOCS</p>
-              <h1>119 篇教程，<br><span class="grad-text">在这里直接读。</span></h1>
-              <p>全部来自仓库 <code>docs/tutorials</code>：Zephyr 上手、IDE 101、驱动与无线专题、CAN 实战。左栏按分组浏览或搜索，点开即可在站内阅读。</p>
+              <h1>119 篇教程，<br><span class="grad-text">按 10 个部分读。</span></h1>
+              <p>全部来自仓库 <code>docs/tutorials</code>，整理成 10 个分区：入门与总览、Zephyr 基础、实机实战、驱动、应用外设、无线蓝牙、OTA、系统跨芯片、CAN 专题、参考归档。每部分有独立入口，左栏可折叠、可切换。</p>
+              <div class="docs-hero-meta" id="docsHeroMeta"></div>
             </header>
-            <div class="doc-cards-wrap" id="docCards"></div>
+            <div class="doc-sections" id="docSections"></div>
+            <div class="doc-cards-wrap" id="docCards" hidden></div>
+          </div>
+
+          <div class="docs-section" id="docSection" hidden>
+            <div class="section-banner" id="sectionBanner">
+              <button class="doc-back section-back" type="button" id="sectionBack">
+                <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+                <span>全部教程分区</span>
+              </button>
+              <div class="section-banner-main">
+                <span class="section-banner-icon" id="sectionIcon"><svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg></span>
+                <div class="section-banner-copy">
+                  <p class="eyebrow" id="sectionEyebrow">教程分区</p>
+                  <h1 id="sectionTitle"></h1>
+                  <p class="section-banner-desc" id="sectionDesc"></p>
+                </div>
+              </div>
+              <div class="section-banner-stats" id="sectionStats"></div>
+              <div class="section-switch" id="sectionSwitch" role="navigation" aria-label="切换教程分区"></div>
+            </div>
+            <div class="section-docs" id="sectionDocs"></div>
           </div>
 
           <div class="doc-view" id="docView" hidden>
@@ -728,6 +761,10 @@
               <button class="doc-back" type="button" id="docBack">
                 <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
                 <span>全部教程</span>
+              </button>
+              <button class="doc-section-chip" type="button" id="docSectionChip" title="查看当前分区">
+                <svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg>
+                <span id="docSectionChipText">分区</span>
               </button>
               <span class="doc-meta" id="docMeta"></span>
               <a class="doc-gh" id="docGithub" href="#" target="_blank" rel="noopener noreferrer">
@@ -740,14 +777,28 @@
           </div>
         </div>
 
+        <div class="docs-resizer docs-toc-resizer" id="docsTocResizer" role="separator" aria-orientation="vertical" aria-label="拖动调整本篇目录宽度（双击复位）" tabindex="0"><i></i></div>
+
         <aside class="docs-toc" id="docsToc" aria-label="本篇目录">
           <div class="docs-rail-head">
             <span class="docs-rail-title">本篇目录</span>
             <span class="docs-rail-hint" id="tocCount"></span>
+            <button class="docs-rail-btn" id="docsTocCollapse" type="button" title="收起本篇目录" aria-label="收起本篇目录">
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+            </button>
           </div>
           <nav class="doc-toc-list" id="docTocBody"></nav>
         </aside>
       </div>
+
+      <button class="docs-edge docs-rail-edge" id="docsRailEdge" type="button" title="展开教程目录" aria-label="展开教程目录" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+        <span>目录</span>
+      </button>
+      <button class="docs-edge docs-toc-edge" id="docsTocEdge" type="button" title="展开本篇目录" aria-label="展开本篇目录" hidden>
+        <span>本篇目录</span>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+      </button>
       <button class="docs-fab" id="docsRailOpen" type="button" aria-label="打开教程目录">
         <svg class="icon" aria-hidden="true"><use href="#i-list-tree"></use></svg>
         <span>目录</span>

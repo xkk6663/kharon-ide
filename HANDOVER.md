@@ -8,7 +8,7 @@
 
 ## 1. 一句话现状
 
-官网已发布上线：首页、DSH 插件、教程文档、Zephyr 专区四个视图通过 hash 路由切换；119 篇教程可在站内按标题摘要搜索、按需加载正文阅读并查看本篇目录；背景粒子引擎完成密度与交互增强（指针星座、旋转准星、彗星轨迹、双层冲击波）。
+官网已发布上线：首页、DSH 插件、教程文档、Zephyr 专区四个视图通过 hash 路由切换；119 篇教程整理为 10 个分区，支持分区入口卡片、`#/section/<id>` 分区页、左栏手风琴折叠与整栏收起、左右栏拖拽调宽、搜索、按需加载阅读与滚动高亮目录；背景粒子引擎完成密度与交互增强（指针星座、旋转准星、彗星轨迹、双层冲击波）。
 
 | 项 | 当前值 |
 |---|---|
@@ -44,8 +44,9 @@ kharon-ide/website/
 |---|---|---|
 | `#/` | `#view-home` | 首页：Hero、统计条、Web 驾驶舱、教程双路线、评价、FAQ、下载 |
 | `#/dsh` | `#view-dsh` | DSH 插件：右栏驾驶舱、六页面板 tabs |
-| `#/docs` | `#view-docs` | 教程文档总览：分组卡片 + 左栏目录 + 搜索 |
-| `#/docs/<id>` | `#view-docs` 阅读态 | 单篇教程：Markdown 正文 + 右栏本篇目录 + 上一篇/下一篇 |
+| `#/docs` | `#view-docs` 总览态 | 教程文档总览：10 个分区入口卡片（独立按钮文案/图标/配色）+ 左栏手风琴目录 + 搜索 |
+| `#/section/<id>` | `#view-docs` 分区态 | 分区视图：横幅、分区切换胶囊、按 parts 分组的文档卡片 |
+| `#/docs/<id>` | `#view-docs` 阅读态 | 单篇教程：Markdown 正文 + 右栏本篇目录（滚动高亮）+ 分区内上一篇/下一篇 |
 | `#/zephyr` | `#view-zephyr` | Zephyr 专区：生态架构、芯片适配卡、工作区三形态 |
 
 切换逻辑在 `app.js` 末尾「Tutorial docs reader and hash routing」段：`parseRoute()` 解析 hash，`handleRoute()` 显示对应 `.view`、同步导航高亮、关闭移动目录、按需回顶；视图切换时触发 `kharon:viewchange` 事件供粒子层重新测量。
@@ -57,12 +58,13 @@ kharon-ide/website/
 ### 3.1 多页面与教程阅读器
 
 - 首页之外原来滚动锚点式的 DSH、Zephyr、教程区块拆成独立视图，导航改为 `#/`、`#/dsh`、`#/docs`、`#/zephyr` 四个路由；旧的区块内锚点（如 `#dsh`）仍兼容，会回到首页并滚到对应区块。
-- 站内教程阅读器借鉴 `dsh-elab-flow` 的结构：
-  - 左栏：分组列表（入门与 IDE 14 / Zephyr 主线 95 / CAN 实战 10）、关键词搜索、当前篇高亮。
-  - 中间：总览卡片网格；进入单篇后渲染 Markdown（标题、表格、引用、代码块、图片、任务列表、`<details>`、跨文档 `.md` 链接改写为站内路由）。
-  - 右栏：本篇目录（h2/h3 自动生成，滚动高亮），无标题时隐藏。
-  - 底部：上一篇 / 下一篇；工具栏「全部教程」返回总览、「原文」跳 GitHub。
-  - 窄屏（≤960px）左栏变为抽屉，左下角浮动「目录」按钮打开。
+- 站内教程阅读器借鉴 `dsh-elab-flow` 的结构，第四轮整理为分区制：
+  - 10 个分区（入门与总览 / Zephyr 基础与环境 / Zephyr 实机实战 / 驱动开发 / 应用与外设进阶 / 无线与蓝牙 USB / OTA 与固件升级 / 系统与跨芯片 / CAN 实战专题 / 参考与归档），分区配置集中在 `build_docs.py` 的 `SECTIONS`，前端由 `docs-index.json` 的 `sections` 元数据驱动。
+  - 左栏：分区手风琴（每组可折叠，组头含分区跳转；展开后按 parts 列出文档）、关键词搜索、当前分区/当前篇高亮；整栏可收起为左侧边缘按钮；支持拖拽调宽、双击复位、键盘步进，宽度与折叠状态写入 localStorage。
+  - 中间：总览态为 10 张分区入口卡片（不同文案/图标/色调的进入按钮）与搜索结果卡片；分区态为横幅 + 切换胶囊 + 分组文档卡片；阅读态渲染 Markdown（标题、表格、引用、代码块、图片、任务列表、`<details>`、跨文档 `.md` 链接改写为站内路由、原始 HTML 白名单标签与 `<https://>` 自动链接、`align="center"` 居中块）。
+  - 右栏：本篇目录（h2/h3 自动生成，滚动 spy 高亮），可收起为右侧边缘按钮，支持拖拽调宽；非阅读态隐藏。
+  - 底部：分区内上一篇 / 下一篇；工具栏分区胶囊回分区、「全部教程」回总览、「原文」跳 GitHub。
+  - 窄屏（≤960px）左栏变为抽屉，左下角浮动「目录」按钮打开；≤1180px 自动隐藏右栏。
 - Markdown 渲染器是 `app.js` 里的手写轻量实现（`renderMarkdown`），无第三方库；支持把仓库内相对图片路径改写到 `tut-assets/`。
 
 ### 3.2 教程构建脚本 `build_docs.py`
@@ -72,9 +74,9 @@ cd kharon-ide
 python website/build_docs.py
 ```
 
-- 递归扫描 `docs/tutorials/**/*.md`，自动分组、排序、提取标题/摘要/阅读时长。
-- 把引用到的本地图片（含 `assets/`、`zephyr/...`、`packages/...` 等相对路径）复制到 `website/tut-assets/`，并把 Markdown 图片路径改写为站内相对路径。
-- 生成 `website/data/docs-index.json`（约 55 KB，119 篇元数据）与 `website/data/docs/<id>.json`（单篇 Markdown 正文）；阅读器按需拉取单篇正文。
+- 递归扫描 `docs/tutorials/**/*.md`，按 `SECTIONS` 配置与 `classify()` 规则归入 10 个分区、自动分区内序号与 parts 分组，提取标题/摘要/阅读时长。
+- 把引用到的本地图片（含 `assets/`、`zephyr/...`、`packages/...` 等相对路径，以及原始 `<img src="...">`）复制到 `website/tut-assets/`，并把图片路径改写为站内相对路径。
+- 生成 `website/data/docs-index.json`（约 63 KB，含 `sections` 分区元数据与 119 篇文档元数据）与 `website/data/docs/<id>.json`（单篇 Markdown 正文）；阅读器按需拉取单篇正文。
 - 教程有新增或修改时，**发布前必须重跑此脚本**。
 - `website/data/` 与 `website/tut-assets/` 已加入 `.gitignore`，不进 main；gh-pages 发布时需要一并复制（见第 6 节）。
 
@@ -153,8 +155,8 @@ node --check kharon-ide/website/app.js
 | 检查项 | 结果 |
 |---|---|
 | `interact_check.js` | 全 PASS，零 console 错误，桌面与移动无横向溢出 |
-| `docs_probe.js` | 27 项 PASS，119 篇卡片/目录渲染，搜索 52 条命中 |
-| `docs_assets_check.js` | Markdown 结构、58 张文档图片全部加载，无 4xx/5xx |
+| `docs_probe.js` | 54 项 PASS，10 分区入口/折叠/切换/搜索/收起/拖拽/深链/移动抽屉全覆盖 |
+| `docs_assets_check.js` | Markdown 结构、52 篇含图文档图片全部加载，无 4xx/5xx |
 | 静态检查 | HTML 配对、ID 唯一、本地引用完整、无 em dash / emoji |
 
 > 静态检查脚本对 `var(--d, 0ms)` 这类写法会误报一次「非 transform/opacity transition」，属于粗解析误判，不是真实问题。
