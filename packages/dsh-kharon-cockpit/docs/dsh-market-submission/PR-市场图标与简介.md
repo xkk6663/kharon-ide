@@ -5,11 +5,28 @@
 **来源备份**：本仓 `packages/dsh-kharon-cockpit/docs/dsh-market-submission/xkk6663__kharon-ide--packages-dsh-kharon-cockpit.yml`
 
 > **状态（2026-12-16 复核）**：[awesome-dsh-plugin#23405](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/23405)
-> 仍 open，1 个文件 +7 行，门禁 `gate` **success**，`mergeable_state=clean`，无 reviewer 意见。
-> PR 描述已更新到 `1.1.2` / 13 个 MCP 工具（含 `kharon_workspace` 与工作区切换/新端口实例）。
-> 合并需要该仓写权限（本机令牌身份 `xkk6663`，对上游只有读权限，merge API 返回 404），
-> 按规则不催、不动分支，等维护者处理。
-> **本目录里的 yml 就是实际提交的那份**（短描述）；下面第 3 节曾写过一版更长的描述，已按提交版收敛。
+> **已由维护者合并**（merge commit `bc0df21`，merged_at 2026-12-15 19:46:39），条目进入市场目录。
+> 维护者合并时给 `description` 追加了一句披露：路由声明 `auth: required`，但 `engines.dsh` 允许
+> 0.2.x（0.2.0–0.2.2 会忽略 `WebRoute.auth`），且 handler 未调用 `connection.requestRejection` / `admit`；
+> 并提示「收紧 engines.dsh 至 >=0.2.3 或接入宿主准入后发新版，欢迎提 PR 移除该披露句」。
+>
+> **已按第一条建议修复**：`engines.dsh` 收紧为 `>=0.2.3`，`dsh-kharon-cockpit@1.1.3` 已发布 npm
+> （源码提交 `0434203`，含回归用例），并已提 [#23585](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/23585)
+> 删除该披露句（只改 `description` 两行）。
+>
+> **市场可见性（2026-12-16 实测）**：官方目录 `https://awesome-dsh-plugin.com/plugins.json`
+> （`updated=2026-12-15`，15841 条）中已含本插件，`name=kharon-ide#dsh-kharon-cockpit`、
+> `category=dev`、`added=2026-12-15`、`install=dsh plugin --profile web add github:xkk6663/kharon-ide#path:/packages/dsh-kharon-cockpit`；
+> 详情页 `/p/xkk6663/kharon-ide--packages-dsh-kharon-cockpit/` 返回 200。
+> 本机 `~/.dsh/dsh-market/catalog-served/v1/` 缓存仍停在 `data.updated=2026-12-14`（15714 条，无本插件），
+> 属客户端缓存滞后，在市场里刷新一次即可看到。
+>
+> **隔离验收（DSH 0.3.0-rc.2 headless，独立 profile `kharonmarket`，npm `1.1.3` 实装）**：
+> MCP 桥挂上 13 个工具、`fallback=0`、`mcpManager` 状态 `connected/13`、`approval` 在场；
+> 写级解析 `status/projects/plan/run_status/log/matrix/board=L0`、`run/cancel=L1`、
+> `serial/debug/workspace=L2`、`ensure(apply)=L3`、`run(steps=flash)=L2`，抹掉描述标记后判定不变。
+> headless 无 `webServer` 服务，前缀路由不注册（符合预期）。
+> **本目录里的 yml 是首次提交版**（不含披露句）；下面第 3 节曾写过一版更长的描述，已按提交版收敛。
 
 ## 改了什么
 
