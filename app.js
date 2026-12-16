@@ -989,7 +989,9 @@
     flat: [],
     query: '',
     currentId: null,
-    tocObserver: null
+    openToken: 0,
+    tocObserver: null,
+    bodyCache: {}
   };
 
   function closeDocsRail() {
@@ -1051,6 +1053,7 @@
     if (!docsEls.overview || !docsEls.view) {
       return;
     }
+    docsState.openToken++;
     docsState.currentId = null;
     docsEls.overview.hidden = false;
     docsEls.view.hidden = true;
@@ -1103,7 +1106,7 @@
     docsEls.overview.hidden = true;
     docsEls.view.hidden = false;
     var toc = [];
-    docsEls.body.innerHTML = renderMarkdown(doc.md, doc, docsState, toc);
+    docsEls.body.innerHTML = renderMarkdown(docsState.bodyCache[doc.id] || '', doc, docsState, toc);
     if (docsEls.meta) {
       docsEls.meta.textContent = doc.group + ' · ' + doc.minutes + ' 分钟 · ' + doc.chars + ' 字';
     }
@@ -1162,6 +1165,52 @@
     renderDocList();
   }
 
+  function openDoc(doc) {
+    var token = ++docsState.openToken;
+    docsState.currentId = doc.id;
+    document.title = doc.name + ' · 教程 · Kharon';
+    renderDocList();
+    if (Object.prototype.hasOwnProperty.call(docsState.bodyCache, doc.id)) {
+      renderDoc(doc);
+      return;
+    }
+    docsEls.overview.hidden = true;
+    docsEls.view.hidden = false;
+    docsEls.body.innerHTML = '<p class="doc-empty">正在加载教程正文…</p>';
+    docsEls.pager.innerHTML = '';
+    docsEls.pager.hidden = true;
+    if (docsEls.meta) {
+      docsEls.meta.textContent = doc.group + ' · ' + doc.minutes + ' 分钟 · ' + doc.chars + ' 字';
+    }
+    if (docsEls.shell) {
+      docsEls.shell.classList.add('no-toc');
+    }
+    if (docsEls.tocBody) {
+      docsEls.tocBody.innerHTML = '';
+    }
+    if (docsEls.tocCount) {
+      docsEls.tocCount.textContent = '';
+    }
+    var bodyUrl = 'data/docs/' + doc.id.split('/').map(encodeURIComponent).join('/') + '.json';
+    fetch(bodyUrl).then(function (response) {
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
+      return response.json();
+    }).then(function (data) {
+      docsState.bodyCache[doc.id] = data && typeof data.md === 'string' ? data.md : '';
+      if (token !== docsState.openToken || currentViewKey !== '/docs') {
+        return;
+      }
+      renderDoc(doc);
+    }).catch(function () {
+      if (token !== docsState.openToken) {
+        return;
+      }
+      docsEls.body.innerHTML = '<p class="doc-empty">教程正文加载失败，请前往 <a href="' + REPO_BLOB + doc.file + '" target="_blank" rel="noopener noreferrer">GitHub 原始文档</a> 阅读。</p>';
+    });
+  }
+
   function ensureDocs() {
     if (docsState.loaded) {
       return Promise.resolve(docsState.data);
@@ -1169,7 +1218,7 @@
     if (docsState.loading) {
       return docsState.loading;
     }
-    docsState.loading = fetch('data/docs.json').then(function (response) {
+    docsState.loading = fetch('data/docs-index.json').then(function (response) {
       if (!response.ok) {
         throw new Error('HTTP ' + response.status);
       }
@@ -1179,7 +1228,7 @@
       docsState.flat = data.docs || [];
       docsState.flat.forEach(function (doc, index) {
         doc._num = String(index + 1).padStart(2, '0');
-        doc._hay = (doc.name + ' ' + doc.title + ' ' + doc.desc + ' ' + doc.id + ' ' + doc.md).toLowerCase();
+        doc._hay = (doc.name + ' ' + doc.title + ' ' + doc.desc + ' ' + doc.id + ' ' + doc.group).toLowerCase();
         docsState.byId[doc.id] = doc;
         docsState.byFile[doc.file] = doc;
       });
@@ -1220,6 +1269,8 @@
         if (currentViewKey !== '/docs') {
           return;
         }
+        docsEls.overview.hidden = false;
+        docsEls.view.hidden = true;
         docsEls.cards.innerHTML = '<p class="doc-empty">教程数据加载失败，请前往 <a href="https://github.com/xkk6663/kharon-ide/tree/main/docs/tutorials" target="_blank" rel="noopener noreferrer">GitHub 文档目录</a> 阅读。</p>';
       });
       return;
@@ -1236,7 +1287,7 @@
         document.title = SITE_TITLE;
         return;
       }
-      renderDoc(doc);
+      openDoc(doc);
     } else {
       renderDocOverview();
       document.title = SITE_TITLE;
