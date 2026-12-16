@@ -1,0 +1,996 @@
+/* Kharon official site · real-time 3D particle field.
+   Hand-written WebGL 1.0 (no framework, no external library, no textures).
+   Layers: far dust, a two-arm spiral constellation with proximity links,
+   foreground bokeh, and a pointer flare. Camera orbits with time, scroll and
+   pointer; the pointer pushes and swirls particles in 3D, a tap sends a
+   spherical shockwave through the field. */
+(function () {
+  'use strict';
+
+  var canvas = document.getElementById('cosmosCanvas');
+  var docEl = document.documentElement;
+  if (!canvas) {
+    return;
+  }
+
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var coarse = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
+
+  var gl = null;
+  var ctxOpts = { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' };
+  try {
+    gl = canvas.getContext('webgl', ctxOpts) || canvas.getContext('experimental-webgl', ctxOpts);
+  } catch (error) {
+    gl = null;
+  }
+  if (!gl) {
+    docEl.classList.add('no-webgl');
+    return;
+  }
+  docEl.classList.add('has-webgl');
+
+  /* ------------------------------------------------------------------ *
+   * Scene budget
+   * ------------------------------------------------------------------ */
+  var FAR = coarse ? 100 : 210;
+  var DUST = coarse ? 430 : 940;
+  var BOKEH = coarse ? 50 : 118;
+  var TOTAL = FAR + DUST + BOKEH + 1;
+  var FLARE = TOTAL - 1;
+  var LINK_MAX = coarse ? 320 : 860;
+  var DPR_CAP = coarse ? 1.4 : 1.6;
+  var MAX_PULSES = 3;
+
+  /* Deterministic layout: every visit opens on the same composed field. */
+  var seed = 20261216;
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function range(a, b) {
+    return a + (b - a) * rand();
+  }
+  function gauss() {
+    var u = 1 - rand();
+    var v = rand();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v);
+  }
+
+  var home = new Float32Array(TOTAL * 3);
+  var pos = new Float32Array(TOTAL * 3);
+  var vel = new Float32Array(TOTAL * 3);
+  var colBuf = new Float32Array(TOTAL * 4);
+  var propBuf = new Float32Array(TOTAL * 2);
+  var tint = new Uint8Array(TOTAL);
+  var kind = new Uint8Array(TOTAL); /* 0 far dust, 1 spiral dust, 2 bokeh, 3 flare */
+  var baseAlpha = new Float32Array(TOTAL);
+  var weight = new Float32Array(TOTAL);
+  var phase = new Float32Array(TOTAL);
+
+  var PALETTE = {
+    dark: [
+      [0.62, 0.44, 1.00],
+      [0.78, 0.68, 1.00],
+      [1.00, 0.50, 0.80],
+      [1.00, 0.42, 0.86],
+      [0.26, 0.88, 1.00],
+      [0.66, 0.95, 1.00],
+      [0.97, 0.97, 1.00]
+    ],
+    light: [
+      [0.38, 0.19, 0.84],
+      [0.52, 0.34, 0.94],
+      [0.84, 0.15, 0.54],
+      [0.93, 0.23, 0.63],
+      [0.02, 0.50, 0.64],
+      [0.06, 0.60, 0.76],
+      [0.34, 0.27, 0.80]
+    ]
+  };
+
+  /* ------------------------------------------------------------------ *
+   * Build particles
+   * ------------------------------------------------------------------ */
+  (function buildParticles() {
+    var i, i3, x, y, z, t, u, r, th;
+
+    /* Far dust: wide, faint backdrop volume. */
+    for (i = 0; i < FAR; i++) {
+      i3 = i * 3;
+      x = range(-27, 27);
+      y = range(-15, 15);
+      z = range(-28, -7);
+      home[i3] = x; home[i3 + 1] = y; home[i3 + 2] = z;
+      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+      u = rand();
+      tint[i] = u < 0.34 ? 6 : u < 0.6 ? 5 : u < 0.8 ? 4 : 1;
+      kind[i] = 0;
+      propBuf[i * 2] = range(0.048, 0.128);
+      propBuf[i * 2 + 1] = rand() * 10;
+      baseAlpha[i] = range(0.34, 0.64);
+      weight[i] = 0.32;
+      phase[i] = rand() * 6.283;
+    }
+
+    /* Spiral dust: bright bulge, two arms and a scattered halo, thick in Y. */
+    for (i = FAR; i < FAR + DUST; i++) {
+      i3 = i * 3;
+      var mode = rand();
+      var warm = false;
+      if (mode < 0.17) {
+        /* dense warm core */
+        r = Math.pow(rand(), 1.9) * 3.5 + 0.22;
+        th = rand() * 6.283185307;
+        x = Math.cos(th) * r;
+        z = Math.sin(th) * r * 0.92;
+        y = gauss() * (0.4 + r * 0.15);
+        warm = true;
+      } else if (mode < 0.35) {
+        /* flat halo disc */
+        r = Math.pow(rand(), 0.6) * 15.8 + 1.1;
+        th = rand() * 6.283185307;
+        x = Math.cos(th) * r;
+        z = Math.sin(th) * r * 0.86;
+        y = gauss() * (0.78 + r * 0.1);
+      } else {
+        /* two logarithmic arms */
+        t = Math.pow(rand(), 0.72);
+        r = 2.1 + t * 14.3;
+        th = (rand() < 0.5 ? 0 : Math.PI) + r * 0.34 + range(-0.32, 0.32);
+        x = Math.cos(th) * r + gauss() * 0.46;
+        z = Math.sin(th) * r * 0.86 + gauss() * 0.46;
+        y = gauss() * (0.46 + r * 0.085);
+      }
+      home[i3] = x; home[i3 + 1] = y; home[i3 + 2] = z;
+      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+      u = rand();
+      if (warm && u < 0.42) {
+        tint[i] = rand() < 0.5 ? 1 : 6;
+      } else {
+        tint[i] = u < 0.44 ? (rand() < 0.26 ? 1 : 0) : u < 0.69 ? (rand() < 0.34 ? 3 : 2) : u < 0.93 ? (rand() < 0.4 ? 5 : 4) : 6;
+      }
+      kind[i] = 1;
+      var px = rand();
+      var sz = 0.084 + Math.pow(px, 1.8) * 0.26;
+      if (rand() < 0.07) {
+        sz = range(0.34, 0.6);
+      }
+      propBuf[i * 2] = sz;
+      propBuf[i * 2 + 1] = rand() * 10;
+      baseAlpha[i] = sz > 0.3 ? range(0.88, 1) : range(0.62, 0.96);
+      weight[i] = 1;
+      phase[i] = rand() * 6.283;
+    }
+
+    /* Foreground bokeh: big soft orbs close to the camera lens. */
+    for (i = FAR + DUST; i < FAR + DUST + BOKEH; i++) {
+      i3 = i * 3;
+      x = range(-15.5, 15.5);
+      y = range(-8.6, 8.6);
+      z = range(4.6, 10.8);
+      home[i3] = x; home[i3 + 1] = y; home[i3 + 2] = z;
+      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+      u = rand();
+      tint[i] = u < 0.5 ? (rand() < 0.5 ? 0 : 1) : u < 0.82 ? (rand() < 0.5 ? 2 : 3) : 4;
+      kind[i] = 2;
+      propBuf[i * 2] = range(0.62, 1.78);
+      propBuf[i * 2 + 1] = rand() * 10;
+      baseAlpha[i] = range(0.16, 0.34);
+      weight[i] = 0.34;
+      phase[i] = rand() * 6.283;
+    }
+
+    /* Pointer flare (index FLARE): follows the cursor as a soft light. */
+    i3 = FLARE * 3;
+    home[i3] = 0; home[i3 + 1] = 0; home[i3 + 2] = 0;
+    pos[i3] = 0; pos[i3 + 1] = 0; pos[i3 + 2] = 0;
+    tint[FLARE] = 6;
+    kind[FLARE] = 3;
+    propBuf[FLARE * 2] = 0.58;
+    propBuf[FLARE * 2 + 1] = 0;
+    baseAlpha[FLARE] = 0;
+    weight[FLARE] = 0;
+    phase[FLARE] = 0;
+  })();
+
+  /* Proximity links in the spiral dust: nearest forward neighbour, so each
+     pair appears once. Positions are live, so links flex with the field. */
+  var edgeIndices = [];
+  (function buildLinks() {
+    var a, b, a3, b3, dx, dy, dz, d2, best, bestD;
+    for (a = FAR; a < FAR + DUST && edgeIndices.length / 2 < LINK_MAX; a++) {
+      a3 = a * 3;
+      best = -1;
+      bestD = 4.6;
+      for (b = a + 1; b < FAR + DUST; b++) {
+        b3 = b * 3;
+        dx = home[a3] - home[b3];
+        dy = home[a3 + 1] - home[b3 + 1];
+        dz = home[a3 + 2] - home[b3 + 2];
+        d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < bestD) {
+          bestD = d2;
+          best = b;
+        }
+      }
+      if (best >= 0) {
+        edgeIndices.push(a, best);
+      }
+    }
+  })();
+  var edgeCount = edgeIndices.length / 2;
+
+  /* ------------------------------------------------------------------ *
+   * GL resources
+   * ------------------------------------------------------------------ */
+  var POINT_VS = [
+    'attribute vec3 aPos;',
+    'attribute vec4 aColor;',
+    'attribute vec2 aProp;',
+    'uniform mat4 uViewProj;',
+    'uniform vec3 uCam;',
+    'uniform float uTime;',
+    'uniform float uScale;',
+    'uniform float uMaxSize;',
+    'uniform float uFade;',
+    'uniform float uFogNear;',
+    'uniform float uFogFar;',
+    'varying vec4 vColor;',
+    'void main() {',
+    '  gl_Position = uViewProj * vec4(aPos, 1.0);',
+    '  float dist = distance(uCam, aPos);',
+    '  float px = uScale * aProp.x / max(dist, 0.7);',
+    '  gl_PointSize = clamp(px, 1.0, uMaxSize);',
+    '  float tw = 0.78 + 0.22 * sin(uTime * (0.5 + fract(aProp.y) * 1.6) + aProp.y * 6.2831853);',
+    '  float fog = 1.0 - clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);',
+    '  fog = fog * fog;',
+    '  float nearFade = smoothstep(0.9, 3.2, dist);',
+    '  vColor = vec4(aColor.rgb, aColor.a * tw * (0.34 + 0.66 * fog) * nearFade * uFade);',
+    '}'
+  ].join('\n');
+
+  var POINT_FS = [
+    'precision mediump float;',
+    'varying vec4 vColor;',
+    'uniform float uCore;',
+    'void main() {',
+    '  vec2 d = gl_PointCoord - 0.5;',
+    '  float r = length(d) * 2.0;',
+    '  if (r > 1.0) discard;',
+    '  float halo = pow(1.0 - r, 1.5);',
+    '  float core = smoothstep(0.5, 0.0, r);',
+    '  vec3 rgb = vColor.rgb + vec3(0.6, 0.55, 0.68) * core * uCore;',
+    '  gl_FragColor = vec4(rgb, vColor.a * halo);',
+    '}'
+  ].join('\n');
+
+  var LINE_VS = [
+    'attribute vec3 aPos;',
+    'attribute vec3 aColor;',
+    'uniform mat4 uViewProj;',
+    'uniform vec3 uCam;',
+    'uniform vec3 uPointer;',
+    'uniform float uLineAlpha;',
+    'uniform float uFade;',
+    'uniform float uFogNear;',
+    'uniform float uFogFar;',
+    'varying vec3 vColor;',
+    'varying float vAlpha;',
+    'void main() {',
+    '  gl_Position = uViewProj * vec4(aPos, 1.0);',
+    '  float dist = distance(uCam, aPos);',
+    '  float fog = 1.0 - clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);',
+    '  fog = fog * fog;',
+    '  vec3 pd = aPos - uPointer;',
+    '  float boost = 1.0 + 1.25 * exp(-dot(pd, pd) * 0.045);',
+    '  vColor = aColor;',
+    '  vAlpha = uLineAlpha * (0.34 + 0.66 * fog) * boost * uFade;',
+    '}'
+  ].join('\n');
+
+  var LINE_FS = [
+    'precision mediump float;',
+    'varying vec3 vColor;',
+    'varying float vAlpha;',
+    'void main() {',
+    '  gl_FragColor = vec4(vColor, vAlpha);',
+    '}'
+  ].join('\n');
+
+  var pointProg = null;
+  var lineProg = null;
+  var posBuf, colBufGL, propBufGL, edgeBuf;
+  var maxPointSize = 64;
+
+  function compile(type, src) {
+    var shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(shader) || 'shader compile failed');
+    }
+    return shader;
+  }
+
+  function link(vsSrc, fsSrc) {
+    var vs = compile(gl.VERTEX_SHADER, vsSrc);
+    var fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    var prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(prog) || 'program link failed');
+    }
+    return prog;
+  }
+
+  function buildProgram(vsSrc, fsSrc, attribs, uniforms) {
+    var program = link(vsSrc, fsSrc);
+    var result = { program: program, a: {}, u: {} };
+    attribs.forEach(function (name) {
+      result.a[name] = gl.getAttribLocation(program, name);
+    });
+    uniforms.forEach(function (name) {
+      result.u[name] = gl.getUniformLocation(program, name);
+    });
+    return result;
+  }
+
+  try {
+    pointProg = buildProgram(POINT_VS, POINT_FS, ['aPos', 'aColor', 'aProp'], ['uViewProj', 'uCam', 'uTime', 'uScale', 'uMaxSize', 'uFade', 'uFogNear', 'uFogFar', 'uCore']);
+    lineProg = buildProgram(LINE_VS, LINE_FS, ['aPos', 'aColor'], ['uViewProj', 'uCam', 'uPointer', 'uLineAlpha', 'uFade', 'uFogNear', 'uFogFar']);
+  } catch (error) {
+    docEl.classList.add('no-webgl');
+    docEl.classList.remove('has-webgl');
+    canvas.style.display = 'none';
+    return;
+  }
+
+  function makeBuffer(target, data, usage) {
+    var buf = gl.createBuffer();
+    gl.bindBuffer(target, buf);
+    gl.bufferData(target, data, usage || gl.STATIC_DRAW);
+    return buf;
+  }
+
+  posBuf = makeBuffer(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+  colBufGL = makeBuffer(gl.ARRAY_BUFFER, colBuf, gl.DYNAMIC_DRAW);
+  propBufGL = makeBuffer(gl.ARRAY_BUFFER, propBuf, gl.STATIC_DRAW);
+  edgeBuf = makeBuffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(edgeIndices), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+
+  try {
+    var sizeRange = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+    if (sizeRange && sizeRange[1]) {
+      maxPointSize = Math.min(512, sizeRange[1]);
+    }
+  } catch (error) {
+    maxPointSize = 64;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Theme
+   * ------------------------------------------------------------------ */
+  var currentTheme = docEl.dataset.theme === 'light' ? 'light' : 'dark';
+  var coreValue = 1;
+  var twinkleValue = 1;
+  var lineAlphaValue = 0.14;
+
+  function paintColors() {
+    var pal = PALETTE[currentTheme] || PALETTE.dark;
+    var light = currentTheme === 'light';
+    var mul = light ? [0.84, 0.9, 0.74] : [1, 1, 1];
+    for (var i = 0; i < TOTAL; i++) {
+      var i4 = i * 4;
+      if (i === FLARE) {
+        colBuf[i4] = 1.0;
+        colBuf[i4 + 1] = 0.94;
+        colBuf[i4 + 2] = 1.0;
+        colBuf[i4 + 3] = 0;
+        continue;
+      }
+      var c = pal[tint[i]];
+      colBuf[i4] = c[0];
+      colBuf[i4 + 1] = c[1];
+      colBuf[i4 + 2] = c[2];
+      colBuf[i4 + 3] = baseAlpha[i] * mul[kind[i]];
+    }
+    lastFlareA = -1;
+    colorDirty = true;
+  }
+
+  function applyTheme() {
+    currentTheme = docEl.dataset.theme === 'light' ? 'light' : 'dark';
+    var light = currentTheme === 'light';
+    coreValue = light ? 0 : 0.9;
+    twinkleValue = light ? 0.72 : 1;
+    lineAlphaValue = light ? 0.28 : 0.26;
+    if (gl) {
+      gl.disable(gl.BLEND);
+      gl.enable(gl.BLEND);
+      if (light) {
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      } else {
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      }
+    }
+    paintColors();
+    if (!running) {
+      render();
+    }
+  }
+
+  if ('MutationObserver' in window) {
+    var themeObserver = new MutationObserver(function () {
+      if ((docEl.dataset.theme === 'light' ? 'light' : 'dark') !== currentTheme) {
+        applyTheme();
+      }
+    });
+    themeObserver.observe(docEl, { attributes: true, attributeFilter: ['data-theme'] });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Camera & math
+   * ------------------------------------------------------------------ */
+  var FOV = 47 * Math.PI / 180;
+  var TAN_HALF = Math.tan(FOV / 2);
+  var CAM_BASE = coarse ? 24 : 22.5;
+  var proj = new Float32Array(16);
+  var view = new Float32Array(16);
+  var viewProj = new Float32Array(16);
+  var eye = new Float32Array(3);
+  var fwd = new Float32Array(3);
+  var right = new Float32Array(3);
+  var upv = new Float32Array(3);
+  var worldW = 0;
+  var worldH = 0;
+  var aspect = 1;
+  var dpr = 1;
+
+  function perspective(out, fovy, asp, near, far) {
+    var f = 1 / Math.tan(fovy / 2);
+    var nf = 1 / (near - far);
+    out[0] = f / asp; out[1] = 0; out[2] = 0; out[3] = 0;
+    out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+    out[8] = 0; out[9] = 0; out[10] = (far + near) * nf; out[11] = -1;
+    out[12] = 0; out[13] = 0; out[14] = 2 * far * near * nf; out[15] = 0;
+  }
+
+  function lookAt(out, e, target, up) {
+    var zx = e[0] - target[0];
+    var zy = e[1] - target[1];
+    var zz = e[2] - target[2];
+    var zl = 1 / Math.sqrt(zx * zx + zy * zy + zz * zz);
+    zx *= zl; zy *= zl; zz *= zl;
+    var xx = up[1] * zz - up[2] * zy;
+    var xy = up[2] * zx - up[0] * zz;
+    var xz = up[0] * zy - up[1] * zx;
+    var xl = 1 / Math.sqrt(xx * xx + xy * xy + xz * xz);
+    xx *= xl; xy *= xl; xz *= xl;
+    var yx = zy * xz - zz * xy;
+    var yy = zz * xx - zx * xz;
+    var yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * e[0] + xy * e[1] + xz * e[2]);
+    out[13] = -(yx * e[0] + yy * e[1] + yz * e[2]);
+    out[14] = -(zx * e[0] + zy * e[1] + zz * e[2]);
+    out[15] = 1;
+  }
+
+  function mul4(out, a, b) {
+    var i, j;
+    for (j = 0; j < 4; j++) {
+      var b0 = b[j * 4], b1 = b[j * 4 + 1], b2 = b[j * 4 + 2], b3 = b[j * 4 + 3];
+      for (i = 0; i < 4; i++) {
+        out[j * 4 + i] = a[i] * b0 + a[4 + i] * b1 + a[8 + i] * b2 + a[12 + i] * b3;
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * State: time, camera orbit, pointer, pulses
+   * ------------------------------------------------------------------ */
+  var time = 0;
+  var fade = 0;
+  var scrollT = 0;
+  var scrollS = 0;
+  var scrollMax = 1;
+
+  var pointerT = { x: 0, y: 0 };
+  var pointerS = { x: 0, y: 0 };
+  var pointerActive = false;
+  var pointerIdle = 0;
+
+  var pointerW = [0, 0, 0];
+  var prevPW = [0, 0, 0];
+  var wind = [0, 0, 0];
+  var flarePos = [0, 0, 0];
+  var flareA = 0;
+  var flareBoost = 0;
+  var lastFlareA = -1;
+  var colorDirty = true;
+  var pulses = [];
+
+  var cam = { dist: CAM_BASE, theta: 0, phi: 0.5 };
+
+  function measure() {
+    worldW = window.innerWidth || docEl.clientWidth || 1;
+    worldH = window.innerHeight || docEl.clientHeight || 1;
+    aspect = worldW / worldH;
+    dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    var cw = Math.max(1, Math.round(worldW * dpr));
+    var ch = Math.max(1, Math.round(worldH * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    var doc = document.documentElement;
+    scrollMax = Math.max(1, (doc.scrollHeight || 1) - worldH);
+    scrollT = Math.min(1, Math.max(0, (window.scrollY || window.pageYOffset || 0) / scrollMax));
+  }
+
+  function updateCamera(dt) {
+    var ease = dt > 0 ? 1 - Math.exp(-dt * 4.5) : 1;
+    pointerS.x += (pointerT.x - pointerS.x) * ease;
+    pointerS.y += (pointerT.y - pointerS.y) * ease;
+    scrollS += (scrollT - scrollS) * (dt > 0 ? 1 - Math.exp(-dt * 3.2) : 1);
+
+    var zoom = 1 / Math.max(0.35, Math.min(1, aspect));
+    var zoomFactor = 1 + (zoom - 1) * 0.52;
+    var dist = CAM_BASE * zoomFactor - scrollS * 3.6 + Math.sin(time * 0.1) * 0.45;
+    var theta = time * 0.052 + pointerS.x * 0.16 + scrollS * 0.85;
+    var phi = 0.5 + Math.sin(time * 0.065) * 0.075 + pointerS.y * 0.1 + scrollS * 0.16;
+    phi = Math.max(0.26, Math.min(1.04, phi));
+    var cp = Math.cos(phi);
+    cam.dist = dist;
+    cam.theta = theta;
+    cam.phi = phi;
+    eye[0] = Math.sin(theta) * cp * dist;
+    eye[1] = Math.sin(phi) * dist;
+    eye[2] = Math.cos(theta) * cp * dist;
+
+    perspective(proj, FOV, aspect, 0.1, 120);
+    lookAt(view, eye, [0, 0, 0], [0, 1, 0]);
+    mul4(viewProj, proj, view);
+
+    /* camera basis for pointer unprojection (target is the origin) */
+    fwd[0] = -eye[0] / dist;
+    fwd[1] = -eye[1] / dist;
+    fwd[2] = -eye[2] / dist;
+    /* right = normalize(-fwd.z, 0, fwd.x) so screen-right maps to world-right */
+    var rx = -fwd[2], rz = fwd[0];
+    var rl = Math.sqrt(rx * rx + rz * rz) || 1;
+    right[0] = rx / rl; right[1] = 0; right[2] = rz / rl;
+    /* true up = right x fwd */
+    upv[0] = right[1] * fwd[2] - right[2] * fwd[1];
+    upv[1] = right[2] * fwd[0] - right[0] * fwd[2];
+    upv[2] = right[0] * fwd[1] - right[1] * fwd[0];
+  }
+
+  function updatePointerWorld() {
+    var sx = pointerS.x * TAN_HALF * aspect;
+    var sy = pointerS.y * TAN_HALF;
+    var dx = fwd[0] + right[0] * sx + upv[0] * sy;
+    var dy = fwd[1] + right[1] * sx + upv[1] * sy;
+    var dz = fwd[2] + right[2] * sx + upv[2] * sy;
+    var dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    dx /= dl; dy /= dl; dz /= dl;
+    var denom = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
+    var tHit = cam.dist / (Math.abs(denom) < 0.08 ? 0.08 : denom);
+    pointerW[0] = eye[0] + dx * tHit;
+    pointerW[1] = eye[1] + dy * tHit;
+    pointerW[2] = eye[2] + dz * tHit;
+  }
+
+  var lastStepDt = 0.016;
+
+  function step(dt) {
+    time += dt;
+    lastStepDt = dt;
+    var i, i3, p, f, r, g;
+
+    updateCamera(dt);
+    updatePointerWorld();
+
+    /* pointer wind (world units per second, smoothed) */
+    if (pointerActive) {
+      var wScale = 0.35;
+      wind[0] += ((pointerW[0] - prevPW[0]) / dt * wScale - wind[0]) * 0.2;
+      wind[1] += ((pointerW[1] - prevPW[1]) / dt * wScale - wind[1]) * 0.2;
+      wind[2] += ((pointerW[2] - prevPW[2]) / dt * wScale - wind[2]) * 0.2;
+      wind[0] = Math.max(-14, Math.min(14, wind[0]));
+      wind[1] = Math.max(-14, Math.min(14, wind[1]));
+      wind[2] = Math.max(-14, Math.min(14, wind[2]));
+    } else {
+      wind[0] *= 0.9; wind[1] *= 0.9; wind[2] *= 0.9;
+    }
+    /* If world coordinates are not matched, re-sync wind so a camera jump never throws the field. */
+    prevPW[0] = pointerW[0];
+    prevPW[1] = pointerW[1];
+    prevPW[2] = pointerW[2];
+
+    /* pulses aging */
+    for (p = pulses.length - 1; p >= 0; p--) {
+      pulses[p].age += dt;
+      if (pulses[p].age > 1.15) {
+        pulses.splice(p, 1);
+      }
+    }
+
+    var active = pointerActive ? 1 : 0;
+    var px = pointerW[0], py = pointerW[1], pz = pointerW[2];
+    var pr = 5.2;
+    var pr2 = pr * pr;
+    var windX = wind[0], windY = wind[1], windZ = wind[2];
+    var t = time;
+    var hasPulse = pulses.length > 0;
+
+    for (i = 0; i < FLARE; i++) {
+      i3 = i * 3;
+      var hx = home[i3], hy = home[i3 + 1], hz = home[i3 + 2];
+      var x = pos[i3], y = pos[i3 + 1], z = pos[i3 + 2];
+      var vx = vel[i3], vy = vel[i3 + 1], vz = vel[i3 + 2];
+
+      var isBokeh = kind[i] === 2;
+      var k = isBokeh ? 0.95 : 2.35;
+      var c = isBokeh ? 1.25 : 1.9;
+      var ax = (hx - x) * k - vx * c;
+      var ay = (hy - y) * k - vy * c;
+      var az = (hz - z) * k - vz * c;
+
+      var ph = phase[i];
+      ax += Math.sin(t * 0.42 + hy * 0.35 + ph) * 0.05;
+      ay += Math.cos(t * 0.36 + hx * 0.31 + ph * 1.31) * 0.045;
+      az += Math.sin(t * 0.31 + hx * 0.22 + ph * 0.73) * 0.04;
+
+      if (active) {
+        var dx = x - px, dy = y - py, dz = z - pz;
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < pr2) {
+          var d = Math.sqrt(d2) + 0.0001;
+          f = 1 - d / pr;
+          f = f * f;
+          var w = weight[i];
+          var push = f * 34 * w;
+          var inv = 1 / d;
+          ax += dx * inv * push - dy * inv * push * 0.52;
+          ay += dy * inv * push + dx * inv * push * 0.52;
+          az += dz * inv * push * 0.6;
+          ax += windX * f * w * 2.1;
+          ay += windY * f * w * 2.1;
+          az += windZ * f * w * 1.6;
+        }
+      }
+
+      if (hasPulse) {
+        for (p = 0; p < pulses.length; p++) {
+          var pulse = pulses[p];
+          var age = pulse.age;
+          var power = 124 * Math.max(0, 1 - age / 1.08);
+          if (power <= 0.01) {
+            continue;
+          }
+          var qx = x - pulse.x, qy = y - pulse.y, qz = z - pulse.z;
+          var qd = Math.sqrt(qx * qx + qy * qy + qz * qz) + 0.0001;
+          var rad = 0.7 + age * 19;
+          var width = 2.2 + age * 3.4;
+          var diff = Math.abs(qd - rad);
+          if (diff < width) {
+            f = 1 - diff / width;
+            f = f * f;
+            var pf = f * power * weight[i] / qd;
+            ax += qx * pf;
+            ay += qy * pf;
+            az += qz * pf * 0.7;
+          }
+        }
+      }
+
+      vx += ax * dt;
+      vy += ay * dt;
+      vz += az * dt;
+
+      var sp2 = vx * vx + vy * vy + vz * vz;
+      if (sp2 > 900) {
+        var sp = 30 / Math.sqrt(sp2);
+        vx *= sp; vy *= sp; vz *= sp;
+      }
+      x += vx * dt;
+      y += vy * dt;
+      z += vz * dt;
+
+      if (!isFinite(x) || !isFinite(y) || !isFinite(z) || Math.abs(x) > 90 || Math.abs(y) > 90 || Math.abs(z) > 90) {
+        x = hx; y = hy; z = hz;
+        vx = 0; vy = 0; vz = 0;
+      }
+
+      vel[i3] = vx; vel[i3 + 1] = vy; vel[i3 + 2] = vz;
+      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+    }
+
+    /* Pointer flare: a soft light riding at the cursor's focal point. */
+    var fe = 1 - Math.exp(-dt * 9);
+    flarePos[0] += (px - flarePos[0]) * fe;
+    flarePos[1] += (py - flarePos[1]) * fe;
+    flarePos[2] += (pz - flarePos[2]) * fe;
+    var fi3 = FLARE * 3;
+    pos[fi3] = flarePos[0];
+    pos[fi3 + 1] = flarePos[1];
+    pos[fi3 + 2] = flarePos[2];
+
+    flareBoost *= Math.exp(-dt * 3.4);
+    var flareTarget = pointerActive ? 0.2 + flareBoost : 0;
+    flareA += (flareTarget - flareA) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(flareA - lastFlareA) > 0.004) {
+      colBuf[FLARE * 4 + 3] = flareA;
+      lastFlareA = flareA;
+      colorDirty = true;
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Render
+   * ------------------------------------------------------------------ */
+  function bindAttrib(loc, buf, size, stride, offset) {
+    if (loc < 0) {
+      return;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+  }
+
+  var scaleValue = 1;
+
+  function render() {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
+    if (colorDirty) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, colBufGL);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, colBuf);
+      colorDirty = false;
+    }
+
+    var ptrX = pointerActive ? pointerW[0] : 9999;
+    var ptrY = pointerActive ? pointerW[1] : 9999;
+    var ptrZ = pointerActive ? pointerW[2] : 9999;
+
+    /* Lines first */
+    if (edgeCount > 0) {
+      gl.useProgram(lineProg.program);
+      bindAttrib(lineProg.a.aPos, posBuf, 3, 12, 0);
+      bindAttrib(lineProg.a.aColor, colBufGL, 3, 16, 0);
+      gl.uniformMatrix4fv(lineProg.u.uViewProj, false, viewProj);
+      gl.uniform3fv(lineProg.u.uCam, eye);
+      gl.uniform3f(lineProg.u.uPointer, ptrX, ptrY, ptrZ);
+      gl.uniform1f(lineProg.u.uLineAlpha, lineAlphaValue);
+      gl.uniform1f(lineProg.u.uFade, fade);
+      gl.uniform1f(lineProg.u.uFogNear, 9);
+      gl.uniform1f(lineProg.u.uFogFar, 72);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, edgeBuf);
+      gl.drawElements(gl.LINES, edgeCount * 2, gl.UNSIGNED_SHORT, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+      gl.disableVertexAttribArray(lineProg.a.aPos);
+      gl.disableVertexAttribArray(lineProg.a.aColor);
+    }
+
+    /* Points */
+    scaleValue = canvas.height * 0.5 * (1 / Math.tan(FOV / 2));
+    gl.useProgram(pointProg.program);
+    bindAttrib(pointProg.a.aPos, posBuf, 3, 12, 0);
+    bindAttrib(pointProg.a.aColor, colBufGL, 4, 16, 0);
+    bindAttrib(pointProg.a.aProp, propBufGL, 2, 8, 0);
+    gl.uniformMatrix4fv(pointProg.u.uViewProj, false, viewProj);
+    gl.uniform3fv(pointProg.u.uCam, eye);
+    gl.uniform1f(pointProg.u.uTime, time);
+    gl.uniform1f(pointProg.u.uScale, scaleValue);
+    gl.uniform1f(pointProg.u.uMaxSize, Math.min(maxPointSize, 240 * dpr));
+    gl.uniform1f(pointProg.u.uFade, fade);
+    gl.uniform1f(pointProg.u.uFogNear, 10);
+    gl.uniform1f(pointProg.u.uFogFar, 72);
+    gl.uniform1f(pointProg.u.uCore, coreValue);
+
+    gl.drawArrays(gl.POINTS, 0, FAR + DUST);
+    gl.drawArrays(gl.POINTS, FAR + DUST, BOKEH);
+    gl.drawArrays(gl.POINTS, FLARE, 1);
+
+    gl.disableVertexAttribArray(pointProg.a.aPos);
+    gl.disableVertexAttribArray(pointProg.a.aColor);
+    gl.disableVertexAttribArray(pointProg.a.aProp);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Loop control
+   * ------------------------------------------------------------------ */
+  var rafId = 0;
+  var running = false;
+  var lastNow = 0;
+  var fadeStart = 0;
+
+  function frame(now) {
+    rafId = 0;
+    if (!running) {
+      return;
+    }
+    if (!fadeStart) {
+      fadeStart = now;
+    }
+    var dt = lastNow ? (now - lastNow) / 1000 : 0.016;
+    if (dt > 0.05) {
+      dt = 0.033;
+    }
+    if (dt < 0.001) {
+      dt = 0.001;
+    }
+    lastNow = now;
+
+    /* Wall-clock fade so slow devices still reach full brightness on time. */
+    if (fade < 1) {
+      fade = Math.min(1, (now - fadeStart) / 1100);
+    }
+
+    /* pointer idle fade: keeps the field calm when the cursor stops */
+    if (pointerActive) {
+      pointerIdle += dt;
+      if (pointerIdle > 2.6) {
+        pointerActive = false;
+      }
+    }
+
+    step(dt);
+    render();
+
+    if (running) {
+      rafId = window.requestAnimationFrame(frame);
+    }
+  }
+
+  function start() {
+    if (running || reduceMotion.matches || document.hidden) {
+      return;
+    }
+    running = true;
+    lastNow = 0;
+    if (!rafId) {
+      rafId = window.requestAnimationFrame(frame);
+    }
+  }
+
+  function stop() {
+    running = false;
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Events
+   * ------------------------------------------------------------------ */
+  function setPointerFromEvent(event) {
+    pointerT.x = (event.clientX / worldW) * 2 - 1;
+    pointerT.y = 1 - (event.clientY / worldH) * 2;
+    if (!pointerActive) {
+      pointerS.x = pointerT.x;
+      pointerS.y = pointerT.y;
+    }
+    pointerActive = true;
+    pointerIdle = 0;
+  }
+
+  window.addEventListener('pointermove', function (event) {
+    if (event.pointerType === 'touch' && !event.isPrimary) {
+      return;
+    }
+    setPointerFromEvent(event);
+  }, { passive: true });
+
+  window.addEventListener('pointerdown', function (event) {
+    if (reduceMotion.matches || (event.pointerType === 'mouse' && event.button !== 0)) {
+      return;
+    }
+    setPointerFromEvent(event);
+    /* Avoid firing a shockwave when a control is being pressed. */
+    var target = event.target;
+    if (target && target.closest && target.closest('a, button, input, textarea, select, label, [role="button"], [data-plugin-tab], [data-carousel]')) {
+      flareBoost = Math.min(1.2, flareBoost + 0.25);
+      return;
+    }
+    pointerActive = true;
+    pointerIdle = 0;
+    /* Refresh world hit immediately so the shock is centered on the tap. */
+    updateCamera(0);
+    updatePointerWorld();
+    pulses.push({ x: pointerW[0], y: pointerW[1], z: pointerW[2], age: 0 });
+    if (pulses.length > MAX_PULSES) {
+      pulses.shift();
+    }
+    flareBoost = 1.1;
+    if (!running) {
+      render();
+    }
+  }, { passive: true });
+
+  window.addEventListener('pointerleave', function () {
+    pointerActive = false;
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      stop();
+    } else if (!reduceMotion.matches) {
+      start();
+    }
+  });
+
+  var resizeRaf = 0;
+  function onResize() {
+    if (resizeRaf) {
+      return;
+    }
+    resizeRaf = window.requestAnimationFrame(function () {
+      resizeRaf = 0;
+      measure();
+      if (!running) {
+        updateCamera(0);
+        render();
+      }
+    });
+  }
+  window.addEventListener('resize', onResize, { passive: true });
+  window.addEventListener('orientationchange', onResize, { passive: true });
+  window.addEventListener('load', function () {
+    measure();
+  });
+
+  function onMotionPreference() {
+    if (reduceMotion.matches) {
+      stop();
+      fade = 1;
+      pointerActive = false;
+      pulses.length = 0;
+      flareA = 0;
+      colBuf[FLARE * 4 + 3] = 0;
+      colorDirty = true;
+      time = 0;
+      updateCamera(0);
+      render();
+    } else {
+      fade = 1;
+      start();
+    }
+  }
+  if (reduceMotion.addEventListener) {
+    reduceMotion.addEventListener('change', onMotionPreference);
+  } else if (reduceMotion.addListener) {
+    reduceMotion.addListener(onMotionPreference);
+  }
+
+  canvas.addEventListener('webglcontextlost', function (event) {
+    event.preventDefault();
+    stop();
+  }, false);
+
+  /* ------------------------------------------------------------------ *
+   * Boot
+   * ------------------------------------------------------------------ */
+  measure();
+  applyTheme();
+  if (reduceMotion.matches) {
+    fade = 1;
+    updateCamera(0);
+    render();
+  } else {
+    fade = 0;
+    start();
+  }
+})();
