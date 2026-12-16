@@ -1,10 +1,11 @@
 """把仓库 docs/tutorials 下的教程打成官网静态快照。
 
 用法：python website/build_docs.py
-产物：website/data/docs.json、website/tut-assets/**
+产物：website/data/docs-index.json、website/data/docs/<id>.json、website/tut-assets/**
 
 教程自动发现：递归扫描 docs/tutorials/**/*.md，按分组与文件名自然排序；
-引用到的本地图片复制到 website/tut-assets/ 并把 Markdown 里的路径改写为站内相对路径。
+索引只含元数据，单篇 Markdown 按需加载；引用到的本地图片复制到 website/tut-assets/
+并把 Markdown 里的路径改写为站内相对路径。
 """
 from __future__ import annotations
 
@@ -157,10 +158,16 @@ def main() -> None:
     if not md_files:
         raise SystemExit("docs/tutorials 下没有 Markdown 教程")
 
+    docs_dir = DATA / "docs"
+    if docs_dir.exists():
+        shutil.rmtree(docs_dir)
+    docs_dir.mkdir(parents=True)
+
     copied: dict[str, str] = {}
     missing: list[str] = []
     docs = []
     counts = {name: 0 for _, name in GROUPS}
+    body_bytes = 0
 
     for path in md_files:
         rel = path.relative_to(DOCS)
@@ -177,9 +184,16 @@ def main() -> None:
         chars = len(re.sub(r"\s", "", md))
         group = group_of(rel.parent.as_posix() if rel.parent != Path(".") else "")
         counts[group] = counts.get(group, 0) + 1
+        doc_id = rel.with_suffix("").as_posix()
+        body = {"id": doc_id, "md": md}
+        encoded = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+        body_bytes += len(encoded.encode("utf-8"))
+        body_path = docs_dir / (doc_id + ".json")
+        body_path.parent.mkdir(parents=True, exist_ok=True)
+        body_path.write_text(encoded, encoding="utf-8")
         docs.append(
             {
-                "id": rel.with_suffix("").as_posix(),
+                "id": doc_id,
                 "file": rel.as_posix(),
                 "title": title,
                 "name": name,
@@ -188,7 +202,7 @@ def main() -> None:
                 "section": rel.parent.as_posix() if rel.parent != Path(".") else "tutorials",
                 "minutes": max(3, round(chars / 420)),
                 "chars": chars,
-                "md": md,
+                "images": len(IMG_RE.findall(md)),
             }
         )
 
@@ -198,11 +212,12 @@ def main() -> None:
         "groups": [{"name": name, "count": counts.get(name, 0)} for _, name in GROUPS],
         "docs": docs,
     }
-    out = DATA / "docs.json"
+    out = DATA / "docs-index.json"
     out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     for m in missing:
         print("缺图:", m)
-    print(f"docs.json {len(docs)} 篇 {out.stat().st_size // 1024} KB")
+    print(f"docs-index.json {len(docs)} 篇 {out.stat().st_size // 1024} KB")
+    print(f"单篇 Markdown {len(docs)} 个 {body_bytes / 1048576:.1f} MB")
     print(f"tut-assets {len(copied)} 张 {sum((TUT_ASSETS / k).stat().st_size for k in copied) / 1048576:.1f} MB")
     print("分组:", ", ".join(f"{g['name']} {g['count']}" for g in payload["groups"]))
 

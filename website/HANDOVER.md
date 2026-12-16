@@ -8,7 +8,7 @@
 
 ## 1. 一句话现状
 
-官网已发布上线：首页、DSH 插件、教程文档、Zephyr 专区四个视图通过 hash 路由切换；119 篇教程可在站内搜索、阅读并查看本篇目录；背景粒子引擎完成密度与交互增强（指针星座、旋转准星、彗星轨迹、双层冲击波）。
+官网已发布上线：首页、DSH 插件、教程文档、Zephyr 专区四个视图通过 hash 路由切换；119 篇教程可在站内按标题摘要搜索、按需加载正文阅读并查看本篇目录；背景粒子引擎完成密度与交互增强（指针星座、旋转准星、彗星轨迹、双层冲击波）。
 
 | 项 | 当前值 |
 |---|---|
@@ -28,9 +28,9 @@ kharon-ide/website/
 ├── styles.css          # 全部样式，含视图切换与文档阅读器样式
 ├── app.js              # 交互层：主题、轮播、FAQ、复制、hash 路由、Markdown 渲染与文档阅读器
 ├── particles.js        # 手写 WebGL 1.0 实时 3D 粒子引擎
-├── build_docs.py       # 把 docs/tutorials 构建为 data/docs.json + tut-assets/
+├── build_docs.py       # 把 docs/tutorials 构建为 data/docs-index.json、data/docs/*.json 与 tut-assets/
 ├── HANDOVER.md         # 本文
-├── data/docs.json      # 构建产物（gitignore，发布时随 gh-pages 提交）
+├── data/               # 构建产物：docs-index.json + docs/<id>.json（gitignore，发布时随 gh-pages 提交）
 ├── tut-assets/         # 教程图片快照（gitignore，发布时随 gh-pages 提交）
 └── assets/
     ├── favicon.svg
@@ -74,7 +74,7 @@ python website/build_docs.py
 
 - 递归扫描 `docs/tutorials/**/*.md`，自动分组、排序、提取标题/摘要/阅读时长。
 - 把引用到的本地图片（含 `assets/`、`zephyr/...`、`packages/...` 等相对路径）复制到 `website/tut-assets/`，并把 Markdown 图片路径改写为站内相对路径。
-- 生成 `website/data/docs.json`（约 2.5 MB，119 篇，含全文 Markdown）。
+- 生成 `website/data/docs-index.json`（约 55 KB，119 篇元数据）与 `website/data/docs/<id>.json`（单篇 Markdown 正文）；阅读器按需拉取单篇正文。
 - 教程有新增或修改时，**发布前必须重跑此脚本**。
 - `website/data/` 与 `website/tut-assets/` 已加入 `.gitignore`，不进 main；gh-pages 发布时需要一并复制（见第 6 节）。
 
@@ -107,7 +107,7 @@ cd kharon-ide/website
 python -m http.server 8765 --bind 127.0.0.1
 ```
 
-打开 `http://127.0.0.1:8765/`。不要用 `file://` 直接打开，`fetch('data/docs.json')` 在 `file://` 下会被浏览器拦截，字体的 `preload` 也会出问题。
+打开 `http://127.0.0.1:8765/`。不要用 `file://` 直接打开，`fetch('data/docs-index.json')` 在 `file://` 下会被浏览器拦截，字体的 `preload` 也会出问题。
 
 修改教程后记得先构建：
 
@@ -260,7 +260,7 @@ curl -s --max-time 20 -x http://127.0.0.1:7890 \
 - `prefers-reduced-motion: reduce` 下所有动效静态塌缩
 - 页面文案零 em dash
 - 颜色、圆角使用 CSS 变量统一，不临时散写
-- 教程内容唯一来源是 `docs/tutorials/`，不要直接手改 `website/data/docs.json`
+- 教程内容唯一来源是 `docs/tutorials/`，不要直接手改 `website/data/docs-index.json`
 
 ---
 
@@ -268,7 +268,7 @@ curl -s --max-time 20 -x http://127.0.0.1:7890 \
 
 1. **教程数据需要随教程同步重建**。`docs/tutorials/` 改动后线上不会自动更新，发布前手动跑 `python website/build_docs.py` 并重新部署 gh-pages。
 2. **粒子性能需在低端设备确认**。桌面预算 400 + 1850 + 190 粒子、1900 条连线和动态 FX 线段；若掉帧优先调 `FAR`、`DUST`、`LINK_MAX`、`DPR_CAP`。
-3. **无后端搜索**。搜索在前端遍历 2.5 MB 的 `docs.json`，首开需要等数据加载完；若文档量继续增长，考虑拆分索引或预构建搜索清单。
+3. **无后端搜索**。搜索只匹配 55 KB 索引里的标题、摘要与分组，不搜正文；若需要全文检索，再在构建阶段生成搜索清单。
 4. **玻璃高光的命中范围**。目前通过 `.closest(selector)` 命中卡片，如果新增区块需要高光，把类名加进 `app.js` 的 `spotSelector`。
 5. **仓库门禁脚本误报**。本地 `scripts/constraints_check.py` 因缺 PyYAML 报既有 yaml 解析失败，与 website 无关。
 6. **代理端口会变**。推送前必须现场探测，不要沿用记忆里的固定端口。
@@ -300,3 +300,4 @@ git status --short
 ```
 
 文档结束。
+
