@@ -42,12 +42,12 @@ kharon-ide/website/
 
 | hash | 视图 | 说明 |
 |---|---|---|
-| `#/` | `#view-home` | 首页：Hero、统计条、Web 驾驶舱、教程双路线、评价、FAQ、下载 |
-| `#/dsh` | `#view-dsh` | DSH 插件：右栏驾驶舱、六页面板 tabs |
+| `#/` | `#view-home` | 首页：Hero、六步闭环与 verdict、Web 驾驶舱 12 项功能、三种入口与 CLI 命令、教程双路线、FAQ、下载（原评价轮播已移除） |
+| `#/dsh` | `#view-dsh` | DSH 插件：右栏驾驶舱、四组实机 tabs、六页签能力、六张实机图、13 个 MCP 工具表、agent 场景、安装与首启、审计与验收数据 |
 | `#/docs` | `#view-docs` 总览态 | 教程文档总览：10 个分区入口卡片（独立按钮文案/图标/配色）+ 左栏手风琴目录 + 搜索 |
 | `#/section/<id>` | `#view-docs` 分区态 | 分区视图：横幅、分区切换胶囊、按 parts 分组的文档卡片 |
 | `#/docs/<id>` | `#view-docs` 阅读态 | 单篇教程：Markdown 正文 + 右栏本篇目录（滚动高亮）+ 分区内上一篇/下一篇 |
-| `#/zephyr` | `#view-zephyr` | Zephyr 专区：生态架构、芯片适配卡、工作区三形态 |
+| `#/zephyr` | `#view-zephyr` | Zephyr 专区：生态架构、芯片适配卡、工作区三形态、默认全量工作树（真实目录/模块分类/体量分布/依赖管理） |
 
 切换逻辑在 `app.js` 末尾「Tutorial docs reader and hash routing」段：`parseRoute()` 解析 hash，`handleRoute()` 显示对应 `.view`、同步导航高亮、关闭移动目录、按需回顶；视图切换时触发 `kharon:viewchange` 事件供粒子层重新测量。
 
@@ -58,6 +58,10 @@ kharon-ide/website/
 ### 3.1 多页面与教程阅读器
 
 - 首页之外原来滚动锚点式的 DSH、Zephyr、教程区块拆成独立视图，导航改为 `#/`、`#/dsh`、`#/docs`、`#/zephyr` 四个路由；旧的区块内锚点（如 `#dsh`）仍兼容，会回到首页并滚到对应区块。
+- 第五轮内容扩展：
+  - 首页移除「他们这样用 Kharon」评价轮播（相关 JS 已删除）；新增六步闭环与三种 verdict 条、功能网格扩到 12 项、三种入口卡与常用 CLI 命令终端。
+  - DSH 页新增六页签能力卡、六张实机截图（`assets/shots/plugin/{serial,debug,modbus,memory,devicetree,kconfig}.png`，来自插件 README 文档资产）、13 个 MCP 工具表与写级徽章、6 个 agent 对话场景、三种安装方式、首启两步、按需托管与边界说明、2026-12-15 验收数据条。
+  - Zephyr 页新增 `#workspace-tree` 默认全量工作树：真实统计（71 个 west 项目、65 个外挂模块、20 个一级目录、约 7 万文件、41,520 个 modules 文件），可展开目录树（含 7 类模块名列表）、体量分布条形图、4 步依赖管理流程、全量与按需两种拉取通道。数据快照取自参考工作区 `zephyr-workspace/`（Zephyr 4.5.99 基线 `25851fa`），后续工作区大改后可同步更新文案。
 - 站内教程阅读器借鉴 `dsh-elab-flow` 的结构，第四轮整理为分区制：
   - 10 个分区（入门与总览 / Zephyr 基础与环境 / Zephyr 实机实战 / 驱动开发 / 应用与外设进阶 / 无线与蓝牙 USB / OTA 与固件升级 / 系统与跨芯片 / CAN 实战专题 / 参考与归档），分区配置集中在 `build_docs.py` 的 `SECTIONS`，前端由 `docs-index.json` 的 `sections` 元数据驱动。
   - 左栏：分区手风琴（每组可折叠，组头含分区跳转；展开后按 parts 列出文档）、关键词搜索、当前分区/当前篇高亮；整栏可收起为左侧边缘按钮；支持拖拽调宽、双击复位、键盘步进，宽度与折叠状态写入 localStorage。
