@@ -1,10 +1,10 @@
 /* Kharon official site · real-time 3D particle field.
    Hand-written WebGL 1.0 (no framework, no external library, no textures).
-   Layers: far dust, a rotating two-arm spiral constellation with proximity
-   links, foreground bokeh, orbiting comets, a pointer constellation, expanding
-   shockwave rings and a pointer flare. Camera orbits with time, scroll and
-   pointer; the pointer pushes and swirls particles in 3D, a tap sends a
-   spherical shockwave through the field. */
+   Layers: far dust, a rotating two-arm spiral galaxy with proximity links,
+   foreground bokeh, orbiting comets, and a gravity-singularity pointer:
+   the cursor pulls nearby stars into an accretion swirl, draws three curved
+   spiral arms around itself, and a tap releases a rotating spiral shock.
+   Camera orbits with time, scroll and pointer. */
 (function () {
   'use strict';
 
@@ -198,7 +198,7 @@
     pos[i3] = 0; pos[i3 + 1] = 0; pos[i3 + 2] = 0;
     tint[FLARE] = 6;
     kind[FLARE] = 3;
-    propBuf[FLARE * 2] = coarse ? 1.25 : 1.65;
+    propBuf[FLARE * 2] = coarse ? 1.7 : 2.45;
     propBuf[FLARE * 2 + 1] = 0;
     baseAlpha[FLARE] = 0;
     weight[FLARE] = 0;
@@ -462,9 +462,9 @@
     for (var i = 0; i < TOTAL; i++) {
       var i4 = i * 4;
       if (i === FLARE) {
-        colBuf[i4] = 0.86;
-        colBuf[i4 + 1] = 0.96;
-        colBuf[i4 + 2] = 1.0;
+        colBuf[i4] = light ? 0.36 : 0.92;
+        colBuf[i4 + 1] = light ? 0.22 : 0.84;
+        colBuf[i4 + 2] = light ? 0.82 : 1.0;
         colBuf[i4 + 3] = 0;
         continue;
       }
@@ -583,8 +583,6 @@
   var pointerIdle = 0;
 
   var pointerW = [0, 0, 0];
-  var prevPW = [0, 0, 0];
-  var wind = [0, 0, 0];
   var flarePos = [0, 0, 0];
   var flareA = 0;
   var flareBoost = 0;
@@ -619,8 +617,8 @@
     var zoom = 1 / Math.max(0.35, Math.min(1, aspect));
     var zoomFactor = 1 + (zoom - 1) * 0.52;
     var dist = CAM_BASE * zoomFactor - scrollS * 3.6 + Math.sin(time * 0.1) * 0.45;
-    var theta = time * 0.052 + pointerS.x * 0.16 + scrollS * 0.85;
-    var phi = 0.5 + Math.sin(time * 0.065) * 0.075 + pointerS.y * 0.1 + scrollS * 0.16;
+    var theta = time * 0.052 + pointerS.x * 0.2 + scrollS * 0.85;
+    var phi = 0.5 + Math.sin(time * 0.065) * 0.075 + pointerS.y * 0.13 + scrollS * 0.16;
     phi = Math.max(0.26, Math.min(1.04, phi));
     var cp = Math.cos(phi);
     cam.dist = dist;
@@ -673,23 +671,6 @@
     updateCamera(dt);
     updatePointerWorld();
 
-    /* pointer wind (world units per second, smoothed) */
-    if (pointerActive) {
-      var wScale = 0.35;
-      wind[0] += ((pointerW[0] - prevPW[0]) / dt * wScale - wind[0]) * 0.2;
-      wind[1] += ((pointerW[1] - prevPW[1]) / dt * wScale - wind[1]) * 0.2;
-      wind[2] += ((pointerW[2] - prevPW[2]) / dt * wScale - wind[2]) * 0.2;
-      wind[0] = Math.max(-14, Math.min(14, wind[0]));
-      wind[1] = Math.max(-14, Math.min(14, wind[1]));
-      wind[2] = Math.max(-14, Math.min(14, wind[2]));
-    } else {
-      wind[0] *= 0.9; wind[1] *= 0.9; wind[2] *= 0.9;
-    }
-    /* If world coordinates are not matched, re-sync wind so a camera jump never throws the field. */
-    prevPW[0] = pointerW[0];
-    prevPW[1] = pointerW[1];
-    prevPW[2] = pointerW[2];
-
     /* pulses aging */
     for (p = pulses.length - 1; p >= 0; p--) {
       pulses[p].age += dt;
@@ -715,9 +696,8 @@
 
     var active = pointerActive ? 1 : 0;
     var px = pointerW[0], py = pointerW[1], pz = pointerW[2];
-    var pr = 6.6;
+    var pr = 8.6;
     var pr2 = pr * pr;
-    var windX = wind[0], windY = wind[1], windZ = wind[2];
     var t = time;
     var hasPulse = pulses.length > 0;
 
@@ -755,18 +735,19 @@
         var dx = x - px, dy = y - py, dz = z - pz;
         var d2 = dx * dx + dy * dy + dz * dz;
         if (d2 < pr2) {
-          var d = Math.sqrt(d2) + 0.0001;
+          var d = Math.sqrt(d2);
           f = 1 - d / pr;
           f = f * f;
           var w = weight[i];
-          var push = f * 54 * w;
-          var inv = 1 / d;
-          ax += dx * inv * push - dy * inv * push * 0.82;
-          ay += dy * inv * push + dx * inv * push * 0.82;
-          az += dz * inv * push * 0.78 - dy * inv * push * 0.2;
-          ax += windX * f * w * 2.7;
-          ay += windY * f * w * 2.7;
-          az += windZ * f * w * 2.05;
+          var inv = 1 / (d + 1.15);
+          var nx = dx * inv, ny = dy * inv, nz = dz * inv;
+          /* Gravity well: pull inward, then swirl counterclockwise around the
+             cursor so nearby stars spiral into an accretion vortex. */
+          var pull = f * 58 * w;
+          var swirl = f * 72 * w;
+          ax += -nx * pull - nz * swirl;
+          ay += -ny * pull * 0.82 + nx * swirl * 0.1;
+          az += -nz * pull * 0.9 + nx * swirl;
         }
       }
 
@@ -786,10 +767,14 @@
           if (diff < width) {
             f = 1 - diff / width;
             f = f * f;
-            var pf = f * power * weight[i] / qd;
-            ax += qx * pf;
-            ay += qy * pf;
-            az += qz * pf * 0.7;
+            var pf = f * power * weight[i];
+            var invQ = 1 / qd;
+            var rx = qx * invQ, ry = qy * invQ, rz = qz * invQ;
+            var spin = pulse.spin || 1;
+            /* Spiral shock: outward wave plus tangential spin. */
+            ax += (rx - rz * 0.95 * spin) * pf;
+            ay += (ry * 0.8 + rx * 0.12 * spin) * pf;
+            az += (rz * 0.8 + rx * 0.95 * spin) * pf;
           }
         }
       }
@@ -827,7 +812,7 @@
     pos[fi3 + 2] = flarePos[2];
 
     flareBoost *= Math.exp(-dt * 3.4);
-    var flareTarget = pointerActive ? 0.26 + flareBoost * 0.8 : 0;
+    var flareTarget = pointerActive ? 0.42 + flareBoost * 0.9 : 0;
     flareA += (flareTarget - flareA) * (1 - Math.exp(-dt * 6));
     if (Math.abs(flareA - lastFlareA) > 0.004) {
       colBuf[FLARE * 4 + 3] = flareA;
@@ -908,84 +893,36 @@
       }
     }
 
-    /* Pointer constellation: link the cursor to nearby spiral stars. */
+    /* Accretion vortex: three curved spiral arms circling the cursor. */
     if (pointerActive) {
       var px = pointerW[0], py = pointerW[1], pz = pointerW[2];
-      var searchR = 10.5;
-      var searchR2 = searchR * searchR;
-      var linked = 0;
-      var scanLimit = FAR + DUST;
-      for (var idx = 0; idx < scanLimit; idx++) {
-        var i3 = idx * 3;
-        var dx = pos[i3] - px;
-        var dy = pos[i3 + 1] - py;
-        var dz = pos[i3 + 2] - pz;
-        var d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 < searchR2 && d2 > 0.03) {
-          var d = Math.sqrt(d2);
-          var f = 1 - d / searchR;
-          f = f * f * f;
-          var isFar = idx < FAR;
-          var linkColor = linked % 4 === 0 ? colors.white : isFar ? colors.violet : idx % 2 === 0 ? colors.cyan : colors.pink;
-          pushFxLine(
-            px, py, pz,
-            pos[i3], pos[i3 + 1], pos[i3 + 2],
-            linkColor,
-            0.55 * f * alphaScale,
-            (isFar ? 1.0 : 1.6) * f * alphaScale
-          );
-          linked++;
-          if (linked >= 120) {
-            break;
+      var vortexA = (0.82 + 0.18 * Math.sin(time * 4.2)) * alphaScale;
+      var armSegs = 18;
+      for (var arm = 0; arm < 3; arm++) {
+        var armPhase = time * 1.65 + arm * 2.094395102;
+        var prevVx = 0, prevVy = 0, prevVz = 0, hasPrevV = false;
+        for (var s = 0; s <= armSegs; s++) {
+          var t = s / armSegs;
+          var rr = 0.32 + t * 1.42;
+          var ang = armPhase + t * 1.95;
+          var tx2 = Math.cos(ang) * rr;
+          var ty2 = Math.sin(ang) * rr;
+          var vx = px + right[0] * tx2 + upv[0] * ty2;
+          var vy = py + right[1] * tx2 + upv[1] * ty2;
+          var vz = pz + right[2] * tx2 + upv[2] * ty2;
+          if (hasPrevV) {
+            var aHead = Math.pow(1 - (s - 1) / armSegs, 1.25);
+            var aTail = Math.pow(1 - t, 1.25);
+            var armCol = arm === 0 ? colors.cyan : arm === 1 ? colors.pink : colors.violet;
+            pushFxLine(prevVx, prevVy, prevVz, vx, vy, vz, armCol, (0.25 + aHead * 1.2) * vortexA, (0.25 + aTail * 1.2) * vortexA);
           }
+          prevVx = vx; prevVy = vy; prevVz = vz;
+          hasPrevV = true;
         }
-      }
-
-      /* Rotating reticle: two dashed rings plus four bright ticks. */
-      var ringR = 0.72 + Math.sin(time * 3.4) * 0.07;
-      var ringRot = time * 1.25;
-      var ringSegs = 30;
-      for (var ringPass = 0; ringPass < 2; ringPass++) {
-        var passR = ringPass === 0 ? ringR : ringR * 0.62;
-        var passRot = ringPass === 0 ? ringRot : -ringRot * 1.6;
-        var prevX = px + right[0] * passR + upv[0] * Math.sin(passRot) * passR;
-        var prevY = py + right[1] * passR + upv[1] * Math.sin(passRot) * passR;
-        var prevZ = pz + right[2] * passR + upv[2] * Math.sin(passRot) * passR;
-        for (var s = 1; s <= ringSegs; s++) {
-          var ang = passRot + (s / ringSegs) * 6.283185307;
-          var ca = Math.cos(ang) * passR;
-          var sa = Math.sin(ang) * passR;
-          var nx = px + right[0] * ca + upv[0] * sa;
-          var ny = py + right[1] * ca + upv[1] * sa;
-          var nz = pz + right[2] * ca + upv[2] * sa;
-          var dash = s % 5 < 3 ? 1.5 : 0.35;
-          pushFxLine(prevX, prevY, prevZ, nx, ny, nz, ringPass === 0 ? colors.cyan : colors.white, dash * 0.85 * alphaScale, dash * 0.85 * alphaScale);
-          prevX = nx;
-          prevY = ny;
-          prevZ = nz;
-        }
-      }
-      for (var tick = 0; tick < 4; tick++) {
-        var ta = ringRot * 0.6 + (tick * Math.PI) / 2;
-        var tcos = Math.cos(ta);
-        var tsin = Math.sin(ta);
-        var inner = ringR * 1.18;
-        var outer = ringR * 1.52;
-        pushFxLine(
-          px + right[0] * tcos * inner + upv[0] * tsin * inner,
-          py + right[1] * tcos * inner + upv[1] * tsin * inner,
-          pz + right[2] * tcos * inner + upv[2] * tsin * inner,
-          px + right[0] * tcos * outer + upv[0] * tsin * outer,
-          py + right[1] * tcos * outer + upv[1] * tsin * outer,
-          pz + right[2] * tcos * outer + upv[2] * tsin * outer,
-          colors.white,
-          1.25 * alphaScale,
-          0.2 * alphaScale
-        );
       }
     }
 
-    /* Shockwave rings from taps: galaxy ring, tilted ring and bright halo. */
+    /* Spiral shock from taps: three rotating arms spiral outward. */
     for (var p = 0; p < pulses.length; p++) {
       var pulse = pulses[p];
       var progress = pulse.age / 1.15;
@@ -993,43 +930,27 @@
         continue;
       }
       var fadeP = Math.pow(1 - progress, 1.35) * alphaScale;
-      var radius = 0.7 + pulse.age * 25.5;
-      var pulseColor = p % 2 === 0 ? colors.cyan : colors.pink;
-      var haloColor = p % 2 === 0 ? colors.violet : colors.white;
-      var segs = 52;
-      for (var wave = 0; wave < 2; wave++) {
-        var wr = radius * (wave === 0 ? 1 : 0.72);
-        var ax = pulse.x + wr;
-        var ay = pulse.y;
-        var az = pulse.z;
-        for (var q = 1; q <= segs; q++) {
-          var qa = (q / segs) * 6.283185307;
-          var bx = pulse.x + Math.cos(qa) * wr;
-          var bz = pulse.z + Math.sin(qa) * wr * 0.86;
-          var wf = wave === 0 ? fadeP * 1.5 : fadeP * 0.9;
-          pushFxLine(ax, ay, az, bx, ay, bz, wave === 0 ? pulseColor : colors.white, wf, wf);
-          ax = bx;
-          az = bz;
-        }
-      }
-      var camRadius = radius * (0.84 + 0.05 * Math.sin(pulse.age * 9));
-      for (var halo = 0; halo < 2; halo++) {
-        var hr = halo === 0 ? camRadius : camRadius * 0.7;
-        var pvx = pulse.x + right[0] * hr + upv[0] * Math.sin(pulse.rot) * hr;
-        var pvy = pulse.y + right[1] * hr + upv[1] * Math.sin(pulse.rot) * hr;
-        var pvz = pulse.z + right[2] * hr + upv[2] * Math.sin(pulse.rot) * hr;
-        for (var r = 1; r <= segs; r++) {
-          var ra = pulse.rot + (r / segs) * 6.283185307;
-          var rcx = Math.cos(ra) * hr;
-          var rcy = Math.sin(ra) * hr;
-          var vx2 = pulse.x + right[0] * rcx + upv[0] * rcy;
-          var vy2 = pulse.y + right[1] * rcx + upv[1] * rcy;
-          var vz2 = pulse.z + right[2] * rcx + upv[2] * rcy;
-          var hf = (halo === 0 ? fadeP * 1.05 : fadeP * 0.55);
-          pushFxLine(pvx, pvy, pvz, vx2, vy2, vz2, halo === 0 ? haloColor : colors.white, hf, hf);
-          pvx = vx2;
-          pvy = vy2;
-          pvz = vz2;
+      var radius = 0.7 + pulse.age * 20.5;
+      var spin = pulse.spin || 1;
+      var armSegs = 20;
+      for (var arm = 0; arm < 3; arm++) {
+        var armBase = pulse.rot + arm * 2.094395102;
+        var prevAx = 0, prevAy = 0, prevAz = 0, hasPrevA = false;
+        for (var q = 0; q <= armSegs; q++) {
+          var t = q / armSegs;
+          var rr = radius * (0.22 + t * 0.78);
+          var ang = armBase + spin * (time * 1.9 + t * 2.35);
+          var ax = pulse.x + Math.cos(ang) * rr;
+          var ay = pulse.y + Math.sin(ang) * rr * 0.1 * spin + Math.sin(t * 3.14159) * radius * 0.08;
+          var az = pulse.z + Math.sin(ang) * rr * 0.86;
+          if (hasPrevA) {
+            var fHead = Math.pow(1 - (q - 1) / armSegs, 0.9);
+            var fTail = Math.pow(1 - t, 0.9);
+            var colA = arm === 0 ? (p % 2 === 0 ? colors.cyan : colors.pink) : arm === 1 ? colors.violet : colors.white;
+            pushFxLine(prevAx, prevAy, prevAz, ax, ay, az, colA, (0.3 + fHead * 1.25) * fadeP, (0.3 + fTail * 1.25) * fadeP);
+          }
+          prevAx = ax; prevAy = ay; prevAz = az;
+          hasPrevA = true;
         }
       }
     }
@@ -1143,7 +1064,7 @@
     /* pointer idle fade: keeps the field calm when the cursor stops */
     if (pointerActive) {
       pointerIdle += dt;
-      if (pointerIdle > 2.6) {
+      if (pointerIdle > 3.2) {
         pointerActive = false;
       }
     }
@@ -1212,7 +1133,12 @@
     /* Refresh world hit immediately so the shock is centered on the tap. */
     updateCamera(0);
     updatePointerWorld();
-    pulses.push({ x: pointerW[0], y: pointerW[1], z: pointerW[2], age: 0, rot: time + pulses.length * 0.8 });
+    pulses.push({
+      x: pointerW[0], y: pointerW[1], z: pointerW[2],
+      age: 0,
+      rot: time + pulses.length * 0.8,
+      spin: pulses.length % 2 === 0 ? 1.05 : -1.05
+    });
     if (pulses.length > MAX_PULSES) {
       pulses.shift();
     }
