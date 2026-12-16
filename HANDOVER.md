@@ -1,23 +1,22 @@
 # Kharon 官网接手文档
 
 > 记录时间：2026-12-16  
-> 适用范围：`kharon-ide/website/` 静态官网，含第二轮「实时 3D 粒子背景 + 玻璃质感」升级。  
+> 适用范围：`kharon-ide/website/` 静态官网，含第三轮「hash 路由多页面 + 站内教程阅读器 + 增强 3D 粒子交互」升级。  
 > 本文按接手人视角写：先讲现状，再讲怎么跑、怎么验、怎么发，最后列出坑和待办。
 
 ---
 
 ## 1. 一句话现状
 
-官网主体已经发布上线，仓库右侧官网链接已生效；但**第二轮 3D 粒子背景升级仍在工作区**：`app.js`、`index.html`、`styles.css` 已修改，新增 `particles.js`，**尚未提交、尚未推送、线上仍是第一版（无粒子）**。
+官网已发布上线：首页、DSH 插件、教程文档、Zephyr 专区四个视图通过 hash 路由切换；119 篇教程可在站内搜索、阅读并查看本篇目录；背景粒子引擎完成密度与交互增强（指针星座、旋转准星、彗星轨迹、双层冲击波）。
 
 | 项 | 当前值 |
 |---|---|
 | 线上官网 | https://xkk6663.github.io/kharon-ide/ |
 | 源码仓库 | https://github.com/xkk6663/kharon-ide |
-| 已发布 main commit | `f3e1895`（第一版静态官网，仅 `website/` 16 个文件） |
-| 已发布 gh-pages commit | `bcf21b3`（以 `website/` 为根目录） |
-| 本地工作区状态 | `M website/app.js`、`M website/index.html`、`M website/styles.css`、`?? website/particles.js` |
-| 本地预览服务 | 曾运行在 `http://127.0.0.1:8765/`，接手时先探测，不通就重启 |
+| 版本发布包 | https://github.com/xkk6663/kharon-ide/releases/tag/v1.2.0 |
+| gh-pages | 以 `website/` 为根目录，额外包含构建产物 `data/`、`tut-assets/` |
+| 本地预览服务 | `http://127.0.0.1:8765/`，接手先探测，不通就重启 |
 
 ---
 
@@ -25,79 +24,97 @@
 
 ```
 kharon-ide/website/
-├── index.html          # 单页结构，855 行；含内联主题脚本、SVG sprite、全部区块
-├── styles.css          # 全部样式，4872 行；末段 4127 行起为第二轮氛围层
-├── app.js              # 交互层，761 行；主题、轮播、FAQ、复制、订阅等
-├── particles.js        # 新增：手写 WebGL 1.0 实时 3D 粒子引擎，996 行
+├── index.html          # 入口页：内联主题脚本、SVG sprite、四个路由视图（home / dsh / docs / zephyr）
+├── styles.css          # 全部样式，含视图切换与文档阅读器样式
+├── app.js              # 交互层：主题、轮播、FAQ、复制、hash 路由、Markdown 渲染与文档阅读器
+├── particles.js        # 手写 WebGL 1.0 实时 3D 粒子引擎
+├── build_docs.py       # 把 docs/tutorials 构建为 data/docs.json + tut-assets/
 ├── HANDOVER.md         # 本文
+├── data/docs.json      # 构建产物（gitignore，发布时随 gh-pages 提交）
+├── tut-assets/         # 教程图片快照（gitignore，发布时随 gh-pages 提交）
 └── assets/
     ├── favicon.svg
     ├── fonts/          # Inter / JetBrains Mono variable woff2 + OFL 许可证
-    └── shots/
-        ├── web/        # 4 张 Web 驾驶舱实机截图
-        └── plugin/     # 4 张 DSH 插件实机截图
+    └── shots/          # Web 驾驶舱与 DSH 插件实机截图
 ```
 
-页面区块顺序：Hero、统计条、Web 驾驶舱 3×3 特性网格、实机截图、DSH 插件面板、教程双路线、Zephyr 专区、评价轮播、FAQ、下载 CTA、Footer 订阅。
+### 路由表
+
+| hash | 视图 | 说明 |
+|---|---|---|
+| `#/` | `#view-home` | 首页：Hero、统计条、Web 驾驶舱、教程双路线、评价、FAQ、下载 |
+| `#/dsh` | `#view-dsh` | DSH 插件：右栏驾驶舱、六页面板 tabs |
+| `#/docs` | `#view-docs` | 教程文档总览：分组卡片 + 左栏目录 + 搜索 |
+| `#/docs/<id>` | `#view-docs` 阅读态 | 单篇教程：Markdown 正文 + 右栏本篇目录 + 上一篇/下一篇 |
+| `#/zephyr` | `#view-zephyr` | Zephyr 专区：生态架构、芯片适配卡、工作区三形态 |
+
+切换逻辑在 `app.js` 末尾「Tutorial docs reader and hash routing」段：`parseRoute()` 解析 hash，`handleRoute()` 显示对应 `.view`、同步导航高亮、关闭移动目录、按需回顶；视图切换时触发 `kharon:viewchange` 事件供粒子层重新测量。
 
 ---
 
-## 3. 第二轮升级做了什么
+## 3. 第三轮升级做了什么
 
-### 3.1 背景：从 CSS 光晕升级为实时 3D 粒子场
+### 3.1 多页面与教程阅读器
 
-`index.html:89-90` 在 `.cosmos` 里加入 `<canvas id="cosmosCanvas">` 和 `.cosmos-veil`。`particles.js` 是一个**无依赖的手写 WebGL 1.0 引擎**，不是库，也没有纹理和外链资源。
+- 首页之外原来滚动锚点式的 DSH、Zephyr、教程区块拆成独立视图，导航改为 `#/`、`#/dsh`、`#/docs`、`#/zephyr` 四个路由；旧的区块内锚点（如 `#dsh`）仍兼容，会回到首页并滚到对应区块。
+- 站内教程阅读器借鉴 `dsh-elab-flow` 的结构：
+  - 左栏：分组列表（入门与 IDE 14 / Zephyr 主线 95 / CAN 实战 10）、关键词搜索、当前篇高亮。
+  - 中间：总览卡片网格；进入单篇后渲染 Markdown（标题、表格、引用、代码块、图片、任务列表、`<details>`、跨文档 `.md` 链接改写为站内路由）。
+  - 右栏：本篇目录（h2/h3 自动生成，滚动高亮），无标题时隐藏。
+  - 底部：上一篇 / 下一篇；工具栏「全部教程」返回总览、「原文」跳 GitHub。
+  - 窄屏（≤960px）左栏变为抽屉，左下角浮动「目录」按钮打开。
+- Markdown 渲染器是 `app.js` 里的手写轻量实现（`renderMarkdown`），无第三方库；支持把仓库内相对图片路径改写到 `tut-assets/`。
 
-场景分四层：
+### 3.2 教程构建脚本 `build_docs.py`
+
+```bash
+cd kharon-ide
+python website/build_docs.py
+```
+
+- 递归扫描 `docs/tutorials/**/*.md`，自动分组、排序、提取标题/摘要/阅读时长。
+- 把引用到的本地图片（含 `assets/`、`zephyr/...`、`packages/...` 等相对路径）复制到 `website/tut-assets/`，并把 Markdown 图片路径改写为站内相对路径。
+- 生成 `website/data/docs.json`（约 2.5 MB，119 篇，含全文 Markdown）。
+- 教程有新增或修改时，**发布前必须重跑此脚本**。
+- `website/data/` 与 `website/tut-assets/` 已加入 `.gitignore`，不进 main；gh-pages 发布时需要一并复制（见第 6 节）。
+
+### 3.3 粒子背景增强（`particles.js`）
 
 | 层 | 说明 | 数量（桌面 / 触屏或窄屏） |
 |---|---|---|
-| far dust | 远景微粒 | 210 / 100 |
-| spiral dust | 双螺旋臂 + 星系盘，带邻近连线 | 940 / 430 |
-| bokeh | 近景柔和光斑 | 118 / 50 |
+| far dust | 远景微粒，缓慢自转 | 400 / 170 |
+| spiral dust | 双螺旋臂 + 星系盘，整体自转，带邻近连线 | 1850 / 760 |
+| bokeh | 近景柔和光斑 | 190 / 84 |
 | flare | 跟随指针的高光点 | 1 |
+| comets | 绕螺旋场运行的彗星，带彩色拖尾 | 10 / 5 |
+| FX lines | 指针星座、旋转准星、点击冲击波环 | 动态生成，上限 3000 顶点 |
 
-关键实现位置：
+交互：
 
-| 能力 | 代码位置 |
-|---|---|
-| 场景预算、确定性随机种子 `20261216` | `particles.js:35-60` |
-| 亮暗双色板与主题切换（含混合模式切换） | `particles.js:68-90`、`405-425` |
-| 相机：时间自转 + 滚动推进 + 指针偏转，透视投影 | `particles.js:537-570` |
-| 粒子回弹、噪声漂移、指针 3D 排斥与涡旋 | `particles.js:640-670` |
-| 点击冲击波，最多 3 个并发，避开按钮和链接 | `particles.js:672-690`、`897-922` |
-| 渲染循环、可见性暂停、WebGL context lost | `particles.js:819-880`、`927-960` |
-| 无 WebGL / 减少动态效果降级 | `particles.js:18-31`、`styles.css:4200-4202` |
-
-交互约定：
-
-- 鼠标移动：相机轻微偏转，粒子被推开并产生旋转扰动，指针停下 2.6 秒后扰动淡出。
-- 点击空白处：以指针位置为中心释放球形冲击波；点击 `a`、`button`、`input`、tabs、轮播等控件时不触发冲击波，只增强 flare，避免干扰操作。
-- 滚动：相机沿 Z 轴推进并改变俯仰，粒子场随页面深度变化。
-- `prefers-reduced-motion: reduce`：停止 rAF，清除脉冲与指针高光，直接渲染一帧静态场。
-- 不支持 WebGL：加 `no-webgl` class，canvas 隐藏，保留原有 CSS 星云与光晕背景；Hero 里的提示文案也会隐藏（`styles.css:4502`）。
-
-### 3.2 UI 质感打磨
-
-`styles.css` 末尾新增约 675 行氛围层（`/* Atmosphere: live 3D cosmos, glass depth and pointer light */` 起）：
-
-- 背景径向渐变重新分层，亮暗两套独立配色。
-- `.cosmos-canvas` 淡入 1.4 秒，`.cosmos-veil` 做顶部和底部的暗角过渡，避免粒子压住正文。
-- 卡片新增指针跟随玻璃高光：`app.js:720-760` 通过 `--mx` / `--my` 传入位置，覆盖 feature、track、eco、more、download、shot、dsh、cta、voice、faq 等卡片。
-- `index.html:180-183` Hero 增加一行小提示：实时 3D 粒子场，移动指针扰动，点击释放冲击波。
-
-`app.js` 的玻璃高光只在 `(hover: hover) and (pointer: fine)` 下绑定，触屏设备不注册监听。
+- 移动指针：相机偏转，指针附近形成星座连线（最多 120 条），双环虚线准星 + 四向刻度跟随；粒子被推开并产生涡旋扰动，指针停下 2.6 秒后淡出。
+- 点击空白处：以指针位置为中心释放双层冲击波（扁平星系环 + 倾斜光环，最多 4 个并发），点击 `a`、`button`、`input`、tabs、轮播等控件不触发。
+- 彗星拖尾、冲击波环、准星都由 `fxProg` 动态线段程序绘制，在暗色主题下使用加性混合；亮色主题切回普通混合。
+- 滚动：相机沿 Z 轴推进并改变俯仰。
+- `prefers-reduced-motion: reduce`：停止 rAF，直接渲染一帧静态场。
+- 无 WebGL：加 `no-webgl` class，canvas 隐藏，保留 CSS 星云背景。
 
 ---
 
 ## 4. 怎么在本地跑
 
 ```bash
-cd /c/Users/xiao1/Desktop/ELAB/kharon/kharon-ide/website
+cd kharon-ide/website
 python -m http.server 8765 --bind 127.0.0.1
 ```
 
-然后打开 `http://127.0.0.1:8765/`。不要用 `file://` 直接打开，字体的 `preload` 和部分浏览器策略会出问题。
+打开 `http://127.0.0.1:8765/`。不要用 `file://` 直接打开，`fetch('data/docs.json')` 在 `file://` 下会被浏览器拦截，字体的 `preload` 也会出问题。
+
+修改教程后记得先构建：
+
+```bash
+cd kharon-ide
+python website/build_docs.py
+```
 
 探测服务是否还在：
 
@@ -109,27 +126,24 @@ curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 http://127.0.0.1:8765/
 
 ## 5. 怎么验证
 
-验证脚本都放在仓库外的 `.work/pw/`，**不在 git 里**。交接时如果要完整复用，请把 `.work/pw/` 一起带走。环境依赖：
-
-- Node.js + `playwright-core@1.66.0`（已装在 `.work/pw/node_modules`）
-- 本机 Chromium：`$LOCALAPPDATA/ms-playwright/chromium-1254/chrome-win64/chrome.exe`
-- 本地静态服务：8765 端口
+验证脚本放在仓库外的 `.work/pw/`，依赖 Node.js + `playwright-core@1.66.0`、本机 Chromium（`$LOCALAPPDATA/ms-playwright/chromium-1254/chrome-win64/chrome.exe`）和 8765 静态服务。
 
 ```bash
-cd /c/Users/xiao1/Desktop/ELAB/kharon/.work/pw
+cd .work/pw
 
-node interact_check.js     # 端到端交互回归
-node bg_check.js           # 粒子背景渲染、指针、主题、截图
-node perf_probe.js         # 有 / 无粒子背景的帧间隔对比
-node viewport_shots.js     # 桌面与移动逐区段截图
-node live_check.js         # 经代理访问线上 Pages，检查图片、字体、报错
+node interact_check.js     # 端到端交互回归（主题、复制、插件 tabs、轮播、FAQ、路由、移动菜单、降级）
+node docs_probe.js         # 路由切换 + 教程总览/搜索/阅读器/目录/移动抽屉
+node docs_assets_check.js  # Markdown 渲染、文档图片加载、指针粒子截图
+node particles_probe.js    # 粒子指针/点击冲击波截图
+node bg_check.js           # 粒子背景渲染、指针、主题、帧间隔打印
+node live_check.js         # 经代理访问线上 Pages，验证路由与文档阅读
 ```
 
 静态检查：
 
 ```bash
-cd /c/Users/xiao1/Desktop/ELAB/kharon
-python .work/check_site.py kharon-ide/website
+cd ..                      # .work 目录
+python check_site.py kharon-ide/website
 node --check kharon-ide/website/particles.js
 node --check kharon-ide/website/app.js
 ```
@@ -138,10 +152,10 @@ node --check kharon-ide/website/app.js
 
 | 检查项 | 结果 |
 |---|---|
-| 第一版官网交互回归 | 34/34 PASS，零 console 错误，桌面与移动无横向溢出 |
-| 粒子开发中检查 | 画布确实绘制、指针与点击有效、亮暗主题切换正常、无 WebGL 降级生效 |
-| 静态检查 | HTML 配对、ID 唯一、本地引用完整、无 em dash / emoji、transition 仅 opacity 与 transform |
-| **最后一轮参数微调后** | **尚未重跑完整验证**，见第 8 节 |
+| `interact_check.js` | 全 PASS，零 console 错误，桌面与移动无横向溢出 |
+| `docs_probe.js` | 27 项 PASS，119 篇卡片/目录渲染，搜索 52 条命中 |
+| `docs_assets_check.js` | Markdown 结构、58 张文档图片全部加载，无 4xx/5xx |
+| 静态检查 | HTML 配对、ID 唯一、本地引用完整、无 em dash / emoji |
 
 > 静态检查脚本对 `var(--d, 0ms)` 这类写法会误报一次「非 transform/opacity transition」，属于粗解析误判，不是真实问题。
 
@@ -149,18 +163,23 @@ node --check kharon-ide/website/app.js
 
 ## 6. 怎么发布
 
-### 6.1 先提交 main 源码
-
-当前用户全局偏好是**没有明确指令不要自动 commit**。发布前先确认用户同意提交。
+### 6.1 构建教程数据（教程有改动时）
 
 ```bash
-cd /c/Users/xiao1/Desktop/ELAB/kharon/kharon-ide
-git status --short
-git add website/index.html website/styles.css website/app.js website/particles.js website/HANDOVER.md
-git commit -m "feat(website): add interactive 3D particle field and glass refinements"
+cd kharon-ide
+python website/build_docs.py
 ```
 
-### 6.2 探测代理端口
+### 6.2 提交 main 源码
+
+```bash
+cd kharon-ide
+git status --short
+git add website/index.html website/styles.css website/app.js website/particles.js website/build_docs.py website/HANDOVER.md .gitignore
+git commit -m "feat(website): hash-routed views, in-site tutorial reader and enhanced particles"
+```
+
+### 6.3 探测代理端口
 
 本机代理端口经常变化，先探测再推。`7890` 在 2026-12-16 可用，`7891` 曾可用但会失效，不要写死。
 
@@ -171,18 +190,18 @@ for p in 7890 7891 7897; do
 done
 ```
 
-### 6.3 推送 main
+### 6.4 推送 main
 
 ```bash
-cd /c/Users/xiao1/Desktop/ELAB/kharon/kharon-ide
+cd kharon-ide
 GIT_TERMINAL_PROMPT=0 git -c http.proxy=http://127.0.0.1:7890 \
   -c https.proxy=http://127.0.0.1:7890 \
   -c credential.helper=manager-core push origin main
 ```
 
-### 6.4 更新 gh-pages
+### 6.5 更新 gh-pages
 
-远端 `gh-pages` 已有 `bcf21b3`，不要直接用全新的 `git init` 分支推，会非快进。推荐用 worktree 更新：
+远端 `gh-pages` 已有历史，不要用全新的 `git init` 分支强推。用 worktree 更新：
 
 ```bash
 BASE=/c/Users/xiao1/Desktop/ELAB/kharon
@@ -192,24 +211,22 @@ cd $BASE/kharon-ide
 git fetch origin gh-pages
 git worktree add "$GH" origin/gh-pages
 
-cp -f website/index.html website/styles.css website/app.js website/particles.js "$GH/"
-cp -f website/HANDOVER.md "$GH/"
+cp -f website/index.html website/styles.css website/app.js website/particles.js website/HANDOVER.md "$GH/"
 cp -R website/assets/. "$GH/assets/"
+rm -rf "$GH/data" "$GH/tut-assets"
+cp -R website/data "$GH/data"
+cp -R website/tut-assets "$GH/tut-assets"
 touch "$GH/.nojekyll"
 
 cd "$GH"
 git add -A
-git commit -m "Publish Kharon product site with live particle field"
+git commit -m "Publish Kharon site: routed views, tutorial reader and enhanced field"
 GIT_TERMINAL_PROMPT=0 git -c http.proxy=http://127.0.0.1:7890 \
   -c https.proxy=http://127.0.0.1:7890 \
   -c credential.helper=manager-core push origin gh-pages
 ```
 
-如果改用「临时目录 + `git init` + force push」，必须确认覆盖的是本项目的 gh-pages，且只在用户明确授权后操作。
-
-### 6.5 确认 Pages 与 homepage
-
-Pages 源已设为 `gh-pages /`，仓库 homepage 已设为 `https://xkk6663.github.io/kharon-ide/`。这两项通常不用再改，更新 gh-pages 后轮询构建状态即可：
+### 6.6 确认 Pages 构建完成
 
 ```bash
 PAT=$(printf "protocol=https\nhost=github.com\n" | GIT_TERMINAL_PROMPT=0 \
@@ -220,7 +237,7 @@ curl -s --max-time 20 -x http://127.0.0.1:7890 \
   https://api.github.com/repos/xkk6663/kharon-ide/pages | grep '"status"'
 ```
 
-状态变成 `built` 后再跑 `node live_check.js` 验证线上页面。
+状态变成 `built` 后跑 `node live_check.js` 验证线上页面。
 
 ---
 
@@ -230,8 +247,8 @@ curl -s --max-time 20 -x http://127.0.0.1:7890 \
 
 - Web 驾驶舱能力：`README.md`、`ARCHITECTURE.md`、`AGENTS.md`、`cockpit/`
 - DSH 插件：13 个 MCP 工具、六页面板、L0-L3 写级、v1.2.0，来自 `packages/dsh-kharon-cockpit/README.md`
-- 教程：`docs/tutorials/ide-101.md`、`zephyr-101.md`、`workspace-plugin.md`，共 119 篇教程笔记
-- Zephyr 生态：默认骨架 5 颗芯片，`packs/official/zephyr/framework/chips/*.yaml`
+- 教程：`docs/tutorials/` 全量 Markdown，共 119 篇
+- Zephyr 生态：支持 Zephyr 全生态全部芯片，已适配芯片直接接入，其他芯片走接入页解析适配
 - 截图全部来自项目内真实实机图，不是生成图或占位图
 
 ### 必须保留的约束
@@ -243,20 +260,18 @@ curl -s --max-time 20 -x http://127.0.0.1:7890 \
 - `prefers-reduced-motion: reduce` 下所有动效静态塌缩
 - 页面文案零 em dash
 - 颜色、圆角使用 CSS 变量统一，不临时散写
+- 教程内容唯一来源是 `docs/tutorials/`，不要直接手改 `website/data/docs.json`
 
 ---
 
 ## 8. 待办与风险
 
-按优先级：
-
-1. **最后一轮粒子参数微调没有验证**。最后几次编辑调高了粒子数量、亮度、连线透明度、相机旋转速度和指针推力，随后会话因额度中断。接手第一件事是重跑 `bg_check.js`、`perf_probe.js`、`interact_check.js`，并肉眼检查 `bg-hero.png`、`bg-hero-light.png`、`bg-pointer.png`、`bg-dsh.png`。
-2. **粒子升级未提交、未上线**。当前线上是第一版官网，没有粒子背景。完成验证后再按第 6 节发布。
-3. **性能需要在低端设备确认**。桌面预算 210 + 940 + 118 粒子、最多 860 条连线，触屏或窄屏已降档并限制 DPR 到 1.4。若掉帧优先调 `FAR`、`DUST`、`LINK_MAX`、`DPR_CAP`。
-4. **玻璃高光的命中范围**。目前通过 `.closest(selector)` 命中卡片，如果新增区块需要高光，把类名加进 `app.js:721` 的 `spotSelector`。
-5. **订阅表单没有后端**。只写入 `localStorage` 的 `kharon-subscribe`，页面提示已如实说明。要收真实邮箱需另接服务。
-6. **仓库门禁脚本误报**。本地 `scripts/constraints_check.py` 因缺 PyYAML 报 7 条既有 yaml 解析失败，与 website 无关。
-7. **代理端口会变**。推送前必须现场探测，不要沿用记忆里的固定端口。
+1. **教程数据需要随教程同步重建**。`docs/tutorials/` 改动后线上不会自动更新，发布前手动跑 `python website/build_docs.py` 并重新部署 gh-pages。
+2. **粒子性能需在低端设备确认**。桌面预算 400 + 1850 + 190 粒子、1900 条连线和动态 FX 线段；若掉帧优先调 `FAR`、`DUST`、`LINK_MAX`、`DPR_CAP`。
+3. **无后端搜索**。搜索在前端遍历 2.5 MB 的 `docs.json`，首开需要等数据加载完；若文档量继续增长，考虑拆分索引或预构建搜索清单。
+4. **玻璃高光的命中范围**。目前通过 `.closest(selector)` 命中卡片，如果新增区块需要高光，把类名加进 `app.js` 的 `spotSelector`。
+5. **仓库门禁脚本误报**。本地 `scripts/constraints_check.py` 因缺 PyYAML 报既有 yaml 解析失败，与 website 无关。
+6. **代理端口会变**。推送前必须现场探测，不要沿用记忆里的固定端口。
 
 ---
 
@@ -264,20 +279,23 @@ curl -s --max-time 20 -x http://127.0.0.1:7890 \
 
 ```bash
 # 1. 起服务
-cd /c/Users/xiao1/Desktop/ELAB/kharon/kharon-ide/website
+cd kharon-ide/website
 python -m http.server 8765 --bind 127.0.0.1
 
-# 2. 跑验证
-cd /c/Users/xiao1/Desktop/ELAB/kharon/.work/pw
-node interact_check.js && node bg_check.js && node perf_probe.js
+# 2. 若教程有更新，先重建数据
+cd .. && python website/build_docs.py
 
-# 3. 看截图
-# shots/bg-hero.png、bg-hero-light.png、bg-pointer.png、bg-dsh.png
+# 3. 跑验证
+cd ../.work/pw
+node interact_check.js && node docs_probe.js && node docs_assets_check.js
 
-# 4. 确认无误后，按第 6 节提交 main、更新 gh-pages、验证线上
+# 4. 看截图
+# shots/docs-overview.png、docs-reader.png、docs-mobile-rail.png、particles-pointer.png、particles-shock.png
 
-# 5. 回到仓库根目录确认状态干净
-cd /c/Users/xiao1/Desktop/ELAB/kharon/kharon-ide
+# 5. 确认无误后，按第 6 节提交 main、更新 gh-pages、验证线上
+
+# 6. 回到仓库根目录确认状态干净
+cd ../kharon-ide
 git status --short
 ```
 

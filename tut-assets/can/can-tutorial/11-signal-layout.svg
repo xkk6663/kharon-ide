@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="660" viewBox="0 0 960 660" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect width="960" height="660" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 11　0x080 BCM_Status 位布局（Intel / 小端，DLC=8）</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">行 = 字节序号 0→7，列 = 字节内 bit0→bit7。左侧标签直接对应 DBC 里的 SG_ 行</text>
+
+  <!-- grid header -->
+  <g font-size="11.5" fill="#546e7a" text-anchor="middle">
+    <text x="40" y="86" text-anchor="start">bit</text>
+    <text x="148" y="86">0</text><text x="244" y="86">1</text><text x="340" y="86">2</text>
+    <text x="436" y="86">3</text><text x="532" y="86">4</text><text x="628" y="86">5</text>
+    <text x="724" y="86">6</text><text x="820" y="86">7</text>
+    <text x="884" y="86">字节</text>
+  </g>
+
+  <!-- row 0 -->
+  <rect x="100" y="96" width="192" height="42" rx="4" fill="#ffe0b2" stroke="#ef6c00"/>
+  <text x="196" y="122" font-size="12" fill="#e65100" text-anchor="middle">NodeState [1:0]</text>
+  <rect x="292" y="96" width="192" height="42" rx="4" fill="#ffe0b2" stroke="#ef6c00"/>
+  <text x="388" y="122" font-size="12" fill="#e65100" text-anchor="middle">FaultLevel [3:2]</text>
+  <rect x="484" y="96" width="384" height="42" rx="4" fill="#d7ccc8" stroke="#8d6e63"/>
+  <text x="676" y="122" font-size="12" fill="#4e342e" text-anchor="middle">KeyMask [7:4]　bit0=B1 … bit3=B4，1=按下</text>
+  <text x="890" y="122" font-size="12" fill="#37474f" text-anchor="middle">0</text>
+
+  <!-- row 1 -->
+  <rect x="100" y="144" width="768" height="42" rx="4" fill="#c8e6c9" stroke="#388e3c"/>
+  <text x="484" y="170" font-size="12" fill="#1b5e20" text-anchor="middle">LedMask [15:8]　bit0=LD1 … bit7=LD8，1=点亮</text>
+  <text x="890" y="170" font-size="12" fill="#37474f" text-anchor="middle">1</text>
+
+  <!-- row 2 -->
+  <rect x="100" y="192" width="768" height="42" rx="4" fill="#b3e5fc" stroke="#0288d1"/>
+  <text x="484" y="218" font-size="12" fill="#01579b" text-anchor="middle">TxCounter [23:16]　每成功发一帧 +1，自然回卷（对端据此算丢帧）</text>
+  <text x="890" y="218" font-size="12" fill="#37474f" text-anchor="middle">2</text>
+
+  <!-- row 3 -->
+  <rect x="100" y="240" width="768" height="42" rx="4" fill="#ffcdd2" stroke="#c62828"/>
+  <text x="484" y="266" font-size="12" fill="#b71c1c" text-anchor="middle">ErrFlags [31:24]　bit0 TX / bit1 超时 / bit2 bus-off / bit3 NVM / bit4 传感器贴轨</text>
+  <text x="890" y="266" font-size="12" fill="#37474f" text-anchor="middle">3</text>
+
+  <!-- row 4-5 -->
+  <rect x="100" y="288" width="768" height="90" rx="4" fill="#e1bee7" stroke="#7b1fa2"/>
+  <text x="484" y="320" font-size="12" fill="#4a148c" text-anchor="middle">Sensor_mV [47:32]　16 bit 小端（低字节在前）</text>
+  <text x="484" y="344" font-size="11.5" fill="#6a1b9a" text-anchor="middle">= raw × 1 + 0，单位 mV；对应 AO1 / R38 → ADC1_IN11（PB12）</text>
+  <text x="484" y="366" font-size="11.5" fill="#6a1b9a" text-anchor="middle">贴轨判据：&lt; 20 mV 或 &gt; 3280 mV → 报 DTC 0x0004</text>
+  <text x="890" y="306" font-size="12" fill="#37474f" text-anchor="middle">4</text>
+  <text x="890" y="352" font-size="12" fill="#37474f" text-anchor="middle">5</text>
+
+  <!-- row 6 -->
+  <rect x="100" y="384" width="768" height="42" rx="4" fill="#fff9c4" stroke="#f9a825"/>
+  <text x="484" y="410" font-size="12" fill="#f57f17" text-anchor="middle">BusLoad_pct [55:48]　0–100，向上取整（按最坏帧长估算，见正文）</text>
+  <text x="890" y="410" font-size="12" fill="#37474f" text-anchor="middle">6</text>
+
+  <!-- row 7 -->
+  <rect x="100" y="432" width="768" height="42" rx="4" fill="#eceff1" stroke="#90a4ae"/>
+  <text x="484" y="458" font-size="12" fill="#37474f" text-anchor="middle">Reserved_Status [63:56]　预留</text>
+  <text x="890" y="458" font-size="12" fill="#37474f" text-anchor="middle">7</text>
+
+  <!-- other frames -->
+  <text x="24" y="512" font-size="14" font-weight="700" fill="#1a237e">同一条总线上的另外三条报文</text>
+
+  <rect x="24" y="524" width="300" height="112" rx="8" fill="#ffffff" stroke="#1565c0"/>
+  <text x="40" y="548" font-size="13" font-weight="700" fill="#0d47a1">0x100 Body_Cmd（8 B，测试端→节点）</text>
+  <text x="40" y="572" font-size="11.5" fill="#37474f">[0] Cmd_Target　0 NONE / 1 LED / 2 NODE_STATE</text>
+  <text x="40" y="592" font-size="11.5" fill="#37474f">　　　　　　　　 3 DTC_CLEAR / 4 SAVE_PARAM</text>
+  <text x="40" y="612" font-size="11.5" fill="#37474f">[1] Cmd_Action　0 OFF / 1 ON / 2 TOGGLE / 3 SET</text>
+  <text x="40" y="630" font-size="11.5" fill="#37474f">[2] Cmd_Arg　　[3] Cmd_Seq（去重键）</text>
+
+  <rect x="340" y="524" width="300" height="112" rx="8" fill="#ffffff" stroke="#2e7d32"/>
+  <text x="356" y="548" font-size="13" font-weight="700" fill="#1b5e20">0x081 BCM_CmdAck（4 B）</text>
+  <text x="356" y="572" font-size="11" fill="#37474f">[0] Ack_CmdSeq —— 回显请求的 seq</text>
+  <text x="356" y="592" font-size="10.5" fill="#37474f">[1] Ack_Result　0 ACCEPTED / 1 UNK_TARGET /</text>
+  <text x="356" y="612" font-size="10" fill="#37474f">　　　　　2 BAD_ACTION / 3 OUT_OF_RANGE / 4 BUSY</text>
+  <text x="356" y="630" font-size="11" fill="#37474f">[2] Ack_StateAfter　[3] 预留</text>
+
+  <rect x="656" y="524" width="280" height="112" rx="8" fill="#ffffff" stroke="#ef6c00"/>
+  <text x="672" y="548" font-size="13" font-weight="700" fill="#e65100">0x082 BCM_KeyEvent（3 B）</text>
+  <text x="672" y="572" font-size="11.5" fill="#37474f">[0] Evt_KeyIdx　　1=B1 2=B2 3=B3 4=B4</text>
+  <text x="672" y="592" font-size="11.5" fill="#37474f">[1] Evt_KeyAction　0 释放 / 1 按下</text>
+  <text x="672" y="612" font-size="11.5" fill="#37474f">[2] 预留</text>
+  <text x="672" y="630" font-size="11.5" fill="#78909c">只在边沿发，不与 100 ms 周期混发</text>
+</svg>

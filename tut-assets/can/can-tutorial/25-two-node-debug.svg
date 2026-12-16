@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a25" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#37474f"/>
+    </marker>
+    <marker id="a25r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#c62828"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="540" fill="#fbfcfd"/>
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#1a237e">图 25　双节点闭环：没打通，但把断点夹进了两根线之间</text>
+  <text x="24" y="56" font-size="13" fill="#546e7a">MCU、控制器、引脚、收发器、PCAN 配置全部自证正常；两侧各说各话，说明它们不在同一条差分对上。</text>
+
+  <!-- 板侧 -->
+  <rect x="28" y="76" width="250" height="212" rx="8" fill="#ffffff" stroke="#90a4ae" stroke-width="1.4"/>
+  <text x="44" y="100" font-size="13.5" font-weight="700" fill="#263238">CT117E-M4 / STM32G431</text>
+  <text x="44" y="122" font-size="12" fill="#37474f">FDCAN1_TX  PA12 ──►</text>
+  <text x="44" y="142" font-size="12" fill="#37474f">FDCAN1_RX  PA11 ◄──</text>
+  <text x="44" y="166" font-size="11.5" fill="#2e7d32">✓ CCCR=0（正常模式）</text>
+  <text x="44" y="184" font-size="11.5" fill="#2e7d32">✓ 位定时 170 tq / 500 kbps</text>
+  <text x="44" y="202" font-size="11.5" fill="#2e7d32">✓ 过滤器放行任意标准帧</text>
+  <text x="44" y="220" font-size="11.5" fill="#2e7d32">✓ PA11 跟随 PA12（通路活）</text>
+  <text x="44" y="238" font-size="11.5" fill="#2e7d32">✓ 内部回环 25/25 PASS</text>
+  <text x="44" y="262" font-size="11.5" fill="#c62828">✗ TXBRP=0 / TXBTO=0：一帧没发出去</text>
+  <text x="44" y="280" font-size="11.5" fill="#c62828">✗ RXF0S=0：PCAN 60 帧一帧没进来</text>
+
+  <!-- 收发器 -->
+  <rect x="330" y="96" width="220" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.4"/>
+  <text x="346" y="120" font-size="13.5" font-weight="700" fill="#1b5e20">SN65HVD230 模块</text>
+  <text x="346" y="142" font-size="11.5" fill="#2e7d32">VCC = 3.3 V（绝不能接 5 V）</text>
+  <text x="346" y="162" font-size="11.5" fill="#2e7d32">TXD ← PA12　RXD → PA11</text>
+  <text x="346" y="188" font-size="12" font-weight="700" fill="#1b5e20">CANH 端子　CANL 端子</text>
+  <text x="346" y="210" font-size="11.5" fill="#2e7d32">强制显性时 PA11=0</text>
+  <text x="346" y="228" font-size="11.5" fill="#2e7d32">→ 驱动级与接收侧都能工作</text>
+
+  <!-- 断点 -->
+  <line x1="556" y1="176" x2="646" y2="176" stroke="#c62828" stroke-width="2.6" stroke-dasharray="8 6"/>
+  <line x1="592" y1="156" x2="612" y2="196" stroke="#c62828" stroke-width="3"/>
+  <line x1="612" y1="156" x2="592" y2="196" stroke="#c62828" stroke-width="3"/>
+  <text x="556" y="140" font-size="12" font-weight="700" fill="#c62828">断点在这一段</text>
+  <text x="556" y="218" font-size="11" fill="#c62828">显性保持时两侧仍 1.9 V / 1.9 V</text>
+
+  <!-- PCAN -->
+  <rect x="654" y="96" width="278" height="150" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.4"/>
+  <text x="670" y="120" font-size="13.5" font-weight="700" fill="#0d47a1">PCAN-USB / DB9</text>
+  <text x="670" y="142" font-size="11.5" fill="#1565c0">pin7=CAN_H　pin2=CAN_L　pin3=GND</text>
+  <text x="670" y="166" font-size="11.5" fill="#0d47a1">LISTEN_ONLY=0（不是只听）</text>
+  <text x="670" y="184" font-size="11.5" fill="#0d47a1">BUSOFF_AUTORESET=0xFF</text>
+  <text x="670" y="202" font-size="11.5" fill="#0d47a1">FILTER=0　DEVICE_ID=0x2</text>
+  <text x="670" y="226" font-size="11.5" fill="#c62828">发 60 帧，板侧 REC=0、RXF0S=0</text>
+
+  <!-- 三条判据 -->
+  <rect x="28" y="308" width="904" height="96" rx="8" fill="#ffffff" stroke="#b0bec5" stroke-width="1.2"/>
+  <text x="44" y="330" font-size="13" font-weight="700" fill="#263238">收敛过程：三条互相独立的判据，结论一致</text>
+  <text x="44" y="352" font-size="11.8" fill="#37474f">① 反证接收：RXGFC 置 ANFS=1（非匹配标准帧也进 FIFO0），PCAN 连发 60 帧 → RXF0S=0、REC=0，没有任何接收错误。</text>
+  <text x="44" y="372" font-size="11.8" fill="#37474f">② 反证发送：TXBRP=0、TXBTO=0、TEC=0 → 控制器从未真正仲裁出帧；can_send 的 -EAGAIN 是 bus-off 后 TX 信号量耗干的次生现象。</text>
+  <text x="44" y="392" font-size="11.8" fill="#37474f">③ 反证物理层：halt 后 PA12 强制输出低（MODER=0xA9A9FFFC、ODR=0x100），PA11 读回 0（收发器回声显性），但模块端子/DB9 仍量到 1.9 V / 1.9 V 隐性。</text>
+
+  <!-- 结论 -->
+  <rect x="28" y="420" width="904" height="96" rx="8" fill="#fff8e1" stroke="#f9a825" stroke-width="1.4"/>
+  <text x="44" y="442" font-size="13" font-weight="700" fill="#e65100">结论与边界</text>
+  <text x="44" y="464" font-size="11.8" fill="#6d4c41">已排除：MCU 引脚、FDCAN 控制器与位定时、过滤器、收发器芯片本体、PCAN 配置与用法。未排除：CANH/CANL 从模块端子到 DB9 的连线与压针。</text>
+  <text x="44" y="484" font-size="11.8" fill="#6d4c41">所以这一轮不能宣称"闭环"，也不能把失败算到软件头上：缺的是一个已被证伪的环节——两根线到底有没有真的接在同一条差分对上（断电通断档一量就知道）。</text>
+  <text x="44" y="504" font-size="11" fill="#8d6e63">注：SN65HVD230 为 3.3 V 器件（绝对最大 4 V），任何情况下不要把模块 VCC 提到 5 V。</text>
+</svg>

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect width="960" height="470" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 7　3.3 V MCU 与收发器的电平兼容（本项目的硬件坑）</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">TJA1050 是 5 V 器件，TXD 高电平门槛约 0.7×VCC ≈ 3.5 V；MCU 只有 3.3 V → 处在阈值边缘，实际工作不可靠</text>
+
+  <!-- wrong panel -->
+  <rect x="24" y="76" width="446" height="242" rx="8" fill="#ffebee" stroke="#c62828" stroke-width="1.6"/>
+  <text x="40" y="102" font-size="14" font-weight="700" fill="#b71c1c">不推荐：TJA1050（5 V）+ 3.3 V MCU</text>
+
+  <rect x="44" y="118" width="120" height="70" rx="6" fill="#fff" stroke="#c62828"/>
+  <text x="104" y="144" font-size="12" fill="#b71c1c" text-anchor="middle">STM32G431</text>
+  <text x="104" y="164" font-size="11.5" fill="#c62828" text-anchor="middle">PA12 输出 3.3 V</text>
+
+  <rect x="304" y="118" width="130" height="70" rx="6" fill="#fff" stroke="#c62828"/>
+  <text x="369" y="144" font-size="12" fill="#b71c1c" text-anchor="middle">TJA1050</text>
+  <text x="369" y="164" font-size="11.5" fill="#c62828" text-anchor="middle">VCC = 5.0 V</text>
+
+  <line x1="164" y1="152" x2="298" y2="152" stroke="#c62828" stroke-width="2"/>
+  <text x="230" y="144" font-size="10.5" fill="#c62828" text-anchor="middle">TXD</text>
+
+  <!-- threshold bar -->
+  <text x="44" y="216" font-size="11.5" fill="#37474f">TXD 判高门槛</text>
+  <rect x="140" y="204" width="280" height="16" fill="#eceff1" stroke="#b0bec5"/>
+  <rect x="140" y="204" width="170" height="16" fill="#c8e6c9"/>
+  <rect x="310" y="204" width="15" height="16" fill="#ef9a9a"/>
+  <line x1="325" y1="198" x2="325" y2="226" stroke="#c62828" stroke-width="2"/>
+  <text x="325" y="244" font-size="10.5" fill="#c62828" text-anchor="middle">3.5 V 阈值</text>
+  <line x1="310" y1="196" x2="310" y2="228" stroke="#1565c0" stroke-width="2" stroke-dasharray="3 3"/>
+  <text x="292" y="192" font-size="10.5" fill="#1565c0" text-anchor="middle">3.3 V</text>
+  <text x="44" y="234" font-size="10" fill="#78909c">0 V</text>
+  <text x="410" y="234" font-size="10" fill="#78909c">5 V</text>
+
+  <text x="44" y="272" font-size="12" fill="#b71c1c">余量只有 −0.2 V：温度、器件批次、线长都会让它失效。</text>
+  <text x="44" y="294" font-size="12" fill="#b71c1c">反向同样危险：RXD 是 5 V 推挽输出，直连 PA11 会倒灌。</text>
+
+  <!-- correct panel -->
+  <rect x="490" y="76" width="446" height="242" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+  <text x="506" y="102" font-size="14" font-weight="700" fill="#1b5e20">推荐：SN65HVD230（3.3 V）</text>
+
+  <rect x="510" y="118" width="120" height="70" rx="6" fill="#fff" stroke="#2e7d32"/>
+  <text x="570" y="144" font-size="12" fill="#1b5e20" text-anchor="middle">STM32G431</text>
+  <text x="570" y="164" font-size="11.5" fill="#2e7d32" text-anchor="middle">PA12 / PA11</text>
+
+  <rect x="770" y="118" width="130" height="70" rx="6" fill="#fff" stroke="#2e7d32"/>
+  <text x="835" y="144" font-size="12" fill="#1b5e20" text-anchor="middle">SN65HVD230</text>
+  <text x="835" y="164" font-size="11.5" fill="#2e7d32" text-anchor="middle">VCC = 3.3 V</text>
+
+  <line x1="630" y1="140" x2="764" y2="140" stroke="#2e7d32" stroke-width="2"/>
+  <text x="697" y="132" font-size="10.5" fill="#2e7d32" text-anchor="middle">TXD</text>
+  <line x1="764" y1="168" x2="630" y2="168" stroke="#2e7d32" stroke-width="2"/>
+  <text x="697" y="184" font-size="10.5" fill="#2e7d32" text-anchor="middle">RXD</text>
+
+  <text x="510" y="216" font-size="12" fill="#1b5e20">同电源域、同逻辑电平，无需分压/电平转换。</text>
+  <text x="510" y="238" font-size="12" fill="#1b5e20">VCC 与 MCU 3V3 共用，天然共地。</text>
+  <text x="510" y="264" font-size="12" fill="#1b5e20">TJA1051T/3 是另一条路：5 V 供电 + VIO 脚接 3.3 V，</text>
+  <text x="510" y="286" font-size="12" fill="#1b5e20">TXD/RXD 按 VIO 电平工作，也安全。</text>
+
+  <!-- jumper strip -->
+  <rect x="24" y="336" width="912" height="112" rx="8" fill="#fff8e1" stroke="#f9a825"/>
+  <text x="40" y="360" font-size="13.5" font-weight="700" fill="#e65100">接线前必须做的三件事</text>
+  <text x="40" y="384" font-size="12" fill="#6d4c41">① 断开 J13（CN5 D− ↔ PA11）和 J14（CN5 D+ ↔ PA12），否则板载 USB 会与 FDCAN 抢同一组引脚</text>
+  <text x="40" y="406" font-size="12" fill="#6d4c41">② 用万用表确认收发器 VCC 与 MCU 3V3 同源同级；TXD/RXD 与 PA12/PA11 一一对应，别交叉</text>
+  <text x="40" y="428" font-size="12" fill="#6d4c41">③ 断电测 CANH–CANL ≈ 60 Ω；上电前先把 PCAN 的 120 Ω 开关状态确认好，避免带电插拔差分线</text>
+</svg>

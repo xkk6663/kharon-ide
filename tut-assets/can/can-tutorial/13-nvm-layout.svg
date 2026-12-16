@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect width="960" height="600" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 13　M24C02（256 B）布局：双副本、CRC、启动记录</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">硬件只有 256 B，所以每个字节都要有理由；页大小 8 B、页写周期约 5 ms 是两条硬约束（横轴按 1 字节 = 3 px 等比绘制）</text>
+
+  <!-- address ticks -->
+  <g font-size="10.5" fill="#546e7a">
+    <text x="24" y="84">0x00</text>
+    <text x="112" y="84">0x20</text>
+    <text x="208" y="84">0x40</text>
+    <text x="400" y="84">0x80</text>
+    <text x="592" y="84">0xC0</text>
+    <text x="640" y="84">0xD0</text>
+    <text x="688" y="84">0xE0</text>
+    <text x="768" y="84">0xFF</text>
+  </g>
+
+  <!-- proportional bar -->
+  <rect x="24" y="92" width="96" height="56" fill="#c8e6c9" stroke="#388e3c"/>
+  <text x="72" y="114" font-size="11.5" font-weight="700" fill="#1b5e20" text-anchor="middle">参数 A</text>
+  <text x="72" y="132" font-size="10" fill="#33691e" text-anchor="middle">32 B</text>
+
+  <rect x="120" y="92" width="96" height="56" fill="#a5d6a7" stroke="#388e3c"/>
+  <text x="168" y="114" font-size="11.5" font-weight="700" fill="#1b5e20" text-anchor="middle">参数 B</text>
+  <text x="168" y="132" font-size="10" fill="#33691e" text-anchor="middle">32 B 副本</text>
+
+  <rect x="216" y="92" width="192" height="56" fill="#ffcc80" stroke="#ef6c00"/>
+  <text x="312" y="114" font-size="11.5" font-weight="700" fill="#e65100" text-anchor="middle">DTC 表 8 × 8 B</text>
+  <text x="312" y="132" font-size="10" fill="#ef6c00" text-anchor="middle">code / status / count / first_tick</text>
+
+  <rect x="408" y="92" width="192" height="56" fill="#b0bec5" stroke="#546e7a"/>
+  <text x="504" y="114" font-size="11.5" font-weight="700" fill="#263238" text-anchor="middle">事件日志</text>
+  <text x="504" y="132" font-size="10" fill="#37474f" text-anchor="middle">16 × 4 B 环形</text>
+
+  <rect x="600" y="92" width="48" height="56" fill="#b3e5fc" stroke="#0288d1"/>
+  <text x="624" y="114" font-size="10.5" font-weight="700" fill="#01579b" text-anchor="middle">boot</text>
+  <text x="624" y="132" font-size="10.5" fill="#01579b" text-anchor="middle">A</text>
+
+  <rect x="648" y="92" width="48" height="56" fill="#81d4fa" stroke="#0288d1"/>
+  <text x="672" y="114" font-size="10.5" font-weight="700" fill="#01579b" text-anchor="middle">boot</text>
+  <text x="672" y="132" font-size="10.5" fill="#01579b" text-anchor="middle">B</text>
+
+  <rect x="696" y="92" width="96" height="56" fill="#ede7f6" stroke="#5e35b1"/>
+  <text x="744" y="114" font-size="10.5" font-weight="700" fill="#311b92" text-anchor="middle">0xE0 scratch</text>
+  <text x="744" y="132" font-size="9.5" fill="#4527a0" text-anchor="middle">32 B 预留 / 自测用</text>
+
+  <text x="806" y="114" font-size="10.5" fill="#546e7a">每格 3 px</text>
+  <text x="806" y="132" font-size="10.5" fill="#546e7a">256 B == 768 px</text>
+
+  <!-- param block detail -->
+  <text x="24" y="184" font-size="13.5" font-weight="700" fill="#1a237e">参数块内部（32 B，A / B 同构）</text>
+
+  <rect x="24" y="196" width="62" height="38" rx="4" fill="#ffffff" stroke="#388e3c"/>
+  <text x="55" y="220" font-size="10.5" fill="#1b5e20" text-anchor="middle">magic</text>
+  <rect x="86" y="196" width="50" height="38" rx="4" fill="#ffffff" stroke="#388e3c"/>
+  <text x="111" y="220" font-size="10.5" fill="#1b5e20" text-anchor="middle">ver</text>
+  <rect x="136" y="196" width="50" height="38" rx="4" fill="#ffffff" stroke="#388e3c"/>
+  <text x="161" y="220" font-size="10.5" fill="#1b5e20" text-anchor="middle">len</text>
+  <rect x="186" y="196" width="56" height="38" rx="4" fill="#ffffff" stroke="#388e3c"/>
+  <text x="214" y="220" font-size="10.5" fill="#1b5e20" text-anchor="middle">seq</text>
+  <rect x="242" y="196" width="62" height="38" rx="4" fill="#ffcdd2" stroke="#c62828"/>
+  <text x="273" y="220" font-size="10.5" fill="#b71c1c" text-anchor="middle">crc16</text>
+  <rect x="304" y="196" width="196" height="38" rx="4" fill="#ffffff" stroke="#388e3c"/>
+  <text x="402" y="214" font-size="10.5" fill="#1b5e20" text-anchor="middle">业务字段</text>
+  <text x="402" y="228" font-size="9.5" fill="#558b2f" text-anchor="middle">LED_DEFAULT / TIMEOUT_MS / …</text>
+
+  <text x="520" y="208" font-size="10.5" fill="#37474f">CRC 覆盖 [0,8) + [10,32)，跳过 offset 8–9 的自身</text>
+  <text x="520" y="226" font-size="10.5" fill="#c62828">否则"写入的校验值依赖上一次校验值"，每次上电必判无效</text>
+
+  <!-- write path -->
+  <text x="24" y="278" font-size="13.5" font-weight="700" fill="#1a237e">写路径：主循环只改 RAM，绝不阻塞</text>
+
+  <rect x="24" y="292" width="150" height="54" rx="6" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="99" y="313" font-size="11.5" fill="#0d47a1" text-anchor="middle">nvm_param_set()</text>
+  <text x="99" y="331" font-size="10.5" fill="#1565c0" text-anchor="middle">改 RAM + 置脏</text>
+
+  <line x1="174" y1="319" x2="212" y2="319" stroke="#455a64" stroke-width="1.4"/>
+  <rect x="212" y="292" width="164" height="54" rx="6" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="294" y="313" font-size="11.5" fill="#0d47a1" text-anchor="middle">k_sem_give(nvm_wake)</text>
+  <text x="294" y="331" font-size="10.5" fill="#1565c0" text-anchor="middle">唤醒 NVM 线程</text>
+
+  <line x1="376" y1="319" x2="414" y2="319" stroke="#455a64" stroke-width="1.4"/>
+  <rect x="414" y="292" width="182" height="54" rx="6" fill="#fff8e1" stroke="#ef6c00"/>
+  <text x="505" y="313" font-size="11.5" fill="#e65100" text-anchor="middle">变化才写 + 8 B 分页</text>
+  <text x="505" y="331" font-size="10.5" fill="#ef6c00" text-anchor="middle">每页后 k_msleep(6)</text>
+
+  <line x1="596" y1="319" x2="634" y2="319" stroke="#455a64" stroke-width="1.4"/>
+  <rect x="634" y="292" width="302" height="54" rx="6" fill="#e8f5e9" stroke="#2e7d32"/>
+  <text x="785" y="313" font-size="11.5" fill="#1b5e20" text-anchor="middle">写另一副本，再让 seq 更大的那块生效</text>
+  <text x="785" y="331" font-size="10.5" fill="#33691e" text-anchor="middle">写到一半掉电，旧副本仍然可用</text>
+
+  <!-- policies -->
+  <text x="24" y="386" font-size="13.5" font-weight="700" fill="#1a237e">四条写策略：缺一条就会写坏 EEPROM 或拖死主循环</text>
+  <rect x="24" y="398" width="912" height="118" rx="8" fill="#ffffff" stroke="#90a4ae"/>
+  <g font-size="11.5" fill="#37474f">
+    <text x="40" y="424">① 变化才写：值没变就不发起写，别拿定时器当触发器（实测：20 次同值写 → 0 次落盘）</text>
+    <text x="40" y="450">② 写在线程里：页写 tWR ≈ 5 ms，整块重写 20 ms+，放主循环必然把 100 ms 周期挤长</text>
+    <text x="40" y="476">③ 双副本轮换：写 B 时 A 仍有效；A 被写坏 → 启动读 B（TC-P2-04 实测 PASS）</text>
+    <text x="40" y="502" fill="#b71c1c">④ 页间必须间隔：连续两页不加延时，第二页会收到 NACK（err = −5 / EIO）—— 自测里真踩到</text>
+  </g>
+
+  <!-- boot record -->
+  <text x="24" y="548" font-size="13" font-weight="700" fill="#1a237e">启动记录 16 B：magic / boot_count / reset_cause / crc16（A、B 各一份，取 boot_count 大的）</text>
+  <text x="24" y="572" font-size="11.5" fill="#546e7a">reset_cause 映射（RCC 标志）：1 = WDT、2 = SOFTWARE（调试器 reset）、3 = PIN、4 = POR/BOR</text>
+  <text x="24" y="592" font-size="11.5" fill="#546e7a">单点写坏不会丢计数——这一点让 TC-P2-05"看门狗复位计数递增"成为可判定的事实，而不是印象</text>
+</svg>

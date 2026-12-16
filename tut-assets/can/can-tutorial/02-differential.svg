@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect width="960" height="470" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 2　差分电平：隐性（recessive）与显性（dominant）</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">CAN 用两根线的电压差表示位，而不是绝对电平；显性差分 ≈ 2 V 覆盖隐性 0 V，所以“显性赢”，这是仲裁的基础</text>
+
+  <!-- panel 1 recessive -->
+  <rect x="26" y="76" width="440" height="170" rx="8" fill="#ffffff" stroke="#b0bec5"/>
+  <text x="42" y="100" font-size="14" font-weight="700" fill="#37474f">隐性位（逻辑 1）：差分 ≈ 0 V</text>
+  <line x1="70" y1="120" x2="70" y2="226" stroke="#90a4ae"/>
+  <line x1="70" y1="226" x2="440" y2="226" stroke="#90a4ae"/>
+  <line x1="70" y1="133" x2="440" y2="133" stroke="#eceff1" stroke-dasharray="3 3"/>
+  <text x="48" y="137" font-size="10.5" fill="#78909c">3.5 V</text>
+  <text x="48" y="177" font-size="10.5" fill="#78909c">2.5 V</text>
+  <text x="48" y="218" font-size="10.5" fill="#78909c">1.5 V</text>
+  <line x1="70" y1="173" x2="440" y2="173" stroke="#eceff1" stroke-dasharray="3 3"/>
+  <line x1="70" y1="213" x2="440" y2="213" stroke="#eceff1" stroke-dasharray="3 3"/>
+  <polyline points="70,173 440,173" fill="none" stroke="#1565c0" stroke-width="2.6"/>
+  <polyline points="70,173 440,173" fill="none" stroke="#c62828" stroke-width="2.6" stroke-dasharray="7 5"/>
+  <text x="360" y="166" font-size="11.5" fill="#1565c0">CANH = 2.5 V</text>
+  <text x="360" y="192" font-size="11.5" fill="#c62828">CANL = 2.5 V</text>
+  <text x="300" y="240" font-size="12" font-weight="700" fill="#455a64">Vdiff = 0 V → 逻辑 1</text>
+
+  <!-- panel 2 dominant -->
+  <rect x="494" y="76" width="440" height="170" rx="8" fill="#ffffff" stroke="#b0bec5"/>
+  <text x="510" y="100" font-size="14" font-weight="700" fill="#37474f">显性位（逻辑 0）：差分 ≈ 2 V</text>
+  <line x1="538" y1="120" x2="538" y2="226" stroke="#90a4ae"/>
+  <line x1="538" y1="226" x2="908" y2="226" stroke="#90a4ae"/>
+  <line x1="538" y1="133" x2="908" y2="133" stroke="#eceff1" stroke-dasharray="3 3"/>
+  <text x="512" y="137" font-size="10.5" fill="#78909c">3.5 V</text>
+  <text x="512" y="177" font-size="10.5" fill="#78909c">2.5 V</text>
+  <text x="512" y="218" font-size="10.5" fill="#78909c">1.5 V</text>
+  <line x1="538" y1="173" x2="908" y2="173" stroke="#eceff1" stroke-dasharray="3 3"/>
+  <line x1="538" y1="213" x2="908" y2="213" stroke="#eceff1" stroke-dasharray="3 3"/>
+  <polyline points="538,213 578,213 588,133 600,133 700,133 712,213 780,213 908,213" fill="none" stroke="#1565c0" stroke-width="2.6"/>
+  <polyline points="538,173 578,173 588,213 600,213 700,213 712,173 780,173 908,173" fill="none" stroke="#c62828" stroke-width="2.6" stroke-dasharray="7 5"/>
+  <text x="620" y="126" font-size="11.5" fill="#1565c0">CANH</text>
+  <text x="620" y="228" font-size="11.5" fill="#c62828">CANL</text>
+  <rect x="796" y="112" width="112" height="46" rx="4" fill="#e8f5e9" stroke="#2e7d32"/>
+  <text x="852" y="131" font-size="11" fill="#1b5e20" text-anchor="middle">Vdiff ≈ 2 V</text>
+  <text x="852" y="149" font-size="11" fill="#1b5e20" text-anchor="middle">→ 逻辑 0</text>
+
+  <!-- rules -->
+  <rect x="26" y="266" width="908" height="82" rx="8" fill="#e3f2fd" stroke="#1565c0" stroke-width="1.2"/>
+  <text x="42" y="290" font-size="13.5" font-weight="700" fill="#0d47a1">三条必须记住的规则</text>
+  <text x="42" y="312" font-size="12.5" fill="#0d47a1">1. 显性（0）覆盖隐性（1）：多个节点同时发，只要有一个发 0，总线就是 0 —— 保证“ID 小者胜”的仲裁无损</text>
+  <text x="42" y="332" font-size="12.5" fill="#0d47a1">2. 差分对必须双绞、等长；CANH/CANL 接反 → 逻辑完全反相，所有帧 CRC 错，节点进 error passive</text>
+
+  <!-- formula -->
+  <rect x="26" y="360" width="908" height="86" rx="8" fill="#fff8e1" stroke="#f9a825" stroke-width="1.2"/>
+  <text x="42" y="384" font-size="13.5" font-weight="700" fill="#e65100">为什么单节点一定要有人 ACK</text>
+  <text x="42" y="406" font-size="12.5" fill="#6d4c41">标准帧的 ACK 槽：发送方发隐性，所有正确接收的节点把它改写为显性。总线上只有自己时，ACK 槽保持隐性 → 发送方判定“无人应答”</text>
+  <text x="42" y="428" font-size="12.5" fill="#6d4c41">→ TEC 每次 +8，到 128 进 error passive，到 256 进 bus-off。这就是本项目中“板子发不出去、PCAN 收不到”最常见的电学原因</text>
+</svg>

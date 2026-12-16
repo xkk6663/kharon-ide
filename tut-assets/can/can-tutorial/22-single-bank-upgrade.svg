@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a22" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#37474f"/>
+    </marker>
+    <marker id="a22r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#c62828"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="600" fill="#fbfcfd"/>
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#1a237e">图 22　单区升级：Flash 分区与 meta 状态机</text>
+  <text x="24" y="56" font-size="13" fill="#546e7a">没有暂存槽，bootloader 原地覆盖应用区；代价是升级中掉电只能重刷——所以 meta 必须先落 RECEIVING 再动 Flash。</text>
+
+  <!-- 左：Flash 分区 -->
+  <text x="24" y="92" font-size="14" font-weight="700" fill="#283593">128 KB 分区（2 KB/页，共 64 页）</text>
+  <rect x="24" y="104" width="420" height="34" fill="#e8eaf6" stroke="#3949ab" stroke-width="1.2"/>
+  <text x="34" y="126" font-size="12" fill="#1a237e">0x08000000　bootloader　32 KB（page 0–15）</text>
+  <rect x="24" y="138" width="420" height="34" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+  <text x="34" y="160" font-size="12" fill="#1b5e20">0x08008000　应用区　88 KB（page 16–59）</text>
+  <rect x="24" y="172" width="420" height="26" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.2"/>
+  <text x="34" y="190" font-size="11.5" fill="#e65100">0x0801E000　scratch 4 KB</text>
+  <rect x="24" y="198" width="208" height="26" fill="#fce4ec" stroke="#ad1457" stroke-width="1.2"/>
+  <text x="34" y="216" font-size="11" fill="#880e4f">0x0801F000　meta A</text>
+  <rect x="236" y="198" width="208" height="26" fill="#fce4ec" stroke="#ad1457" stroke-width="1.2"/>
+  <text x="246" y="216" font-size="11" fill="#880e4f">0x0801F800　meta B</text>
+
+  <g font-size="11.5" fill="#455a64">
+    <text x="24" y="252">boot 实测 30,144 B（32 KB 的 91.99%）；应用实测 82,296 B（88 KB 的 91.33%）。</text>
+    <text x="24" y="270">两份都只剩不到 6 KB 余量：加功能前先看这行数，别等链接器报错。</text>
+    <text x="24" y="294" font-weight="700" fill="#c62828">为什么没有暂存槽：</text>
+    <text x="24" y="312">32 KB boot + 82 KB 镜像 = 114 KB，再塞一份 82 KB 镜像要 196 KB，</text>
+    <text x="24" y="330">128 KB 的片子装不下。这就是 §18.5 里"槽 B 装不下"的定量答案。</text>
+  </g>
+
+  <!-- 右：meta 结构 -->
+  <text x="484" y="92" font-size="14" font-weight="700" fill="#283593">meta：32 B × 双副本</text>
+  <rect x="484" y="104" width="452" height="120" rx="6" fill="#fff" stroke="#90a4ae"/>
+  <g font-size="11" fill="#263238" font-family="Consolas, Microsoft YaHei, monospace">
+    <text x="496" y="124">0  magic[4]   "UPG1"</text>
+    <text x="496" y="140">4  state      0=INVALID 1=REQUESTED 2=RECEIVING 3=READY</text>
+    <text x="496" y="156">5  reason     1=应用请求 2=boot 擦除 3=CRC OK 4=CRC FAIL</text>
+    <text x="496" y="172">6  version    u16</text>
+    <text x="496" y="188">8  img_size   u32　12 img_crc32 u32</text>
+    <text x="496" y="204">16 app_addr   u32　20 seq u32　24 rsv</text>
+    <text x="496" y="220">28 meta_crc32 u32（覆盖前 28 B）</text>
+  </g>
+
+  <!-- 右：状态机 -->
+  <text x="484" y="252" font-size="14" font-weight="700" fill="#283593">状态机与掉电后果</text>
+  <g font-size="12" fill="#1b5e20">
+    <rect x="492" y="266" width="104" height="30" rx="15" fill="#eceff1" stroke="#78909c"/>
+    <text x="544" y="286" text-anchor="middle" font-size="11.5" fill="#37474f">INVALID</text>
+    <rect x="628" y="266" width="118" height="30" rx="15" fill="#fff8e1" stroke="#ef6c00"/>
+    <text x="687" y="286" text-anchor="middle" font-size="11.5" fill="#e65100">REQUESTED</text>
+    <rect x="778" y="266" width="118" height="30" rx="15" fill="#ffe0b2" stroke="#ef6c00"/>
+    <text x="837" y="286" text-anchor="middle" font-size="11.5" fill="#e65100">RECEIVING</text>
+    <rect x="628" y="322" width="118" height="30" rx="15" fill="#e8f5e9" stroke="#2e7d32"/>
+    <text x="687" y="342" text-anchor="middle" font-size="11.5" fill="#1b5e20">READY</text>
+  </g>
+  <path d="M596,281 L624,281" stroke="#37474f" stroke-width="1.4" marker-end="url(#a22)"/>
+  <path d="M746,281 L774,281" stroke="#37474f" stroke-width="1.4" marker-end="url(#a22)"/>
+  <path d="M837,296 L837,316 L750,316 L750,332 L746,332" stroke="#37474f" stroke-width="1.4" fill="none" marker-end="url(#a22)"/>
+  <path d="M628,337 L600,337 L600,296" stroke="#2e7d32" stroke-width="1.4" fill="none" marker-end="url(#a22)"/>
+  <text x="604" y="262" font-size="10.5" fill="#546e7a">0x31 FF10</text>
+  <text x="752" y="262" font-size="10.5" fill="#546e7a">0x31 FF00 擦前落盘</text>
+  <text x="770" y="356" font-size="10.5" fill="#546e7a">0x37 校验通过</text>
+  <text x="528" y="330" font-size="10.5" fill="#2e7d32">跳转成功后清回 INVALID</text>
+
+  <g font-size="11" fill="#37474f">
+    <text x="484" y="382" font-weight="700">掉电点 → 下次上电：</text>
+    <text x="484" y="400">写 meta 半截　→ 另一副本 seq 较小但仍合法，按旧状态走（不会双坏）</text>
+    <text x="484" y="418">擦除中　　　→ RECEIVING，停在升级模式等重刷（应用已残，绝不能跳）</text>
+    <text x="484" y="436">传输中　　　→ 同上，块序号从头再来</text>
+    <text x="484" y="454">校验后未落盘 → 仍 RECEIVING，重发 0x34/0x36/0x37 即可</text>
+  </g>
+
+  <!-- 底部：跳转前四件事 -->
+  <rect x="24" y="470" width="912" height="86" rx="8" fill="#e8eaf6" stroke="#3949ab" stroke-width="1.5"/>
+  <text x="44" y="494" font-size="13" font-weight="700" fill="#1a237e">跳转前必须做四件事（少一件就会出现"应用在跑但不停地进中断"）</text>
+  <text x="44" y="516" font-size="12" fill="#283593">① __disable_irq()　② 清 NVIC 的 ICER/ICPR 全部 32 位　③ 关 SysTick（CTRL/LOAD/VAL 清零）　④ SCB-&gt;VTOR = 应用向量表地址，再 __set_MSP(栈顶)、跳复位向量</text>
+  <text x="44" y="540" font-size="11.5" fill="#546e7a">另外 IWDG 是"一旦启动就停不下来"的：应用开的 1 s 看门狗，复位进 bootloader 后仍在计数，boot 每轮循环都得喂。</text>
+  <text x="480" y="580" font-size="11" fill="#90a4ae" text-anchor="middle">CT117E-M4 / STM32G431RBT6 / Zephyr · 图 22</text>
+</svg>

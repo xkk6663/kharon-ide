@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#37474f"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="960" height="540" fill="#fbfcfd"/>
+  <text x="24" y="34" font-size="19" font-weight="700" fill="#1a237e">图 17　UDS 服务与节点内部状态的对应关系</text>
+  <text x="24" y="56" font-size="13" fill="#546e7a">S3 = 5000 ms；不在编程会话时 0x34/0x36/0x37 一律回 NRC 0x7F；安全访问未解锁时 0x2E/0x31 回 NRC 0x33</text>
+
+  <!-- 会话框 -->
+  <rect x="26" y="86" width="270" height="196" rx="8" fill="#e8eaf6" stroke="#3949ab" stroke-width="1.5"/>
+  <text x="161" y="112" font-size="15" font-weight="700" fill="#1a237e" text-anchor="middle">会话（0x10）</text>
+  <rect x="46" y="126" width="230" height="40" rx="6" fill="#fff" stroke="#7986cb"/>
+  <text x="161" y="143" font-size="12.5" text-anchor="middle" fill="#283593">0x01 默认（default）</text>
+  <text x="161" y="159" font-size="11" text-anchor="middle" fill="#5c6bc0">只读诊断，0x2E 拒绝</text>
+  <rect x="46" y="172" width="230" height="34" rx="6" fill="#fff" stroke="#7986cb"/>
+  <text x="161" y="193" font-size="12.5" text-anchor="middle" fill="#283593">0x03 扩展（extended）</text>
+  <rect x="46" y="212" width="230" height="34" rx="6" fill="#fff" stroke="#7986cb"/>
+  <text x="161" y="233" font-size="12.5" text-anchor="middle" fill="#283593">0x02 编程（programming）</text>
+  <text x="161" y="268" font-size="11.5" fill="#4527a0" text-anchor="middle">S3 超时 → 自动回 default</text>
+
+  <!-- 安全 -->
+  <rect x="316" y="86" width="230" height="196" rx="8" fill="#fce4ec" stroke="#ad1457" stroke-width="1.5"/>
+  <text x="431" y="112" font-size="15" font-weight="700" fill="#880e4f" text-anchor="middle">安全访问（0x27）</text>
+  <text x="431" y="140" font-size="12" text-anchor="middle" fill="#ad1457">01 → 发种子 4 B</text>
+  <text x="431" y="164" font-size="12" text-anchor="middle" fill="#ad1457">02 + key → 解锁 / 拒绝</text>
+  <text x="431" y="192" font-size="11.5" text-anchor="middle" fill="#c2185b">错误 3 次 → NRC 0x36 锁定</text>
+  <text x="431" y="216" font-size="11.5" text-anchor="middle" fill="#c2185b">复位后自动落锁</text>
+  <text x="431" y="248" font-size="11.5" text-anchor="middle" fill="#880e4f">用于 0x2E / 0x31 / 0x34</text>
+
+  <!-- 服务表 -->
+  <rect x="566" y="86" width="368" height="196" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+  <text x="750" y="112" font-size="15" font-weight="700" fill="#1b5e20" text-anchor="middle">已实现服务（14 个）</text>
+  <text x="580" y="136" font-size="12" fill="#1b5e20">0x10 会话　0x11 复位　0x14 清 DTC</text>
+  <text x="580" y="158" font-size="12" fill="#1b5e20">0x19 读 DTC　0x22 读 DID　0x2E 写 DID</text>
+  <text x="580" y="180" font-size="12" fill="#1b5e20">0x27 安全　0x28 通信控制　0x3E 在线</text>
+  <text x="580" y="202" font-size="12" fill="#1b5e20">0x31 例程　0x85 DTC 设置</text>
+  <text x="580" y="224" font-size="12" fill="#1b5e20">0x34 请求下载　0x36 传数据　0x37 退出</text>
+  <text x="580" y="252" font-size="11.5" fill="#2e7d32">未知 SID → NRC 0x11；长度错 → 0x13</text>
+
+  <!-- 底部：链路 -->
+  <text x="26" y="322" font-size="14.5" font-weight="700" fill="#1a237e">一条 0x22 请求在节点内部的走向（本工程实际调用链）</text>
+
+  <g font-size="12">
+    <rect x="26" y="336" width="150" height="52" rx="6" fill="#fff" stroke="#90a4ae"/>
+    <text x="101" y="357" font-size="12.5" text-anchor="middle" fill="#263238">can_cmd / rx 线程</text>
+    <text x="101" y="375" font-size="11" text-anchor="middle" fill="#607d8b">0x7E0 收帧</text>
+
+    <rect x="206" y="336" width="150" height="52" rx="6" fill="#fff" stroke="#90a4ae"/>
+    <text x="281" y="357" font-size="12.5" text-anchor="middle" fill="#263238">isotp.c 重组</text>
+    <text x="281" y="375" font-size="11" text-anchor="middle" fill="#607d8b">SF/FF/CF → 256 B 缓冲</text>
+
+    <rect x="386" y="336" width="150" height="52" rx="6" fill="#fff" stroke="#90a4ae"/>
+    <text x="461" y="357" font-size="12.5" text-anchor="middle" fill="#263238">uds.c 分发</text>
+    <text x="461" y="375" font-size="11" text-anchor="middle" fill="#607d8b">会话 / 安全 / 长度检查</text>
+
+    <rect x="566" y="336" width="150" height="52" rx="6" fill="#fff" stroke="#90a4ae"/>
+    <text x="641" y="357" font-size="12.5" text-anchor="middle" fill="#263238">读真实数据源</text>
+    <text x="641" y="375" font-size="11" text-anchor="middle" fill="#607d8b">node_state / dtc / nvm / adc</text>
+
+    <rect x="746" y="336" width="188" height="52" rx="6" fill="#fff" stroke="#90a4ae"/>
+    <text x="840" y="357" font-size="12.5" text-anchor="middle" fill="#263238">isotp 发送 + 回 0x7E8</text>
+    <text x="840" y="375" font-size="11" text-anchor="middle" fill="#607d8b">62 F1 90 ... 或 7F 22 31</text>
+  </g>
+  <line x1="176" y1="362" x2="204" y2="362" stroke="#37474f" marker-end="url(#ar)"/>
+  <line x1="356" y1="362" x2="384" y2="362" stroke="#37474f" marker-end="url(#ar)"/>
+  <line x1="536" y1="362" x2="564" y2="362" stroke="#37474f" marker-end="url(#ar)"/>
+  <line x1="716" y1="362" x2="744" y2="362" stroke="#37474f" marker-end="url(#ar)"/>
+
+  <text x="26" y="424" font-size="13" font-weight="700" fill="#1a237e">DID 一览（全部从源码真实取数，不是占位常量）</text>
+  <text x="26" y="448" font-size="12" fill="#37474f">F186 当前会话　F190 VIN（17 B，走多帧）　F187 零件号　F195 软件版本</text>
+  <text x="26" y="470" font-size="12" fill="#37474f">0101 节点状态（state/fault/err_flags/tx_counter）　0102 传感器 mV　0103 复位原因 + 启动次数</text>
+  <text x="26" y="492" font-size="12" fill="#37474f">0104 参数块（timeout/led_default/degrade_policy）　0105 DTC 列表　0110 事件日志　0111 ISO-TP/UDS 统计</text>
+  <text x="26" y="520" font-size="11.5" fill="#78909c">注：0105 / 0110 / 0111 是"把内部本来就有的东西开个口子"，不是为测试新造的假数据。</text>
+</svg>

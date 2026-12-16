@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <rect width="960" height="500" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 4　位定时：170 个 tq 被拆成同步段 / 段 1 / 段 2</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">FDCAN 内核时钟 170 MHz，prescaler = 2 → 每个 tq = 2 / 170 MHz = 11.76 ns；170 tq = 2 µs = 500 kbps 精确</text>
+
+  <!-- tq ruler -->
+  <text x="30" y="92" font-size="12" fill="#78909c">0</text>
+  <text x="739" y="92" font-size="12" fill="#c62828" text-anchor="middle">149</text>
+  <text x="928" y="92" font-size="12" fill="#78909c" text-anchor="end">170（tq）</text>
+
+  <!-- bar -->
+  <rect x="30" y="104" width="9" height="54" fill="#c8e6c9" stroke="#2e7d32"/>
+  <rect x="39" y="104" width="700" height="54" fill="#bbdefb" stroke="#1565c0"/>
+  <rect x="739" y="104" width="99" height="54" fill="#ffe0b2" stroke="#ef6c00"/>
+  <rect x="838" y="104" width="90" height="54" fill="#eceff1" stroke="#b0bec5" stroke-dasharray="4 3"/>
+
+  <text x="120" y="132" font-size="12.5" font-weight="700" fill="#0d47a1">段 1 = 传播段 + 相位缓冲 1 = 148 tq</text>
+  <text x="120" y="150" font-size="11.5" fill="#1565c0">请求 phase_seg1 = 148 → 寄存器 NTSEG1 = 147</text>
+  <text x="746" y="132" font-size="11.5" font-weight="700" fill="#e65100">段 2 = 21 tq</text>
+  <text x="746" y="150" font-size="10.5" fill="#e65100">NTSEG2 = 20</text>
+  <text x="883" y="126" font-size="10.5" fill="#607d8b" text-anchor="middle">IFS</text>
+  <text x="883" y="144" font-size="10.5" fill="#607d8b" text-anchor="middle">3 位</text>
+
+  <!-- sync label -->
+  <path d="M34 158 L 34 178 L 56 178" fill="none" stroke="#2e7d32" stroke-width="1.2"/>
+  <text x="60" y="182" font-size="11" fill="#1b5e20">同步段 1 tq（固定）</text>
+
+  <!-- sample point marker -->
+  <line x1="739" y1="88" x2="739" y2="176" stroke="#c62828" stroke-width="2"/>
+  <path d="M739 176 L 733 190 L 745 190 z" fill="#c62828"/>
+  <text x="739" y="208" font-size="12.5" font-weight="700" fill="#b71c1c" text-anchor="middle">采样点 87.65 %（149 / 170）</text>
+
+  <text x="30" y="240" font-size="12" fill="#546e7a">一个位时间 = 1 + 148 + 21 = 170 tq　　|　　在位时间 75 %–87.5 % 处采样是 CiA 推荐区间</text>
+
+  <!-- formula panel -->
+  <rect x="30" y="258" width="440" height="214" rx="8" fill="#ffffff" stroke="#b0bec5"/>
+  <text x="46" y="282" font-size="13.5" font-weight="700" fill="#37474f">从参数到速率（必须按这个顺序算）</text>
+  <text x="46" y="308" font-size="12" fill="#455a64">① tq 数 = 1 + phase_seg1 + phase_seg2</text>
+  <text x="46" y="330" font-size="12" fill="#455a64">　　= 1 + 148 + 21 = 170</text>
+  <text x="46" y="356" font-size="12" fill="#455a64">② 位速率 = f_can / prescaler / tq 数</text>
+  <text x="46" y="378" font-size="12" fill="#455a64">　　= 170 MHz / 2 / 170 = 500.000 kbps</text>
+  <text x="46" y="404" font-size="12" fill="#455a64">③ 采样点 = (1 + phase_seg1) / tq 数</text>
+  <text x="46" y="426" font-size="12" fill="#455a64">　　= 149 / 170 = 87.65 %</text>
+  <text x="46" y="452" font-size="11.5" fill="#c62828">算完必须读回 NBTP 校验，不要相信“写进去就对了”。</text>
+
+  <!-- register panel -->
+  <rect x="486" y="258" width="444" height="214" rx="8" fill="#fff8e1" stroke="#f9a825"/>
+  <text x="502" y="282" font-size="13.5" font-weight="700" fill="#e65100">Zephyr 写寄存器时的 −1 陷阱</text>
+  <text x="502" y="306" font-size="11.5" fill="#6d4c41">zephyr/drivers/can/can_mcan.c:210-213</text>
+  <text x="502" y="330" font-size="11.5" font-family="Consolas, monospace" fill="#37474f">NSJW   = sjw - 1        = 9</text>
+  <text x="502" y="352" font-size="11.5" font-family="Consolas, monospace" fill="#37474f">NTSEG1 = phase_seg1 - 1 = 147</text>
+  <text x="502" y="374" font-size="11.5" font-family="Consolas, monospace" fill="#37474f">NTSEG2 = phase_seg2 - 1 = 20</text>
+  <text x="502" y="396" font-size="11.5" font-family="Consolas, monospace" fill="#37474f">NBRP   = prescaler - 1  = 1</text>
+  <text x="502" y="422" font-size="12" fill="#b71c1c">→ NBTP = 0x12019314（读回一致才算成功）</text>
+  <text x="502" y="446" font-size="11.5" fill="#6d4c41">prop_seg 在该函数里被忽略，全部并入 phase_seg1</text>
+  <text x="502" y="464" font-size="11.5" fill="#6d4c41">若误写 149/22 → 172 tq → 494.19 kbps（−1.16 %，必挂）</text>
+</svg>

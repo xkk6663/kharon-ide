@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520" font-family="Microsoft YaHei, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L10,3.5 z" fill="#37474f"/>
+    </marker>
+    <marker id="ar" markerWidth="11" markerHeight="11" refX="9" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L10,3.5 z" fill="#c62828"/>
+    </marker>
+  </defs>
+  <rect width="960" height="520" fill="#fbfcfd"/>
+  <text x="24" y="32" font-size="19" font-weight="700" fill="#1a237e">图 5　错误计数与节点状态机（TEC / REC）</text>
+  <text x="24" y="54" font-size="13" fill="#546e7a">发送错误 +8，接收错误 +1，成功发送/接收各 −1（1:8 加权，避免偶发干扰把节点打死）</text>
+
+  <!-- state boxes -->
+  <rect x="40" y="96" width="176" height="84" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+  <text x="128" y="124" font-size="14" font-weight="700" fill="#1b5e20" text-anchor="middle">Error Active</text>
+  <text x="128" y="144" font-size="11.5" fill="#33691e" text-anchor="middle">TEC &lt; 96 且 REC &lt; 96</text>
+  <text x="128" y="164" font-size="11.5" fill="#33691e" text-anchor="middle">正常发主动错误帧</text>
+
+  <rect x="352" y="96" width="176" height="84" rx="8" fill="#fffde7" stroke="#f9a825" stroke-width="1.6"/>
+  <text x="440" y="124" font-size="14" font-weight="700" fill="#e65100" text-anchor="middle">Error Warning</text>
+  <text x="440" y="144" font-size="11.5" fill="#6d4c41" text-anchor="middle">TEC ≥ 96 或 REC ≥ 96</text>
+  <text x="440" y="164" font-size="11.5" fill="#6d4c41" text-anchor="middle">LCD 显示 ERROR-WARNING</text>
+
+  <rect x="664" y="96" width="176" height="84" rx="8" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.6"/>
+  <text x="752" y="124" font-size="14" font-weight="700" fill="#e65100" text-anchor="middle">Error Passive</text>
+  <text x="752" y="144" font-size="11.5" fill="#bf360c" text-anchor="middle">TEC ≥ 128 或 REC ≥ 128</text>
+  <text x="752" y="164" font-size="11.5" fill="#bf360c" text-anchor="middle">只能发被动错误帧</text>
+
+  <rect x="664" y="252" width="176" height="84" rx="8" fill="#ffebee" stroke="#c62828" stroke-width="1.8"/>
+  <text x="752" y="280" font-size="14" font-weight="700" fill="#b71c1c" text-anchor="middle">Bus Off</text>
+  <text x="752" y="300" font-size="11.5" fill="#c62828" text-anchor="middle">TEC &gt; 255</text>
+  <text x="752" y="320" font-size="11.5" fill="#c62828" text-anchor="middle">节点被移出总线</text>
+
+  <!-- forward transitions -->
+  <path d="M216 138 L 344 138" fill="none" stroke="#37474f" stroke-width="1.8" marker-end="url(#a)"/>
+  <text x="280" y="130" font-size="11" fill="#455a64" text-anchor="middle">≥ 96</text>
+  <path d="M352 166 L 222 166" fill="none" stroke="#90a4ae" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a)"/>
+  <text x="288" y="184" font-size="10.5" fill="#78909c" text-anchor="middle">回落到 &lt; 96</text>
+
+  <path d="M528 138 L 656 138" fill="none" stroke="#37474f" stroke-width="1.8" marker-end="url(#a)"/>
+  <text x="592" y="130" font-size="11" fill="#455a64" text-anchor="middle">≥ 128</text>
+
+  <path d="M752 180 L 752 244" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ar)"/>
+  <text x="762" y="216" font-size="11" fill="#c62828">TEC &gt; 255</text>
+
+  <!-- recovery path: below everything, then up into Error Active -->
+  <path d="M664 294 L 620 294 L 620 218 L 128 218 L 128 186" fill="none" stroke="#c62828" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+  <text x="380" y="206" font-size="11.5" fill="#c62828" text-anchor="middle">can_recover() 成功，或总线连续 128 × 11 个隐性位</text>
+
+  <!-- observation -->
+  <rect x="40" y="256" width="536" height="118" rx="8" fill="#ffffff" stroke="#b0bec5"/>
+  <text x="56" y="280" font-size="13" font-weight="700" fill="#37474f">现成可观测的量（不用猜）</text>
+  <text x="56" y="304" font-size="12" fill="#455a64">ECR 寄存器（FDCAN 基址 +0x40）：bit[7:0] = TEC，bit[15:8] = REC</text>
+  <text x="56" y="326" font-size="12" fill="#455a64">PSR 寄存器（+0x44）：bit7 = EP、bit6 = EW、bit5 = BO</text>
+  <text x="56" y="346" font-size="12" fill="#455a64">LCD 第 2 行 STATE、第 5 行 ERR TX/RX 就是这两个值的映射</text>
+  <text x="56" y="366" font-size="11.5" fill="#c62828">ECR = 0x0000ff00 → REC = 255；ECR = 0x00000080 → TEC = 128</text>
+
+  <!-- project policy -->
+  <rect x="40" y="392" width="800" height="104" rx="8" fill="#e3f2fd" stroke="#1565c0"/>
+  <text x="56" y="416" font-size="13" font-weight="700" fill="#0d47a1">本项目的恢复策略（src/main.c）</text>
+  <text x="56" y="440" font-size="12" fill="#0d47a1">CONFIG_CAN_MANUAL_RECOVERY_MODE = y → 不自动恢复，状态可观测、可计数</text>
+  <text x="56" y="462" font-size="12" fill="#0d47a1">主循环检测到 BUS-OFF 且距上次恢复 &gt; 1000 ms，才调 can_recover(CAN_DEV, K_MSEC(100))</text>
+  <text x="56" y="484" font-size="12" fill="#0d47a1">节流的意义：上电初期对端还没起来时，不会每 100 ms 疯狂重试把日志刷满</text>
+</svg>

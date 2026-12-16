@@ -1,7 +1,8 @@
 /* Kharon official site · real-time 3D particle field.
    Hand-written WebGL 1.0 (no framework, no external library, no textures).
-   Layers: far dust, a two-arm spiral constellation with proximity links,
-   foreground bokeh, and a pointer flare. Camera orbits with time, scroll and
+   Layers: far dust, a rotating two-arm spiral constellation with proximity
+   links, foreground bokeh, orbiting comets, a pointer constellation, expanding
+   shockwave rings and a pointer flare. Camera orbits with time, scroll and
    pointer; the pointer pushes and swirls particles in 3D, a tap sends a
    spherical shockwave through the field. */
 (function () {
@@ -32,14 +33,16 @@
   /* ------------------------------------------------------------------ *
    * Scene budget
    * ------------------------------------------------------------------ */
-  var FAR = coarse ? 100 : 210;
-  var DUST = coarse ? 430 : 940;
-  var BOKEH = coarse ? 50 : 118;
+  var FAR = coarse ? 170 : 400;
+  var DUST = coarse ? 760 : 1850;
+  var BOKEH = coarse ? 84 : 190;
   var TOTAL = FAR + DUST + BOKEH + 1;
   var FLARE = TOTAL - 1;
-  var LINK_MAX = coarse ? 320 : 860;
-  var DPR_CAP = coarse ? 1.4 : 1.6;
-  var MAX_PULSES = 3;
+  var LINK_MAX = coarse ? 660 : 1900;
+  var DPR_CAP = coarse ? 1.35 : 1.55;
+  var MAX_PULSES = 4;
+  var MAX_COMETS = coarse ? 5 : 10;
+  var MAX_FX_VERTS = 3000;
 
   /* Deterministic layout: every visit opens on the same composed field. */
   var seed = 20261216;
@@ -66,6 +69,8 @@
   var baseAlpha = new Float32Array(TOTAL);
   var weight = new Float32Array(TOTAL);
   var phase = new Float32Array(TOTAL);
+  var orbit = new Float32Array(TOTAL);
+  var comets = [];
 
   var PALETTE = {
     dark: [
@@ -107,9 +112,10 @@
       kind[i] = 0;
       propBuf[i * 2] = range(0.048, 0.128);
       propBuf[i * 2 + 1] = rand() * 10;
-      baseAlpha[i] = range(0.34, 0.64);
+      baseAlpha[i] = range(0.38, 0.7);
       weight[i] = 0.32;
       phase[i] = rand() * 6.283;
+      orbit[i] = 0.006 + rand() * 0.01;
     }
 
     /* Spiral dust: bright bulge, two arms and a scattered halo, thick in Y. */
@@ -157,9 +163,14 @@
       }
       propBuf[i * 2] = sz;
       propBuf[i * 2 + 1] = rand() * 10;
-      baseAlpha[i] = sz > 0.3 ? range(0.88, 1) : range(0.62, 0.96);
+      baseAlpha[i] = sz > 0.3 ? range(0.88, 1) : range(0.64, 0.98);
       weight[i] = 1;
       phase[i] = rand() * 6.283;
+      var orbitR = Math.sqrt(x * x + z * z) + 0.5;
+      orbit[i] = 0.06 + 0.13 / (0.65 + orbitR * 0.15);
+      if (rand() < 0.5) {
+        orbit[i] = -orbit[i];
+      }
     }
 
     /* Foreground bokeh: big soft orbs close to the camera lens. */
@@ -175,9 +186,10 @@
       kind[i] = 2;
       propBuf[i * 2] = range(0.62, 1.78);
       propBuf[i * 2 + 1] = rand() * 10;
-      baseAlpha[i] = range(0.16, 0.34);
-      weight[i] = 0.34;
+      baseAlpha[i] = range(0.2, 0.42);
+      weight[i] = 0.36;
       phase[i] = rand() * 6.283;
+      orbit[i] = 0.012 * (rand() < 0.5 ? 1 : -1);
     }
 
     /* Pointer flare (index FLARE): follows the cursor as a soft light. */
@@ -186,11 +198,36 @@
     pos[i3] = 0; pos[i3 + 1] = 0; pos[i3 + 2] = 0;
     tint[FLARE] = 6;
     kind[FLARE] = 3;
-    propBuf[FLARE * 2] = 0.58;
+    propBuf[FLARE * 2] = coarse ? 1.25 : 1.65;
     propBuf[FLARE * 2 + 1] = 0;
     baseAlpha[FLARE] = 0;
     weight[FLARE] = 0;
     phase[FLARE] = 0;
+    orbit[FLARE] = 0;
+
+    /* Orbiting comets: bright trail-casting bodies inspired by the spiral. */
+    for (i = 0; i < MAX_COMETS; i++) {
+      var comet = {
+        angle: rand() * 6.283185307,
+        radius: range(4.8, 13.5),
+        y: range(-2.8, 2.8),
+        speed: range(0.32, 0.78) * (rand() < 0.5 ? 1 : -1),
+        eccentric: range(0.66, 0.95),
+        phase: rand() * 6.283,
+        wobble: range(0.2, 0.55),
+        tint: rand() < 0.5 ? 0 : rand() < 0.35 ? 1 : rand() < 0.5 ? 2 : 4,
+        trail: []
+      };
+      for (t = 0; t < 14; t++) {
+        var trailAngle = comet.angle - comet.speed * (t + 1) * 0.085;
+        comet.trail.push([
+          Math.cos(trailAngle) * comet.radius,
+          comet.y + Math.sin(trailAngle * 2 + comet.phase) * comet.wobble,
+          Math.sin(trailAngle) * comet.radius * comet.eccentric
+        ]);
+      }
+      comets.push(comet);
+    }
   })();
 
   /* Proximity links in the spiral dust: nearest forward neighbour, so each
@@ -282,7 +319,7 @@
     '  float fog = 1.0 - clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);',
     '  fog = fog * fog;',
     '  vec3 pd = aPos - uPointer;',
-    '  float boost = 1.0 + 1.25 * exp(-dot(pd, pd) * 0.045);',
+    '  float boost = 1.0 + 1.85 * exp(-dot(pd, pd) * 0.045);',
     '  vColor = aColor;',
     '  vAlpha = uLineAlpha * (0.34 + 0.66 * fog) * boost * uFade;',
     '}'
@@ -297,10 +334,47 @@
     '}'
   ].join('\n');
 
+  var FX_VS = [
+    'attribute vec3 aPos;',
+    'attribute vec4 aColor;',
+    'uniform mat4 uViewProj;',
+    'varying vec4 vColor;',
+    'void main() {',
+    '  gl_Position = uViewProj * vec4(aPos, 1.0);',
+    '  vColor = aColor;',
+    '}'
+  ].join('\n');
+
+  var FX_FS = [
+    'precision mediump float;',
+    'varying vec4 vColor;',
+    'void main() {',
+    '  gl_FragColor = vColor;',
+    '}'
+  ].join('\n');
+
   var pointProg = null;
   var lineProg = null;
-  var posBuf, colBufGL, propBufGL, edgeBuf;
+  var fxProg = null;
+  var posBuf, colBufGL, propBufGL, edgeBuf, fxBuf;
+  var fxData = new Float32Array(MAX_FX_VERTS * 7);
+  var fxVertexCount = 0;
   var maxPointSize = 64;
+
+  var FX_COLORS = {
+    dark: {
+      cyan: [0.36, 0.93, 1.0],
+      violet: [0.68, 0.48, 1.0],
+      pink: [1.0, 0.46, 0.86],
+      white: [0.96, 0.98, 1.0]
+    },
+    light: {
+      cyan: [0.02, 0.46, 0.62],
+      violet: [0.42, 0.22, 0.86],
+      pink: [0.84, 0.15, 0.54],
+      white: [0.34, 0.23, 0.76]
+    }
+  };
 
   function compile(type, src) {
     var shader = gl.createShader(type);
@@ -342,6 +416,7 @@
   try {
     pointProg = buildProgram(POINT_VS, POINT_FS, ['aPos', 'aColor', 'aProp'], ['uViewProj', 'uCam', 'uTime', 'uScale', 'uMaxSize', 'uFade', 'uFogNear', 'uFogFar', 'uCore']);
     lineProg = buildProgram(LINE_VS, LINE_FS, ['aPos', 'aColor'], ['uViewProj', 'uCam', 'uPointer', 'uLineAlpha', 'uFade', 'uFogNear', 'uFogFar']);
+    fxProg = buildProgram(FX_VS, FX_FS, ['aPos', 'aColor'], ['uViewProj']);
   } catch (error) {
     docEl.classList.add('no-webgl');
     docEl.classList.remove('has-webgl');
@@ -361,6 +436,7 @@
   propBufGL = makeBuffer(gl.ARRAY_BUFFER, propBuf, gl.STATIC_DRAW);
   edgeBuf = makeBuffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(edgeIndices), gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+  fxBuf = makeBuffer(gl.ARRAY_BUFFER, fxData, gl.DYNAMIC_DRAW);
 
   try {
     var sizeRange = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
@@ -386,8 +462,8 @@
     for (var i = 0; i < TOTAL; i++) {
       var i4 = i * 4;
       if (i === FLARE) {
-        colBuf[i4] = 1.0;
-        colBuf[i4 + 1] = 0.94;
+        colBuf[i4] = 0.86;
+        colBuf[i4 + 1] = 0.96;
         colBuf[i4 + 2] = 1.0;
         colBuf[i4 + 3] = 0;
         continue;
@@ -407,7 +483,7 @@
     var light = currentTheme === 'light';
     coreValue = light ? 0 : 0.9;
     twinkleValue = light ? 0.72 : 1;
-    lineAlphaValue = light ? 0.28 : 0.26;
+    lineAlphaValue = light ? 0.34 : 0.36;
     if (gl) {
       gl.disable(gl.BLEND);
       gl.enable(gl.BLEND);
@@ -622,9 +698,24 @@
       }
     }
 
+    /* comets orbit around the spiral with a fading trail */
+    for (var cIdx = 0; cIdx < comets.length; cIdx++) {
+      var cometObj = comets[cIdx];
+      cometObj.angle += cometObj.speed * dt;
+      var ca = cometObj.angle;
+      cometObj.trail.unshift([
+        Math.cos(ca) * cometObj.radius,
+        cometObj.y + Math.sin(ca * 2 + cometObj.phase) * cometObj.wobble,
+        Math.sin(ca) * cometObj.radius * cometObj.eccentric
+      ]);
+      if (cometObj.trail.length > 14) {
+        cometObj.trail.pop();
+      }
+    }
+
     var active = pointerActive ? 1 : 0;
     var px = pointerW[0], py = pointerW[1], pz = pointerW[2];
-    var pr = 5.2;
+    var pr = 6.6;
     var pr2 = pr * pr;
     var windX = wind[0], windY = wind[1], windZ = wind[2];
     var t = time;
@@ -633,6 +724,18 @@
     for (i = 0; i < FLARE; i++) {
       i3 = i * 3;
       var hx = home[i3], hy = home[i3 + 1], hz = home[i3 + 2];
+      var oRate = orbit[i];
+      if (oRate !== 0) {
+        var oAngle = oRate * dt;
+        var oCos = 1 - 0.5 * oAngle * oAngle;
+        var oSin = oAngle;
+        var rotX = hx * oCos - hz * oSin;
+        var rotZ = hx * oSin + hz * oCos;
+        home[i3] = rotX;
+        home[i3 + 2] = rotZ;
+        hx = rotX;
+        hz = rotZ;
+      }
       var x = pos[i3], y = pos[i3 + 1], z = pos[i3 + 2];
       var vx = vel[i3], vy = vel[i3 + 1], vz = vel[i3 + 2];
 
@@ -656,14 +759,14 @@
           f = 1 - d / pr;
           f = f * f;
           var w = weight[i];
-          var push = f * 34 * w;
+          var push = f * 54 * w;
           var inv = 1 / d;
-          ax += dx * inv * push - dy * inv * push * 0.52;
-          ay += dy * inv * push + dx * inv * push * 0.52;
-          az += dz * inv * push * 0.6;
-          ax += windX * f * w * 2.1;
-          ay += windY * f * w * 2.1;
-          az += windZ * f * w * 1.6;
+          ax += dx * inv * push - dy * inv * push * 0.82;
+          ay += dy * inv * push + dx * inv * push * 0.82;
+          az += dz * inv * push * 0.78 - dy * inv * push * 0.2;
+          ax += windX * f * w * 2.7;
+          ay += windY * f * w * 2.7;
+          az += windZ * f * w * 2.05;
         }
       }
 
@@ -724,7 +827,7 @@
     pos[fi3 + 2] = flarePos[2];
 
     flareBoost *= Math.exp(-dt * 3.4);
-    var flareTarget = pointerActive ? 0.2 + flareBoost : 0;
+    var flareTarget = pointerActive ? 0.26 + flareBoost * 0.8 : 0;
     flareA += (flareTarget - flareA) * (1 - Math.exp(-dt * 6));
     if (Math.abs(flareA - lastFlareA) > 0.004) {
       colBuf[FLARE * 4 + 3] = flareA;
@@ -746,6 +849,191 @@
   }
 
   var scaleValue = 1;
+
+  function pushFxVertex(x, y, z, color, alpha) {
+    if (fxVertexCount >= MAX_FX_VERTS) {
+      return;
+    }
+    var offset = fxVertexCount * 7;
+    fxData[offset] = x;
+    fxData[offset + 1] = y;
+    fxData[offset + 2] = z;
+    fxData[offset + 3] = color[0];
+    fxData[offset + 4] = color[1];
+    fxData[offset + 5] = color[2];
+    fxData[offset + 6] = alpha;
+    fxVertexCount++;
+  }
+
+  function pushFxLine(x1, y1, z1, x2, y2, z2, color, a1, a2) {
+    if (fxVertexCount + 2 > MAX_FX_VERTS) {
+      return;
+    }
+    pushFxVertex(x1, y1, z1, color, a1);
+    pushFxVertex(x2, y2, z2, color, a2);
+  }
+
+  function buildFx() {
+    fxVertexCount = 0;
+    var colors = FX_COLORS[currentTheme] || FX_COLORS.dark;
+    var alphaScale = fade;
+    if (alphaScale <= 0.002) {
+      return;
+    }
+
+    /* Comet trails: bright head, colored tail, white hot leading edge. */
+    for (var cIdx = 0; cIdx < comets.length; cIdx++) {
+      var cometObj = comets[cIdx];
+      var trail = cometObj.trail;
+      var cometColor = cometObj.tint === 0 ? colors.violet : cometObj.tint === 1 ? colors.white : cometObj.tint === 2 ? colors.pink : colors.cyan;
+      for (var j = 1; j < trail.length; j++) {
+        var tailFade = Math.pow(1 - j / trail.length, 1.35);
+        var headFade = Math.pow(1 - (j - 1) / trail.length, 1.35);
+        pushFxLine(
+          trail[j - 1][0], trail[j - 1][1], trail[j - 1][2],
+          trail[j][0], trail[j][1], trail[j][2],
+          cometColor,
+          headFade * 1.35 * alphaScale,
+          tailFade * 1.15 * alphaScale
+        );
+      }
+      if (trail.length > 1) {
+        pushFxLine(
+          trail[0][0], trail[0][1], trail[0][2],
+          trail[1][0], trail[1][1], trail[1][2],
+          colors.white,
+          1.35 * alphaScale,
+          0.5 * alphaScale
+        );
+      }
+    }
+
+    /* Pointer constellation: link the cursor to nearby spiral stars. */
+    if (pointerActive) {
+      var px = pointerW[0], py = pointerW[1], pz = pointerW[2];
+      var searchR = 10.5;
+      var searchR2 = searchR * searchR;
+      var linked = 0;
+      var scanLimit = FAR + DUST;
+      for (var idx = 0; idx < scanLimit; idx++) {
+        var i3 = idx * 3;
+        var dx = pos[i3] - px;
+        var dy = pos[i3 + 1] - py;
+        var dz = pos[i3 + 2] - pz;
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < searchR2 && d2 > 0.03) {
+          var d = Math.sqrt(d2);
+          var f = 1 - d / searchR;
+          f = f * f * f;
+          var isFar = idx < FAR;
+          var linkColor = linked % 4 === 0 ? colors.white : isFar ? colors.violet : idx % 2 === 0 ? colors.cyan : colors.pink;
+          pushFxLine(
+            px, py, pz,
+            pos[i3], pos[i3 + 1], pos[i3 + 2],
+            linkColor,
+            0.55 * f * alphaScale,
+            (isFar ? 1.0 : 1.6) * f * alphaScale
+          );
+          linked++;
+          if (linked >= 120) {
+            break;
+          }
+        }
+      }
+
+      /* Rotating reticle: two dashed rings plus four bright ticks. */
+      var ringR = 0.72 + Math.sin(time * 3.4) * 0.07;
+      var ringRot = time * 1.25;
+      var ringSegs = 30;
+      for (var ringPass = 0; ringPass < 2; ringPass++) {
+        var passR = ringPass === 0 ? ringR : ringR * 0.62;
+        var passRot = ringPass === 0 ? ringRot : -ringRot * 1.6;
+        var prevX = px + right[0] * passR + upv[0] * Math.sin(passRot) * passR;
+        var prevY = py + right[1] * passR + upv[1] * Math.sin(passRot) * passR;
+        var prevZ = pz + right[2] * passR + upv[2] * Math.sin(passRot) * passR;
+        for (var s = 1; s <= ringSegs; s++) {
+          var ang = passRot + (s / ringSegs) * 6.283185307;
+          var ca = Math.cos(ang) * passR;
+          var sa = Math.sin(ang) * passR;
+          var nx = px + right[0] * ca + upv[0] * sa;
+          var ny = py + right[1] * ca + upv[1] * sa;
+          var nz = pz + right[2] * ca + upv[2] * sa;
+          var dash = s % 5 < 3 ? 1.5 : 0.35;
+          pushFxLine(prevX, prevY, prevZ, nx, ny, nz, ringPass === 0 ? colors.cyan : colors.white, dash * 0.85 * alphaScale, dash * 0.85 * alphaScale);
+          prevX = nx;
+          prevY = ny;
+          prevZ = nz;
+        }
+      }
+      for (var tick = 0; tick < 4; tick++) {
+        var ta = ringRot * 0.6 + (tick * Math.PI) / 2;
+        var tcos = Math.cos(ta);
+        var tsin = Math.sin(ta);
+        var inner = ringR * 1.18;
+        var outer = ringR * 1.52;
+        pushFxLine(
+          px + right[0] * tcos * inner + upv[0] * tsin * inner,
+          py + right[1] * tcos * inner + upv[1] * tsin * inner,
+          pz + right[2] * tcos * inner + upv[2] * tsin * inner,
+          px + right[0] * tcos * outer + upv[0] * tsin * outer,
+          py + right[1] * tcos * outer + upv[1] * tsin * outer,
+          pz + right[2] * tcos * outer + upv[2] * tsin * outer,
+          colors.white,
+          1.25 * alphaScale,
+          0.2 * alphaScale
+        );
+      }
+    }
+
+    /* Shockwave rings from taps: galaxy ring, tilted ring and bright halo. */
+    for (var p = 0; p < pulses.length; p++) {
+      var pulse = pulses[p];
+      var progress = pulse.age / 1.15;
+      if (progress >= 1) {
+        continue;
+      }
+      var fadeP = Math.pow(1 - progress, 1.35) * alphaScale;
+      var radius = 0.7 + pulse.age * 25.5;
+      var pulseColor = p % 2 === 0 ? colors.cyan : colors.pink;
+      var haloColor = p % 2 === 0 ? colors.violet : colors.white;
+      var segs = 52;
+      for (var wave = 0; wave < 2; wave++) {
+        var wr = radius * (wave === 0 ? 1 : 0.72);
+        var ax = pulse.x + wr;
+        var ay = pulse.y;
+        var az = pulse.z;
+        for (var q = 1; q <= segs; q++) {
+          var qa = (q / segs) * 6.283185307;
+          var bx = pulse.x + Math.cos(qa) * wr;
+          var bz = pulse.z + Math.sin(qa) * wr * 0.86;
+          var wf = wave === 0 ? fadeP * 1.5 : fadeP * 0.9;
+          pushFxLine(ax, ay, az, bx, ay, bz, wave === 0 ? pulseColor : colors.white, wf, wf);
+          ax = bx;
+          az = bz;
+        }
+      }
+      var camRadius = radius * (0.84 + 0.05 * Math.sin(pulse.age * 9));
+      for (var halo = 0; halo < 2; halo++) {
+        var hr = halo === 0 ? camRadius : camRadius * 0.7;
+        var pvx = pulse.x + right[0] * hr + upv[0] * Math.sin(pulse.rot) * hr;
+        var pvy = pulse.y + right[1] * hr + upv[1] * Math.sin(pulse.rot) * hr;
+        var pvz = pulse.z + right[2] * hr + upv[2] * Math.sin(pulse.rot) * hr;
+        for (var r = 1; r <= segs; r++) {
+          var ra = pulse.rot + (r / segs) * 6.283185307;
+          var rcx = Math.cos(ra) * hr;
+          var rcy = Math.sin(ra) * hr;
+          var vx2 = pulse.x + right[0] * rcx + upv[0] * rcy;
+          var vy2 = pulse.y + right[1] * rcx + upv[1] * rcy;
+          var vz2 = pulse.z + right[2] * rcx + upv[2] * rcy;
+          var hf = (halo === 0 ? fadeP * 1.05 : fadeP * 0.55);
+          pushFxLine(pvx, pvy, pvz, vx2, vy2, vz2, halo === 0 ? haloColor : colors.white, hf, hf);
+          pvx = vx2;
+          pvy = vy2;
+          pvz = vz2;
+        }
+      }
+    }
+  }
 
   function render() {
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -781,6 +1069,20 @@
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
       gl.disableVertexAttribArray(lineProg.a.aPos);
       gl.disableVertexAttribArray(lineProg.a.aColor);
+    }
+
+    /* Dynamic FX lines: comets, pointer constellation and shockwave rings */
+    buildFx();
+    if (fxVertexCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, fxBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fxData.subarray(0, fxVertexCount * 7));
+      gl.useProgram(fxProg.program);
+      bindAttrib(fxProg.a.aPos, fxBuf, 3, 28, 0);
+      bindAttrib(fxProg.a.aColor, fxBuf, 4, 28, 12);
+      gl.uniformMatrix4fv(fxProg.u.uViewProj, false, viewProj);
+      gl.drawArrays(gl.LINES, 0, fxVertexCount);
+      gl.disableVertexAttribArray(fxProg.a.aPos);
+      gl.disableVertexAttribArray(fxProg.a.aColor);
     }
 
     /* Points */
@@ -910,7 +1212,7 @@
     /* Refresh world hit immediately so the shock is centered on the tap. */
     updateCamera(0);
     updatePointerWorld();
-    pulses.push({ x: pointerW[0], y: pointerW[1], z: pointerW[2], age: 0 });
+    pulses.push({ x: pointerW[0], y: pointerW[1], z: pointerW[2], age: 0, rot: time + pulses.length * 0.8 });
     if (pulses.length > MAX_PULSES) {
       pulses.shift();
     }
@@ -948,6 +1250,7 @@
   }
   window.addEventListener('resize', onResize, { passive: true });
   window.addEventListener('orientationchange', onResize, { passive: true });
+  window.addEventListener('kharon:viewchange', onResize);
   window.addEventListener('load', function () {
     measure();
   });
