@@ -343,6 +343,11 @@ def main(argv=None) -> int:
         from kharon.examples import main as examples_main
 
         return examples_main(argv[1:])
+    if cmd == "platform":
+        # Zephyr 版本索引与工作区切版（versions / use + platform.lock.json）
+        from kharon.platform import main as platform_main
+
+        return platform_main(argv[1:])
     if cmd == "workspace":
         # 工作区登记簿 / 当前指针：切换整个工作区（与只读的 `ws` 分工不同）
         from kharon.workspace import main as workspace_main
@@ -371,7 +376,9 @@ def main(argv=None) -> int:
         print(__doc__ or "")
         print("子命令：deps [--check] [--force] / bootstrap "
               "[--check|--offline|--write-local|--full|--env|--sdk|--tools|"
-              "--dry-run|--learning|--pinned] / "
+              "--dry-run|--learning|--pinned|--tag TAG] / "
+              "platform [versions [--refresh|--rc|--json]|use TAG [--dry-run|"
+              "--accept-unverified|--prune|--json]] / "
               "examples [--check|--init [--dry-run]] [--json] / "
               "workspace [list|add|use|current|remove] / "
               "where / env [--out P] / adapt APP [--write] / "

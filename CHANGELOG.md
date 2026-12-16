@@ -5,6 +5,29 @@
 
 ---
 
+## [Unreleased]
+
+### 2026-12-16 · Zephyr 版本选择与默认骨架去 ESP32-S31
+
+- 新增 `kharon platform versions` / `kharon platform use <tag|sha>`：前者列「作者实测基线 +
+  官方 tag（RC 折叠、LTS 标记，缓存 24h，离线标 stale）」，后者把所选版本一次写进
+  `manifest.projects[zephyr].revision`、pinned 模块 revision、`platform.lock.json` 与
+  `workspace.yaml#requires.west_revision`，再 `fetch --tags` + `checkout`；原子写、失败回滚，
+  `--dry-run` 零写盘零网络，`--accept-unverified` 才允许装未实测版本。
+- `zephyr.commit` 改为派生（`manifest.projects[zephyr].revision`，有 lock 时以 lock 为准）；
+  `bootstrap` 认锁不认手写，`--tag <tag>` 可一步「切版本 + 补齐」；写操作用
+  `.kharon/write.lock` 单飞，避免 bootstrap 与 platform use 互相踩。
+- 默认骨架移除 ESP32-S31：`applications/esp32s31`、`hello_s31`、`esp32s31_function_coreboard`、
+  `korvo1`、外挂 SoC/DTS/dt-bindings 与 `hal_espressif` fork 覆盖全部删除；S31 适配只留在
+  自有工作区与芯片包/测试里。默认骨架变为 5 颗上游支持芯片（F103 / F411 / G431 / nRF52840 / S3）。
+- `envpacks.json` 每条 pack 增加 `zephyr` 兼容范围（当前 `>=4.4 <4.6` → SDK 0.16.8）；
+  doctor 输出 `platform.zephyr` 证据，未实测版本报 `platform.unverified` warning。
+- 门禁放宽：`west.single_platform` 允许 `zephyr.commit` 缺失（只校验写了要合法）；
+  `workspace.manifest` 不再要求 `requires.west_revision` 与清单同值（降级为建议值），
+  同值检查移到 doctor 的 `platform.mismatch` warning。
+
+---
+
 ## [1.1.3] — 2026-12-16
 
 ### 变更

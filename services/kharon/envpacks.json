@@ -9,13 +9,16 @@
     "install: manual = 只做下载 + 校验 + 打印\"请运行安装器\"，不硬解（7z / exe 安装器不在标准库范围）。",
     "kind: sdk 只用于 --sdk / --tools 分流；缺省视为工具链。",
     "openocd 的 scripts 在 <root>/openocd/scripts（xpack 打包口径，与本机 host.local.yaml 实测一致），不是 <root>/scripts。",
-    "zephyr-sdk 这条只钉 0.16.x：当前离线无法核实 1.0.x 的直链与 sha256，换版本改 version/url 即可（sha256 留空=TOFU）。"
+    "zephyr-sdk 这条只钉 0.16.x：当前离线无法核实 1.0.x 的直链与 sha256，换版本改 version/url 即可（sha256 留空=TOFU）。",
+    "zephyr: 该 pack 支持的 Zephyr 版本范围（空格分隔的比较式，如 \">=4.4 <4.6\"）。",
+    "kharon platform use 用它判断所选版本有没有已验证的 SDK 映射；查不到就不自动装，doctor 标“需人工安装 SDK”。"
   ],
   "packs": [
     {
       "id": "win32-x64",
       "label": "Windows x64 · Zephyr SDK + 编译 + 烧录/调试",
       "platform": { "os": "win32", "arch": "x64" },
+      "zephyr": ">=4.4 <4.6",
       "tools": [
         {
           "id": "zephyr-sdk",

@@ -12,6 +12,7 @@
     kharon bootstrap --sdk           # 只处理 Zephyr SDK
     kharon bootstrap --tools         # 只处理 arm-gcc / cmake / ninja / openocd
     kharon bootstrap --full --dry-run  # 只打印计划：不发网络请求、不写盘
+    kharon bootstrap --tag v4.5.0    # 先切平台版本（等价 `kharon platform use`）再补齐
 
 环境包（``--full`` / ``--env`` / ``--sdk`` / ``--tools``）
 --------------------------------------------------------
@@ -30,8 +31,15 @@
 - ``learning``：跟 Zephyr 教程/官方文档一致。``west init`` 不钉分支，``west update``
   全量拉 manifest 里的所有 project。适合第一次学 Zephyr、看完整 boards/samples/drivers。
 - ``pinned``：按工作区清单（没有工作区时回落到 ``manifests/zephyr.west.yml`` 快照）的
-  zephyr commit 初始化，只 ``west update`` ``zephyr.pinned_modules`` 里的模块（当前工作区 7 个）。
+  zephyr 版本初始化，只 ``west update`` ``zephyr.pinned_modules`` 里的模块。
   适合 CI、回归、复现某次实验。
+
+版本对齐（2026-12-16 起，见 ``kharon platform``）
+------------------------------------------------
+``manifest.projects[zephyr].revision`` 是**唯一**手写事实源，``zephyr.commit`` 改为可选：
+两处都在但不同值时以 revision 为准并告警。工作区里有 ``kharon-manifest/platform.lock.json``
+时优先认 lock（``kharon platform use`` 的产物）—— 这样"选过版本"与"拉什么"不会各说各话。
+``requires.west_revision`` 降级为建议值：doctor 发现不符只报 warning，不阻断。
 
 两条通道只影响“拉多少、跟不跟上游”，不会改构建链。切换通道只做增量补齐，不删除
 已有模块；``west`` 是 junction 时拒绝联网更新，避免把旧仓工作区改掉。
@@ -51,6 +59,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 import zipfile
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -174,6 +183,121 @@ def _write_state(channel: str) -> None:
         "channel": channel,
         "zephyr_commit": head,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+class BusyError(RuntimeError):
+    """同一时间只允许一轮写操作（``bootstrap`` / ``platform use`` 共用一把锁）。"""
+
+
+#: 锁超过这么久没释放视为上轮异常退出，可被接管（避免一条 stale 锁把工具锁死）
+LOCK_STALE_SECONDS = 2 * 60 * 60
+
+
+@contextmanager
+def write_lock(owner: str):
+    """写操作单飞：``<工作区>/.kharon/write.lock``（O_EXCL，异常退出可过期接管）。"""
+    path = STATE.parent / "write.lock"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise BusyError(f"无法创建锁目录 {path.parent}：{exc}") from exc
+
+    for attempt in (1, 2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            break
+        except FileExistsError:
+            age = LOCK_STALE_SECONDS + 1
+            try:
+                age = datetime.now().timestamp() - path.stat().st_mtime
+            except OSError:
+                pass
+            if attempt == 2 or age < LOCK_STALE_SECONDS:
+                raise BusyError(
+                    f"另一个写操作正在进行（{path}，{int(age)}s）：等它结束，"
+                    f"或确认没人跑后删掉该文件")
+            try:
+                path.unlink()
+            except OSError:
+                pass
+    else:                                              # pragma: no cover - 循环必有出口
+        raise BusyError(f"拿不到写锁：{path}")
+
+    try:
+        os.write(fd, f"{owner} pid={os.getpid()}".encode("utf-8"))
+        os.close(fd)
+        yield path
+    finally:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+def _platform_lock() -> dict:
+    """工作区里的 ``kharon-manifest/platform.lock.json``（``kharon platform use`` 的产物）。"""
+    path = MANIFEST.parent / "platform.lock.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _locked_commit() -> str:
+    lock = _platform_lock()
+    zephyr = lock.get("zephyr") if isinstance(lock.get("zephyr"), dict) else {}
+    return str(zephyr.get("commit") or "").strip()
+
+
+def _workspace_requires() -> str:
+    """``workspace.yaml#requires.west_revision``（建议值，只用于体检告警）。"""
+    path = MANIFEST.parent / "workspace.yaml"
+    if not path.is_file():
+        return ""
+    try:
+        from elab import _yaml
+
+        data = _yaml.load_file(path) or {}
+    except Exception:                                  # noqa: BLE001 - 坏文件由门禁报
+        return ""
+    requires = data.get("requires") if isinstance(data.get("requires"), dict) else {}
+    return str(requires.get("west_revision") or "").strip()
+
+
+def _zephyr_commit(manifest: dict | None = None) -> str:
+    """zephyr 版本：lock > ``manifest.projects[zephyr].revision`` > ``zephyr.commit``。
+
+    后两者是"手写 → 派生"的演进：新格式只有 revision；旧的 ``zephyr.commit`` 仍认，
+    两处都存在且不同值时以 revision 为准（``_commit_conflict`` 负责告警文案）。
+    """
+    locked = _locked_commit()
+    if locked:
+        return locked
+    data = _load_manifest() if manifest is None else manifest
+    projects = ((data.get("manifest") or {}).get("projects")
+                if isinstance(data.get("manifest"), dict) else []) or []
+    for item in projects:
+        if isinstance(item, dict) and item.get("name") == "zephyr":
+            rev = str(item.get("revision") or "").strip()
+            if rev:
+                return rev
+    return str((data.get("zephyr") or {}).get("commit") or "").strip()
+
+
+def _commit_conflict(manifest: dict) -> str:
+    """两处都写了但不同值 → 一行告警（revision 优先）。"""
+    projects = ((manifest.get("manifest") or {}).get("projects")
+                if isinstance(manifest.get("manifest"), dict) else []) or []
+    revision = ""
+    for item in projects:
+        if isinstance(item, dict) and item.get("name") == "zephyr":
+            revision = str(item.get("revision") or "").strip()
+            break
+    snapshot = str((manifest.get("zephyr") or {}).get("commit") or "").strip()
+    if revision and snapshot and revision != snapshot:
+        return f"（zephyr.commit={snapshot[:12]}… 与 revision={revision[:12]}… 不同，以 revision 为准）"
+    return ""
 
 
 def _is_redirect(path: Path) -> bool:
@@ -363,8 +487,12 @@ def collect(channel: str) -> list[dict]:
     # 1. manifest / host profile
     manifest = _load_manifest()
     zephyr = manifest.get("zephyr") or {}
-    add("manifest", bool(zephyr.get("commit")),
-        f"{MANIFEST.name}: zephyr@{str(zephyr.get('commit'))[:12]} / {channel}")
+    commit = _zephyr_commit(manifest)
+    source = "lock" if _locked_commit() else "revision"
+    add("manifest", bool(commit),
+        f"{MANIFEST.name}: zephyr@{commit[:12] or '(未声明)'} / {channel} / {source}"
+        + _commit_conflict(manifest),
+        "在 manifest.projects[zephyr].revision 写 40 位 commit（或用 kharon platform use 切版本）")
     try:
         _host()
         add("host.profile", True, "ELAB_HOST=kharon（profile + host.local.yaml）")
@@ -389,7 +517,7 @@ def collect(channel: str) -> list[dict]:
     ws_ok = _workspace_exists()
     if channel == PINNED:
         init_fix = (f"{py} -m west init -m {zephyr.get('remote')} "
-                    f"--mr {zephyr.get('commit')} {WEST}")
+                    f"--mr {commit} {WEST}")
     else:
         init_fix = f"{py} -m west init -m {zephyr.get('remote')} {WEST}"
     add("workspace", ws_ok, str(WEST / ".west" / "config"), init_fix)
@@ -399,15 +527,21 @@ def collect(channel: str) -> list[dict]:
         rc, out = _run(["git", "-C", str(zb), "rev-parse", "HEAD"])
         head = out.strip() if rc == 0 else ""
     if channel == PINNED:
-        want = str(zephyr.get("commit") or "")
-        pinned = want not in ("", "HEAD")
-        add("zephyr.commit", (not pinned) or head == want,
-            f"HEAD={head[:12] or '?'} 期望={want[:12] or '?'}",
-            f"git -C {zb} checkout {want}")
+        pinned = commit not in ("", "HEAD")
+        add("zephyr.commit", (not pinned) or head == commit,
+            f"HEAD={head[:12] or '?'} 期望={commit[:12] or '?'}",
+            f"git -C {zb} checkout {commit}")
     else:
         add("zephyr.commit", bool(head),
             f"HEAD={head[:12] or '?'}（learning 跟随上游，不钉版本）",
             init_fix)
+
+    # 3b. 工作区自述的建议版本：只告警，不阻断（可能是有意的多工作区并行）
+    requires = _workspace_requires()
+    if requires and commit and requires != commit:
+        add("platform.mismatch", True,
+            f"警告：workspace.yaml 的 requires.west_revision={requires[:12]}… "
+            f"与当前平台 {commit[:12]}… 不一致（建议值，不阻断）")
 
     # 4. modules：pinned 只认 6 个闭包；learning 认当前 workspace 的全部 project
     modules, label = _required_modules(channel, manifest, py)
@@ -1075,9 +1209,11 @@ def _init_workspace(py: str, channel: str, zephyr: dict) -> int:
             return 1
         cmd = [py, "-m", "west", "init", "-m", remote]
         if channel == PINNED:
-            commit = str(zephyr.get("commit") or "").strip()
+            commit = _zephyr_commit()
             if not commit:
-                print("[kharon] pinned 通道缺少 zephyr.commit", file=sys.stderr)
+                print("[kharon] pinned 通道缺少 zephyr 版本："
+                      "在 manifest.projects[zephyr].revision 写 40 位 commit，"
+                      "或先跑 kharon platform use <tag>", file=sys.stderr)
                 return 1
             cmd += ["--mr", commit]
         cmd.append(str(WEST))
@@ -1201,6 +1337,11 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true", dest="dry_run",
                     help="只打印计划：不发网络请求、不写盘")
     ap.add_argument("--json", action="store_true", help="机读输出")
+    ap.add_argument("--tag", default="", metavar="TAG",
+                    help="先切平台版本（等价 kharon platform use TAG）再补齐；"
+                         "与最新版同步下载，供面板一次调用")
+    ap.add_argument("--accept-unverified", action="store_true", dest="accept_unverified",
+                    help="配合 --tag：确认安装作者未实测的版本")
     channel_group = ap.add_mutually_exclusive_group()
     channel_group.add_argument(
         "--learning", action="store_true",
@@ -1223,6 +1364,21 @@ def main(argv=None) -> int:
     # --check 与 --offline 都只读：只做体检，不动盘。
     apply_ws = do_ws and not (args.check or args.offline)
 
+    if args.tag:
+        # 切版本是写操作：--check 下拒绝，--dry-run 下交给 platform 打计划（不写盘）
+        if args.check:
+            print("[kharon] --check 只读：不能用 --tag 切版本（去掉 --check，"
+                  "或先 `kharon platform use --dry-run` 看计划）", file=sys.stderr)
+            return 2
+        from kharon import platform as platform_mod
+
+        if args.dry_run:
+            return platform_mod.use(args.tag, dry_run=True,
+                                    accept_unverified=args.accept_unverified)
+        rc = platform_mod.use(args.tag, accept_unverified=args.accept_unverified)
+        if rc != 0:
+            return rc
+
     if args.dry_run:
         return dry_run(channel, do_ws, mode, as_json=args.json)
 
@@ -1244,7 +1400,12 @@ def main(argv=None) -> int:
 
     rc = 0
     if apply_ws:
-        rc = apply(channel, offline=False)
+        try:
+            with write_lock("bootstrap"):
+                rc = apply(channel, offline=False)
+        except BusyError as exc:
+            print(f"[kharon] {exc}", file=sys.stderr)
+            return 1
         if rc != 0:
             if env_result.get("rows"):
                 print()

@@ -135,9 +135,14 @@ def test_workspace_manifest_must_point_at_real_entry():
                WORKSPACE_OK.format(product="nope", commit="a" * 40))
         assert "workspace.manifest" in _rules(mod.check_workspace_manifest(skel))
 
-        # 平台版本与 west.yml 不一致（两处必须同值）
+        # requires 是建议值：与 west.yml 不同值不再红（多工作区允许各钉各的）
         _write(skel / "kharon-manifest" / "workspace.yaml",
                WORKSPACE_OK.format(product="demo", commit="b" * 40))
+        assert mod.check_workspace_manifest(skel) == []
+
+        # 但格式仍然要校验：不是 40 位就是脏值
+        _write(skel / "kharon-manifest" / "workspace.yaml",
+               WORKSPACE_OK.format(product="demo", commit="abc"))
         assert "workspace.manifest" in _rules(mod.check_workspace_manifest(skel))
 
         # 文件根本不存在
@@ -195,6 +200,11 @@ def test_west_platform_truth_is_single_and_pinned():
                                                        "commit: " + "b" * 40)
         west.write_text(text, encoding="utf-8")
         assert "west.single_platform" in _rules(mod.check_west(skel))
+
+        # zephyr.commit 可选：删掉它（改为从 revision 派生）不算违规
+        text = WEST_OK.format(commit="a" * 40).replace("  commit: " + "a" * 40 + "\n", "")
+        west.write_text(text, encoding="utf-8")
+        assert mod.check_west(skel) == []
 
         # pinned_modules 没在 projects 里钉定
         text = WEST_OK.format(commit="a" * 40).replace("  pinned_modules:\n    - hal_stm32\n",

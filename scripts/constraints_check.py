@@ -11,9 +11,9 @@
   repo.tracked_artifact     产物 / 机器状态 / 本机配置不入库（I5、§5、骨架 C6）
   repo.large_file           入库的源码树里不放二进制与大文件（§6.5）
   skeleton.layout           骨架必须含可重建的最小结构（I5 推论的「只带源文件」）
-  west.single_platform      平台版本只钉一份，且 revision 与 commit 同值（I4）
+  west.single_platform      平台版本只钉一份：revision 必为 40 位；zephyr.commit 可选（I4）
   west.pinned_module        快照里的 pinned_modules 每项都有钉定 revision
-  workspace.manifest        工作区自述（name / entry.product / requires.west_revision）齐全且与清单一致
+  workspace.manifest        工作区自述（name / entry.product / requires.west_revision 格式）齐全
   app.four_files            一个工程 = 一个目录 + 四件套（骨架 C1）
   app.no_board_truth        APP 内不出现板级真相（骨架 C1/C3）
   app.portable_source       示例源码不碰板级设备树与 SoC 分支（骨架 C3/C7）
@@ -197,7 +197,11 @@ def check_workspace_manifest(skel: Path) -> list[dict]:
     判据（对应 ``workspace.yaml`` 注释里写的三件事）：
       1. ``schema_version: 1`` / ``name`` 非空；
       2. ``entry.product`` 指向真实存在的产品 yaml；
-      3. ``requires.west_revision`` 是 40 位 commit，且等于 ``west.yml`` 的 ``zephyr.commit``。
+      3. ``requires.west_revision`` 是 40 位 commit。
+
+    第 3 条只是**格式与"填了"**：2026-12-16 起该字段降级为建议值（``kharon platform use``
+    会顺手写，但多工作区/自有板工作区允许与骨架不同值）。同值检查移到 doctor 运行期，
+    报 ``platform.mismatch`` warning，不再让门禁替用户做"必须同版本"的决定。
     """
     rel = f"{SKELETON_REL}/{WORKSPACE_MANIFEST_REL}"
     path = skel / WORKSPACE_MANIFEST_REL
@@ -231,18 +235,7 @@ def check_workspace_manifest(skel: Path) -> list[dict]:
     if not HEX40.match(revision):
         out.append(_v("workspace.manifest", rel,
                       f"requires.west_revision={revision!r} 不是 40 位 commit",
-                      "与 kharon-manifest/west.yml 的 zephyr.commit 同值"))
-
-    west = skel / "kharon-manifest" / "west.yml"
-    if west.is_file():
-        west_data, west_err = _yaml_or_error(west)
-        commit = ""
-        if not west_err and isinstance(west_data.get("zephyr"), dict):
-            commit = str(west_data["zephyr"].get("commit") or "").strip()
-        if commit and revision and revision != commit:
-            out.append(_v("workspace.manifest", rel,
-                          f"requires.west_revision={revision[:12]}… 与 west.yml 的 commit={commit[:12]}… 不一致",
-                          "两处必须同值：一次升级只改这两个位置"))
+                      "写目标平台 commit（建议值；kharon platform use 会自动更新）"))
     return out
 
 
@@ -275,10 +268,12 @@ def check_west(skel: Path) -> list[dict]:
             out.append(_v("west.single_platform", rel,
                           f"revision={revision} 与 zephyr.commit={commit} 不一致（两处必须同值）",
                           "改升级脚本或手工同步这两行"))
-    if not HEX40.match(commit):
+    # zephyr.commit 自 2026-12-16 起可选：有 lock 时由 lock 说了算，没有就派生自 revision。
+    # 只校验"写了就必须合法"，不要求两处都写。
+    if commit and not HEX40.match(commit):
         out.append(_v("west.single_platform", rel,
                       f"zephyr.commit={commit!r} 不是 40 位 commit",
-                      "平台版本必须钉到不可变 commit"))
+                      "要么删掉该行（由 revision 派生），要么写 40 位 commit"))
 
     # pinned_modules 的闭包必须能在 projects 里查到钉定版本
     pinned = snapshot.get("pinned_modules") if isinstance(snapshot.get("pinned_modules"), list) else []

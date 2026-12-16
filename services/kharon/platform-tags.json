@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "_comment": [
+    "Zephyr LTS 静态名单：只按官方发布公告更新，不在代码里猜。",
+    "匹配规则：tag 等于名单项，或以 `<名单项>.` 开头（v4.1 → v4.1.0 / v4.1.1 …）。",
+    "verified：作者实测基线（`kharon platform versions` 的首项、默认选中）。",
+    "  它只随「验证矩阵真的跑过」更新（P3），不跟随用户工作区的 revision 漂移。",
+    "SDK 兼容范围不在这里：以 services/kharon/envpacks.json 每条 pack 的 zephyr 字段为准。"
+  ],
+  "lts": [
+    "v1.14",
+    "v2.7",
+    "v3.7",
+    "v4.1"
+  ],
+  "verified": [
+    {
+      "label": "作者实测基线",
+      "version": "4.5.99",
+      "commit": "25851fa15cdc2dc9c395807bce97fa81c46c10ee",
+      "note": "main 快照；5 颗默认芯片（F103 / F411 / G431 / nRF52840 / S3）实编 + F411 闭环验收"
+    }
+  ]
+}

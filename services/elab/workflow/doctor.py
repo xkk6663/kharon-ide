@@ -866,6 +866,58 @@ def workspace_check(cfg: Config, rep: Report, only: str | None = None) -> None:
                          "（否则 west boards 报 defined multiple times）")
 
 
+# ── 平台版本证据（platform.lock.json）──────────────────────────────
+def check_platform(cfg: Config, rep: Report) -> None:
+    """把 ``kharon platform use`` 选的版本带进 doctor / run 证据。
+
+    - lock 不存在：info 一行（版本按 west.yml 的 revision 派生，不是问题）；
+    - 未实测版本：warn —— 能装能编，但没跑过验证矩阵，别让人以为是插件坏了；
+    - lock 与工作区实际 HEAD 不符：warn ``platform.mismatch``（建议值语义，不阻断）。
+    """
+    path = Path(cfg.workspace_root) / "kharon-manifest" / "platform.lock.json"
+    if not path.is_file():
+        rep.info("platform.lock", "无 platform.lock.json：版本按 west.yml 的 revision 派生")
+        return
+    try:
+        lock = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        rep.warn("platform.lock", f"{to_fwd(path)} 解析失败：{exc}")
+        return
+    zephyr = lock.get("zephyr") if isinstance(lock.get("zephyr"), dict) else {}
+    commit = str(zephyr.get("commit") or "")
+    tag = str(zephyr.get("tag") or "")
+    verified = bool(lock.get("verified"))
+    sdk = lock.get("sdk") if isinstance(lock.get("sdk"), dict) else {}
+    rep.info("platform.zephyr",
+             f"{tag or '(commit)'} {commit[:12] or '?'}"
+             f" · SDK {sdk.get('sdkVersion') or '未映射'}"
+             f" · verified={'true' if verified else 'false'}")
+    if not verified:
+        rep.warn("platform.unverified",
+                 "作者未实测的 Zephyr 版本：能装能编，但没跑过验证矩阵；"
+                 "板级/驱动异常时先 `kharon platform use baseline`")
+
+    base = ""
+    try:
+        from elab.platform import wszephyr
+
+        base = wszephyr.discover(cfg, refresh=False).zephyr_base or ""
+    except Exception:                                  # noqa: BLE001 - 缺 west 时不算错
+        base = ""
+    if base and commit:
+        try:
+            proc = subprocess.run(["git", "-C", str(base), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True, timeout=20,
+                                  **proc_kwargs())
+            head = (proc.stdout or "").strip() if proc.returncode == 0 else ""
+        except (OSError, subprocess.TimeoutExpired):
+            head = ""
+        if head and head != commit:
+            rep.warn("platform.mismatch",
+                     f"lock 要 {commit[:12]}…，工作区实际 {head[:12]}…"
+                     "（`kharon bootstrap --pinned` 对齐；建议值不一致不阻断）")
+
+
 # ── 对外入口 ──────────────────────────────────────────────────────
 def run(cfg: Config, only: str | None = None, deep: bool = False,
         strict_lock: bool = False, workspace: bool = False,
@@ -936,4 +988,5 @@ def run(cfg: Config, only: str | None = None, deep: bool = False,
 
     from elab.platform import lock as lock_mod
     lock_mod.check_into(rep, cfg, strict=strict_lock)
+    check_platform(cfg, rep)
     return rep
