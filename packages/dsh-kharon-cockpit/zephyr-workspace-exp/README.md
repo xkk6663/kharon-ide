@@ -47,7 +47,7 @@ cd kharon-ide
 |---|---|---|
 | `applications/<family>/<app>/` | 一个工程 = 一个目录（`CMakeLists.txt` + `prj.conf` + `app.yaml` + `src/`） | **你** |
 | `kharon-manifest/products/kharon/*.yaml` | 产品定义：芯片、板、构建、烧录、串口、闭环判据 | **你**（新建工程时加一份） |
-| `kharon-manifest/west.yml` | west 清单 + kharon 快照（`zephyr.commit` / `pinned_modules`） | 升级 Zephyr 时改 |
+| `kharon-manifest/west.yml` | west 清单 + kharon 快照（zephyr revision / `pinned_modules`） | 升级 Zephyr 用 `kharon platform use <tag>` |
 | `kharon-boards/` | 板级 module：自研板的 `board.yml` / devicetree / pinctrl / SoC 适配 | 接新板时改 |
 | `elab-app-common/` | 公共层 module：跨工程复用的组件（`store` / `ota_engine` / `breath_sync`） | 确有第二个工程要复用时才动 |
 | `zephyr/` `modules/` `bootloader/` `tools/` | 上游源码与模块闭包 | **只由 `west update` 写** |
@@ -83,7 +83,7 @@ cd kharon-ide
 公共层不许依赖具体板的外设节点（只依赖 Zephyr 的标准 API），否则它就不再公共。
 
 **C5 · 目录按芯片家族分层。**
-`applications/<family>/<app>/`，`family` ∈ `stm32f1` `stm32f4` `stm32g4` `nrf52` `esp32s3` `esp32s31`。
+`applications/<family>/<app>/`，`family` ∈ `stm32f1` `stm32f4` `stm32g4` `nrf52` `esp32s3`。
 新增家族就新增一层目录；同一家族内平铺，不再按功能分二级目录。工程名全小写 + 下划线，与产品 yaml 同名（`hello_f411.yaml` ↔ `applications/stm32f4/hello_f411/`）。
 
 **C6 · 源码与产物分离。**
@@ -127,7 +127,7 @@ monitor:
 **提交**
 - 一个功能一个工程目录 + 一份产品 yaml，一起提。
 - 不提交 `build/`、不上传本机配置（`kharon.local.yaml`、`host.local.yaml`）。
-- 升级 Zephyr：只改 `kharon-manifest/west.yml` 的 `manifest.projects[zephyr].revision` 与 `zephyr.commit`（同一串哈希，两处都读），然后 `kharon bootstrap --pinned`。
+- 升级 Zephyr：`kharon platform use <tag>`（写 revision、刷 pinned 模块、生成 `platform.lock.json`、对齐 `requires.west_revision`），然后 `kharon bootstrap --pinned`。不要再手改多处。
 
 ---
 

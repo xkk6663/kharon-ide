@@ -3,7 +3,7 @@
 **一个插件，让 agent 接管任意芯片的嵌入式开发。**
 
 agent 时代的 Zephyr 开发插件 —— 自然语言开发嵌入式硬件，一句话完成任意芯片的环境与工程配置。
-装完插件、点两下「一键准备 → 写入示例」，右栏里就有 6 颗芯片的工程能编、能烧、串口有心跳。
+装完插件、点两下「一键准备 → 写入示例」，右栏里就有 5 颗芯片的工程能编、能烧、串口有心跳。
 
 **在 DeepSeek Harness（DSH）的右栏，开一把 Zephyr / Kharon 驾驶舱。** 选工程、看步骤可用性、预览命令、编译、烧录、盯串口、断点调试——一处完成。
 
@@ -29,7 +29,7 @@ agent 时代的 Zephyr 开发插件 —— 自然语言开发嵌入式硬件，�
   <img src="https://img.shields.io/badge/DSH-%E2%89%A50.2.3%20%7C%200.3-5b5bd6" alt="DSH >= 0.2.3 / 0.3">
   <img src="https://img.shields.io/badge/unit%20tests-141%20passed-2ea043" alt="unit tests 141">
   <img src="https://img.shields.io/badge/hardware-STM32F411CE%20%2B%20DAP--Link-blue" alt="hardware verified">
-  <img src="https://img.shields.io/badge/examples-6%20chips-orange" alt="6 chip examples">
+  <img src="https://img.shields.io/badge/examples-5%20chips-orange" alt="5 chip examples">
 </p>
 
 ---
@@ -117,7 +117,7 @@ dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-k
 | 步骤 | 卡片 | 做什么 | 写不写盘 |
 |---|---|---|---|
 | ① | **环境准备** | 看四行状态 → 一键补齐 Zephyr 工作区与工具链 | 「查看计划」只读；「一键准备」是 L2 |
-| ② | **示例工作区** | 把默认工作区骨架写进工作区：6 颗芯片各一个最小工程 + 板级 + 公共层 + 产品定义 | 「重新检查」只读；「写入示例」是 L2 |
+| ② | **示例工作区** | 把默认工作区骨架写进工作区：5 颗芯片各一个最小工程 + 板级 + 公共层 + 产品定义 | 「重新检查」只读；「写入示例」是 L2 |
 
 两步都做完，右栏 `Kharon` 的工程下拉里就有 `hello_f411` / `hello_f103` … 可以立刻编、烧、看串口。
 
@@ -163,7 +163,6 @@ dsh plugin --profile <profile> add link:<绝对路径>\kharon-ide\packages\dsh-k
 | STM32G4 | `hello_g431` | `nucleo_g431rb`（CT117E-M4） | `t=N s hello_g431` |
 | nRF52 | `hello_nrf52840` | `promicro_nrf52840`（Pro Micro / nice!nano，UF2） | `t=N s hello_nrf52840` |
 | ESP32-S3 | `hello_s3` | `esp32s3_devkitc`（三段 target） | `t=N s hello_s3` |
-| ESP32-S31 | `hello_s31` | `esp32s31_function_coreboard`（RISC-V hpcore） | `t=N s hello_s31` |
 
 每个示例只有 4 个文件（`CMakeLists.txt` / `prj.conf` / `app.yaml` / `src/main.c`），代码只用
 `printk` + `k_sleep`，**不引用任何板级设备树节点**：同一份代码换芯片照跑，芯片差异全在芯片包里。
@@ -196,7 +195,7 @@ kharon.cmd run -p hello_f411 --steps doctor,build,report,flash,debug_verify,moni
 | **不止代码** | 串口日志之外还有 Modbus 点表、设备树 / Kconfig / 内存分区 / 工作区只读树 |
 | **与 agent 同源** | 12 个 `mcp__kharon__kharon_*` 工具与面板共享同一个 Kharon cockpit；agent 起的 run 面板自动认领，进程内面板触发也走同一份审计 |
 | **人在回路** | 写操作经过平台原生审批或人在面板里点击；`L0` 只读工具直接可用，不会偷跑烧录 |
-| **首启引导** | 设置页两步走：环境准备（四行状态 + 一键补齐）→ 示例工作区（6 颗芯片各一个最小工程，写入前弹确认） |
+| **首启引导** | 设置页两步走：环境准备（四行状态 + 一键补齐）→ 示例工作区（5 颗芯片各一个最小工程，写入前弹确认） |
 
 它是 **Kharon cockpit 的外部消费者**：不内建内核、不接管 west、不重写驾驶舱前端。右栏是插件自带的 **原生 React 面板**，不是内嵌独立网页、不是 iframe，颜色跟随 DSH 主题。
 
@@ -457,7 +456,7 @@ serial:
 | 不重复造工具契约 | 契约唯一事实源是 kharon MCP server 的 12 个工具；只有无 `mcp-manager` 时临时兜底 2 个只读原生工具，桥回来即下线 |
 | 不给 agent 改工具面的入口 | `restrict / register / bridge-off` 等热插拔动作只在人工设置页，agent 调 `toolface` 返回 403 并留痕 |
 | 实机覆盖范围 | 记录内真机验收完成到 **F411 / f411_breath**（烧录、断到 main、实时串口、调试 API）；其它芯片家族与 Modbus 真实总线读写未纳入本轮记录 |
-| 示例工程覆盖 | 骨架只给 **6 颗芯片各 1 个最小工程**（F4 / F1 / G4 / nRF52 / S3 / S31），且只保证「编 + 串口心跳」；其中 F4 与 S3 两个示例在本机实编通过，其余按同一份代码与芯片包生成，换板请走「接入」页 |
+| 示例工程覆盖 | 骨架只给 **5 颗上游支持芯片各 1 个最小工程**（F4 / F1 / G4 / nRF52 / S3），且只保证「编 + 串口心跳」；其中 F4 与 S3 两个示例在本机实编通过，其余按同一份代码与芯片包生成，换板请走「接入」页 |
 | 设置页 | 当前桌面验收 profile 没开 `ui-settings`，设置页由源码、单测与隔离运行时验证覆盖，README 里没有它的实机截图 |
 | 路线尾项 | M0–M4 功能代码与 F411 上机闭环已完成；M4 上架材料（商店图标/截图/capabilities/catalog）尚未提交 |
 

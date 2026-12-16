@@ -5,7 +5,7 @@
 # 字段由 scripts/constraints_check.py 的 workspace.manifest 规则校验。
 schema_version: 1
 name: zephyr-workspace-exp
-description: Kharon 默认示例工作区：6 颗芯片各一个最小工程（F103 / F411 / G431 / NRF52840 / ESP32-S3 / ESP32-S3-1）
+description: Kharon 默认示例工作区：5 颗上游支持芯片各一个最小工程（F103 / F411 / G431 / NRF52840 / ESP32-S3）
 entry:
   product: hello_f411
   steps: doctor,build

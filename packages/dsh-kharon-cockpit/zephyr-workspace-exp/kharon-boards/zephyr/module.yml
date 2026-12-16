@@ -13,13 +13,11 @@
 #   1. 每个 board root 下必须有 `boards/` 子目录，否则 cmake 报 WARNING；
 #   2. 板目录按 `board.yml` 的 `vendor` 分层：`boards/<vendor>/<board>/`。
 #
-# 2026-11-21 起同时接管 SoC 与 DTS（方案 ③，见 docs/18 §3.1）：
-#   * `soc_root: .`  → `soc/espressif/{soc.yml, Kconfig, Kconfig.soc, CMakeLists.txt, common/, esp32s31/}`
-#     注意 `soc/` 根**不能**再放 CMakeLists.txt：`zephyr/soc/CMakeLists.txt` 会把每个非 ZEPHYR_BASE
-#     的 SoC 根的 `<root>/soc/CMakeLists.txt` 也 add_subdirectory 一次，放了就重复编译。
-#   * `dts_root: .`  → `dts/riscv/espressif/esp32s31/*.dtsi` 与
-#     `include/zephyr/dt-bindings/{clock,intmux,pinctrl}/esp32s31*` 进入 DTS 搜索路径。
-#   * 上游主树 main 分支没有 `esp32s31`；这三样加起来才让 `korvo1/esp32s31/hpcore` 解析得动。
+# 只接管板级（`board_root: .`）。**不再**接管 SoC / DTS：
+#   2026-12-16 起默认骨架只带 5 颗上游支持芯片（F103 / F411 / G431 / nRF52840 / S3），
+#   ESP32-S31 的 SoC / DTS / HAL fork 属于自有工作区，不进默认骨架。
+#   自家工作区要 S31 时，在自己的 kharon-boards 里加 `soc_root` / `dts_root`
+#   与对应目录（上游主树没有 esp32s31，必须外挂）。
 #
 # 引用的地方只有两处，改路径要同时改：
 #   * `providers/official/zephyr/west/provider.yaml` 的 `EXTRA_ZEPHYR_MODULES`
@@ -28,5 +26,3 @@ name: kharon_boards
 build:
   settings:
     board_root: .
-    soc_root: .
-    dts_root: .

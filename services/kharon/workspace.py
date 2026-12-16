@@ -270,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("target", help="登记名或目录路径")
     sp.set_defaults(fn=cmd_remove)
 
-    sp = sub.add_parser("init", help="把官方骨架（6 个示例）写到指定目录并登记")
+    sp = sub.add_parser("init", help="把官方骨架（5 个示例）写到指定目录并登记")
     sp.add_argument("path", help="工作区落点目录（不存在会自动建；已有文件一律跳过）")
     sp.add_argument("--name", help="登记名（默认取目录名）")
     sp.add_argument("--use", action="store_true", help="写完立即切过去")

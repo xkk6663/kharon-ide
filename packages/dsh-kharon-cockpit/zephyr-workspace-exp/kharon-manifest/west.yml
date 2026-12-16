@@ -11,7 +11,8 @@
 #
 # 关键设计：zephyr 用 `import: true` 直接引入上游自己的 west.yml。
 #   → 68 个模块的 revision **不在这里抄第二遍**，永远等于 zephyr commit 对应的那一份；
-#   → 升级 Zephyr = 只改下面 `revision` 与 `zephyr.commit` 两处（同一串哈希）。
+#   → 升级 Zephyr = `kharon platform use <tag>`（它写这里的 revision、刷 pinned 模块、
+#     生成 platform.lock.json，并把 workspace.yaml 的建议版本一起对齐）。
 manifest:
   version: "0.13"
 
@@ -37,31 +38,23 @@ manifest:
     # 所有 `applications/` 下的项目/实验目录都在根仓（kharon）里，不单独建仓：
     # 一个应用 = 一个目录，入口只有 kharon-manifest 这一份清单。
 
-    # ── 覆盖 zephyr import 里的 hal_espressif（2026-11-23 加）──
-    # zephyr 的 import 给的是上游 a67d465（随 PR 657 漂移），kharon 要 fork 的固定
-    # commit d89f455（带 ESP32S31 适配）。写在 manifest.projects 里，是为了让 west
-    # 自己就拉 pin 版本，而不是"先拉上游、再由 bootstrap 二次 checkout"。
-    #   · west 允许后定义的 project 覆盖 import 的同名 project —— west 1.5.0 实测
-    #     `west manifest --validate` 通过、`west list` 显示本 revision、项目数仍 73。
-    #   · 覆盖之后 bootstrap._pin_modules 退化为幂等校验（HEAD 已是 want 直接跳过），
-    #     这也才让 per-project clone-depth 成为安全选项（浅克隆里 want 就是被拉的 commit）。
-    # 注意：下面顶层 projects: 里那条 hal_espressif 必须与本条 revision 同值
-    # （bootstrap 的 _project_paths/_pinned_revisions 读的是顶层那一段）。
-    - name: hal_espressif
-      url: https://github.com/zephyrproject-rtos/hal_espressif
-      path: modules/hal/espressif
-      revision: d89f455da929bdda8cfe0960fceeb36c704ce1b8
+    # ── 这里刻意**没有** hal_espressif 的 fork 覆盖（2026-12-16 移除）──
+    # ESP32-S31 的 HAL 适配只属于自有工作区；默认骨架只带 5 颗上游支持芯片，
+    # ESP32-S3 用 zephyr import 给的上游 revision 即可。自家工作区要 fork 时，
+    # 在这里加一条覆盖（west 允许后定义覆盖 import 同名 project），
+    # `kharon platform use` 只提示不删它 —— fork 是工作区自己的决定。
 
 # ── kharon 快照（bootstrap 读这一段，west 不读）────────────────────────────
 zephyr:
   name: zephyr
   remote: https://github.com/zephyrproject-rtos/zephyr
   path: zephyr
-  # 与上面 manifest.projects[zephyr].revision 必须一致（同一份事实写两处，因为两边都读）
-  commit: 25851fa15cdc2dc9c395807bce97fa81c46c10ee
+  # commit 已移除：唯一手写事实源是上面 manifest.projects[zephyr].revision，
+  # bootstrap 从它派生（有 platform.lock.json 时以 lock 为准）。
   # 板级 module 的真相（不在 zephyr 树内另存副本）
   boards_module: kharon-boards
-  # pinned 通道只拉这 7 个模块闭包；learning 通道不看这份清单，直接全量 west update
+  # pinned 通道只拉这 7 个模块闭包；learning 通道不看这份清单，直接全量 west update。
+  # hal_espressif 是 ESP32-S3 要用的（上游 revision，不再是 fork）。
   pinned_modules:
     - hal_espressif
     - hal_stm32
@@ -75,10 +68,9 @@ zephyr:
 # 刻意**不再复制**上游 68 条 revision：上游那份唯一事实源是 zephyr 的 import，
 # 抄一遍就会漂移（旧的 manifests/zephyr.west.yml 就是这么变成历史快照的）。
 projects:
-  # hal_espressif 是 fork（PR 657）。上游 import 给的是 a67d465（会随 PR 漂移），
-  # 这里钉到不可变 commit；`kharon bootstrap --pinned` 会在 west update 之后
-  # 按这一行把 checkout 拉回 fork（bootstrap._pin_modules）。
-  - {name: hal_espressif, path: modules/hal/espressif, revision: d89f455da929bdda8cfe0960fceeb36c704ce1b8}
+  # hal_espressif 用 zephyr import 里的上游 revision（a67d465…）：
+  # ESP32-S3 只认上游 HAL；self-hosted 工作区要 S31 的 fork 时，在自己的清单里覆盖。
+  - {name: hal_espressif, path: modules/hal/espressif, revision: a67d46545def251403ad1aac4239776633c6afe7}
   - {name: hal_stm32, path: modules/hal/stm32, revision: 2fd0502dd5e02aa3e95a2f01278fdf27e42d7229}
   # hal_nordic：nRF52840（promicro_nrf52840 / nice!nano 一类）无线 DAP 移植所需；revision 取上游 import 的当前钉定值
   - {name: hal_nordic, path: modules/hal/nordic, revision: 62de98d1d2ab05e9fe41679158042c1237843c38}
