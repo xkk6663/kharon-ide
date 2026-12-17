@@ -1,10 +1,9 @@
 /* Kharon official site · real-time 3D particle field.
    Hand-written WebGL 1.0 (no framework, no external library, no textures).
-   Layers: far dust, a rotating two-arm spiral galaxy with proximity links,
-   foreground bokeh, orbiting comets, and a gravity-singularity pointer:
-   the cursor pulls nearby stars into an accretion swirl, draws three curved
-   spiral arms around itself, and a tap releases a rotating spiral shock.
-   Camera orbits with time, scroll and pointer. */
+   Layers: a dense five-arm spiral vortex of thousands of particles slowly
+   circling the center with differential speed, spiral streamlines, comet
+   streamers, foreground bokeh and a gravity-vortex pointer that pulls stars
+   into a swirl, draws three curved arms and releases a spiral shock on tap. */
 (function () {
   'use strict';
 
@@ -33,15 +32,15 @@
   /* ------------------------------------------------------------------ *
    * Scene budget
    * ------------------------------------------------------------------ */
-  var FAR = coarse ? 170 : 400;
-  var DUST = coarse ? 1150 : 2850;
-  var BOKEH = coarse ? 84 : 190;
+  var FAR = coarse ? 240 : 650;
+  var DUST = coarse ? 1900 : 4900;
+  var BOKEH = coarse ? 110 : 260;
   var TOTAL = FAR + DUST + BOKEH + 1;
   var FLARE = TOTAL - 1;
-  var LINK_MAX = coarse ? 660 : 1900;
+  var LINK_MAX = coarse ? 880 : 2400;
   var DPR_CAP = coarse ? 1.35 : 1.55;
   var MAX_PULSES = 4;
-  var MAX_COMETS = coarse ? 7 : 16;
+  var MAX_COMETS = coarse ? 12 : 28;
   var MAX_FX_VERTS = 3000;
 
   /* Deterministic layout: every visit opens on the same composed field. */
@@ -122,46 +121,47 @@
       orbit[i] = 0.004 + rand() * 0.009;
     }
 
-    /* Accretion disk: hot inner ring, spiral streamers, outer disk and a lensed halo. */
+    /* Dense spiral vortex: bright core, five trailing arms and a scattered outer halo. */
     for (i = FAR; i < FAR + DUST; i++) {
       i3 = i * 3;
       var mode = rand();
       var warm = false;
       var haloMode = false;
-      if (mode < 0.24) {
-        /* dense white-hot inner ring hugging the event horizon */
-        r = 2.26 + Math.pow(rand(), 1.5) * 1.55;
+      if (mode < 0.16) {
+        /* dense luminous core */
+        r = 0.25 + Math.pow(rand(), 1.35) * 2.55;
         th = rand() * 6.283185307;
         x = Math.cos(th) * r;
         z = Math.sin(th) * r;
-        y = gauss() * (0.05 + r * 0.02);
+        y = gauss() * (0.16 + r * 0.1);
         warm = true;
-      } else if (mode < 0.78) {
-        /* main disk with three trailing spiral streamers */
-        r = 2.9 + Math.pow(rand(), 0.86) * 9.9;
-        if (rand() < 0.58) {
-          var armIdx = Math.floor(rand() * 3);
-          th = armIdx * 2.094395102 + r * 0.4 + range(-0.28, 0.28);
+      } else if (mode < 0.36) {
+        /* inner tight spiral arms */
+        r = 1.7 + Math.pow(rand(), 0.82) * 3.3;
+        th = Math.floor(rand() * 3) * 2.094395102 + r * 0.72 + range(-0.3, 0.3);
+        x = Math.cos(th) * r;
+        z = Math.sin(th) * r;
+        y = gauss() * (0.2 + r * 0.09);
+        warm = true;
+      } else if (mode < 0.84) {
+        /* main vortex with five trailing spiral arms */
+        r = 3.2 + Math.pow(rand(), 0.82) * 10.2;
+        if (rand() < 0.62) {
+          var armIdx = Math.floor(rand() * 5);
+          th = armIdx * 1.256637061 + r * 0.42 + range(-0.3, 0.3);
         } else {
           th = rand() * 6.283185307;
         }
         x = Math.cos(th) * r;
         z = Math.sin(th) * r;
-        y = gauss() * (0.09 + r * 0.036);
-      } else if (mode < 0.93) {
-        /* faint outer disk */
-        r = 8.2 + Math.pow(rand(), 0.72) * 8.6;
+        y = gauss() * (0.28 + r * 0.08);
+      } else {
+        /* scattered outer halo and elevated swirl dust */
+        r = 8.5 + Math.pow(rand(), 0.72) * 9.5;
         th = rand() * 6.283185307;
         x = Math.cos(th) * r;
         z = Math.sin(th) * r;
-        y = gauss() * (0.34 + r * 0.03);
-      } else {
-        /* sparse halo streams bent above and below the disk */
-        r = 2.5 + Math.pow(rand(), 1.05) * 6.2;
-        th = rand() * 6.283185307;
-        x = Math.cos(th) * r * 0.74;
-        z = Math.sin(th) * r * 0.74;
-        y = gauss() * (0.85 + r * 0.16);
+        y = gauss() * (1.2 + r * 0.19);
         haloMode = true;
       }
       home[i3] = x; home[i3 + 1] = y; home[i3 + 2] = z;
@@ -169,28 +169,28 @@
       u = rand();
       var diskR = Math.sqrt(x * x + z * z);
       if (warm) {
-        tint[i] = u < 0.4 ? 6 : u < 0.78 ? 3 : u < 0.94 ? 2 : 1;
+        tint[i] = u < 0.3 ? 6 : u < 0.62 ? 3 : u < 0.86 ? 2 : 1;
       } else if (haloMode) {
-        tint[i] = u < 0.45 ? 4 : u < 0.8 ? 0 : 6;
+        tint[i] = u < 0.4 ? 4 : u < 0.68 ? 5 : u < 0.86 ? 0 : 1;
       } else if (diskR < 7) {
-        tint[i] = u < 0.26 ? 6 : u < 0.56 ? 3 : u < 0.84 ? 2 : 1;
+        tint[i] = u < 0.22 ? 6 : u < 0.5 ? 3 : u < 0.78 ? 2 : u < 0.9 ? 1 : 4;
       } else {
-        tint[i] = u < 0.32 ? 1 : u < 0.55 ? 0 : u < 0.78 ? 2 : u < 0.94 ? 4 : 6;
+        tint[i] = u < 0.28 ? 1 : u < 0.5 ? 0 : u < 0.72 ? 2 : u < 0.9 ? 4 : 5;
       }
       kind[i] = 1;
       var px = rand();
-      var sz = warm ? 0.1 + Math.pow(px, 1.7) * 0.24 : 0.08 + Math.pow(px, 1.85) * 0.25;
-      if (rand() < (warm ? 0.12 : 0.06)) {
-        sz = range(0.34, 0.58);
+      var sz = warm ? 0.1 + Math.pow(px, 1.65) * 0.28 : 0.085 + Math.pow(px, 1.8) * 0.3;
+      if (rand() < (warm ? 0.14 : 0.08)) {
+        sz = range(0.36, 0.66);
       }
       propBuf[i * 2] = sz;
       propBuf[i * 2 + 1] = rand() * 10;
-      baseAlpha[i] = sz > 0.3 ? range(0.88, 1) : range(0.64, 0.98);
+      baseAlpha[i] = sz > 0.3 ? range(0.9, 1) : range(0.66, 1);
       weight[i] = 1;
       phase[i] = rand() * 6.283;
-      /* Keplerian-like shear: every layer spins the same way, inner faster. */
-      var orbitR = diskR + 0.4;
-      orbit[i] = 0.055 + 0.5 / (0.5 + orbitR * 0.27);
+      /* Every layer spins the same way; inner orbits run faster. */
+      var orbitR = diskR + 0.35;
+      orbit[i] = 0.05 + 0.46 / (0.42 + orbitR * 0.29);
     }
 
     /* Foreground bokeh: big soft orbs close to the camera lens. */
@@ -225,18 +225,18 @@
     phase[FLARE] = 0;
     orbit[FLARE] = 0;
 
-    /* Plasma streamers: bright bodies orbiting in the accretion disk with trails. */
+    /* Orbiting streamers: bright bodies circling the vortex with long trails. */
     for (i = 0; i < MAX_COMETS; i++) {
-      var cRadius = range(3.1, 11.8);
+      var cRadius = range(1.4, 12.8);
       var comet = {
         angle: rand() * 6.283185307,
         radius: cRadius,
-        y: range(-0.16, 0.16),
-        speed: range(0.36, 0.6) * (0.72 + 2.1 / cRadius),
+        y: range(-0.7, 0.7),
+        speed: range(0.4, 0.68) * (0.7 + 2.4 / cRadius),
         eccentric: range(0.92, 1.0),
         phase: rand() * 6.283,
-        wobble: range(0.05, 0.14),
-        tint: rand() < 0.3 ? 6 : rand() < 0.38 ? 2 : rand() < 0.5 ? 4 : 0,
+        wobble: range(0.08, 0.28),
+        tint: rand() < 0.28 ? 6 : rand() < 0.38 ? 2 : rand() < 0.5 ? 4 : 0,
         trail: []
       };
       for (t = 0; t < 14; t++) {
@@ -610,9 +610,6 @@
   var lastFlareA = -1;
   var colorDirty = true;
   var pulses = [];
-  var bhShadow = document.getElementById('bhShadow');
-  var lastBhRadius = -1;
-  var BH_SHADOW_RADIUS = 2.08;
 
   var cam = { dist: CAM_BASE, theta: 0, phi: 0.5 };
 
@@ -890,90 +887,30 @@
       return;
     }
 
-    /* Accretion disk streamlines: rotating orbital arcs in the tilted disk plane. */
-    for (var sIdx = 0; sIdx < 16; sIdx++) {
-      var sr = 2.46 + Math.pow(sIdx / 15, 1.35) * 10.4;
-      var sSpeed = 0.055 + 0.5 / (0.5 + sr * 0.27);
-      var sSpan = 0.72 + 0.46 * Math.sin(sIdx * 2.1);
+    /* 26 spiral streamlines: curved orbital arcs spiraling around the center. */
+    for (var sIdx = 0; sIdx < 26; sIdx++) {
+      var sr = 0.85 + Math.pow(sIdx / 25, 1.25) * 12.9;
+      var sSpeed = 0.05 + 0.46 / (0.42 + sr * 0.29);
+      var sSpan = 0.8 + 0.55 * Math.sin(sIdx * 2.1);
       var sStart = time * sSpeed * 2.1 + sIdx * 1.37;
-      var sSegs = 16;
-      var colS = sr < 4.0 ? colors.white : sIdx % 3 === 0 ? colors.pink : sIdx % 3 === 1 ? colors.violet : colors.cyan;
-      var baseS = (sr < 4 ? 0.58 : 0.36) * alphaScale;
+      var sSegs = 18;
+      var colS = sr < 3.2 ? colors.white : sIdx % 4 === 0 ? colors.cyan : sIdx % 4 === 1 ? colors.pink : sIdx % 4 === 2 ? colors.violet : colors.white;
+      var baseS = (sr < 3.2 ? 0.62 : 0.42) * alphaScale;
       var spx = Math.cos(sStart) * sr;
       var spz = Math.sin(sStart) * sr;
+      var spAng = sStart;
       for (var ss = 1; ss <= sSegs; ss++) {
         var su = ss / sSegs;
         var sAng = sStart + sSpan * su;
-        var scx = Math.cos(sAng) * sr;
-        var scz = Math.sin(sAng) * sr;
+        var srr = sr + su * 0.35;
+        var scx = Math.cos(sAng) * srr;
+        var scz = Math.sin(sAng) * srr;
         var sf1 = Math.sin(((ss - 1) / sSegs) * Math.PI);
         var sf2 = Math.sin(su * Math.PI);
         pushFxLine(spx, 0, spz, scx, 0, scz, colS, sf1 * baseS, sf2 * baseS);
         spx = scx;
         spz = scz;
-      }
-    }
-
-    /* Event horizon photon ring: layered camera-facing rings with Doppler hot side. */
-    var ringR = 2.32;
-    var ringSegs = 96;
-    var ringPulse = 0.86 + 0.14 * Math.sin(time * 1.7);
-    for (var rIdx = 0; rIdx < 3; rIdx++) {
-      var rr = rIdx === 0 ? ringR * 0.86 : rIdx === 1 ? ringR : ringR * 1.13;
-      var baseA = (rIdx === 0 ? 0.36 : rIdx === 1 ? 1.0 : 0.3) * alphaScale;
-      var colR = rIdx === 1 ? colors.white : rIdx === 0 ? colors.pink : colors.violet;
-      var prevRx = Math.cos(0) * rr;
-      var prevRy = Math.sin(0) * rr;
-      for (var rs = 1; rs <= ringSegs; rs++) {
-        var rAng = (rs / ringSegs) * 6.283185307;
-        var curRx = Math.cos(rAng) * rr;
-        var curRy = Math.sin(rAng) * rr;
-        var dop1 = 0.58 + 0.42 * Math.cos(((rs - 1) / ringSegs) * 6.283185307 - 0.5);
-        var dop2 = 0.58 + 0.42 * Math.cos(rAng - 0.5);
-        pushFxLine(
-          right[0] * prevRx + upv[0] * prevRy,
-          right[1] * prevRx + upv[1] * prevRy,
-          right[2] * prevRx + upv[2] * prevRy,
-          right[0] * curRx + upv[0] * curRy,
-          right[1] * curRx + upv[1] * curRy,
-          right[2] * curRx + upv[2] * curRy,
-          colR,
-          baseA * dop1 * ringPulse,
-          baseA * dop2 * ringPulse
-        );
-        prevRx = curRx;
-        prevRy = curRy;
-      }
-    }
-
-    /* Gravitational lensing arcs bent above and below the shadow. */
-    for (var side = 0; side < 2; side++) {
-      var arcCenter = side === 0 ? 1.570796327 : 4.71238898;
-      var arcSpan = 0.78;
-      var arcSegs = 22;
-      var arcR = 2.88 * (side === 0 ? 1 : 0.94);
-      var prevAx = Math.cos(arcCenter - arcSpan) * arcR;
-      var prevAy = Math.sin(arcCenter - arcSpan) * arcR;
-      for (var as = 1; as <= arcSegs; as++) {
-        var au = as / arcSegs;
-        var aAng = arcCenter - arcSpan + arcSpan * 2 * au;
-        var curAx = Math.cos(aAng) * arcR;
-        var curAy = Math.sin(aAng) * arcR;
-        var aFade1 = Math.sin(((as - 1) / arcSegs) * Math.PI);
-        var aFade2 = Math.sin(au * Math.PI);
-        pushFxLine(
-          right[0] * prevAx + upv[0] * prevAy,
-          right[1] * prevAx + upv[1] * prevAy,
-          right[2] * prevAx + upv[2] * prevAy,
-          right[0] * curAx + upv[0] * curAy,
-          right[1] * curAx + upv[1] * curAy,
-          right[2] * curAx + upv[2] * curAy,
-          side === 0 ? colors.pink : colors.cyan,
-          aFade1 * 0.55 * alphaScale,
-          aFade2 * 0.55 * alphaScale
-        );
-        prevAx = curAx;
-        prevAy = curAy;
+        spAng = sAng;
       }
     }
 
@@ -1071,15 +1008,6 @@
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-
-    /* Keep the CSS event-horizon shadow locked to the projected world radius. */
-    if (bhShadow) {
-      var bhRadiusPx = (BH_SHADOW_RADIUS / (cam.dist * TAN_HALF)) * (worldH * 0.5);
-      if (Math.abs(bhRadiusPx - lastBhRadius) > 0.25) {
-        lastBhRadius = bhRadiusPx;
-        bhShadow.style.setProperty('--bh-r', bhRadiusPx.toFixed(1) + 'px');
-      }
-    }
 
     gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
