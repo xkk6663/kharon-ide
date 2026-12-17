@@ -7599,6 +7599,35 @@ body.docs-resizing {
   flex-wrap: wrap;
 }
 
+/* 黑洞事件视界阴影：由 particles.js 按相机投影半径写入 --bh-r */
+.bh-shadow {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  width: calc(var(--bh-r, 104px) * 2);
+  height: calc(var(--bh-r, 104px) * 2);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, #000 0%, #000 78%, rgba(3, 2, 10, 0.97) 90%, rgba(3, 2, 10, 0.72) 96%, rgba(3, 2, 10, 0) 100%);
+  box-shadow:
+    0 0 24px 3px rgba(255, 228, 248, 0.36),
+    0 0 64px 8px rgba(244, 114, 182, 0.3),
+    0 0 130px 36px rgba(244, 114, 182, 0.16),
+    0 0 230px 80px rgba(139, 92, 246, 0.2);
+}
+
+[data-theme="light"] .bh-shadow {
+  box-shadow:
+    0 0 22px 2px rgba(219, 39, 119, 0.18),
+    0 0 80px 20px rgba(124, 58, 237, 0.12);
+}
+
+.no-webgl .bh-shadow {
+  display: none;
+}
+
 /* 教程视图：关闭粒子背景，三栏与正文全部使用不透明阅读底色 */
 body[data-view="/docs"] {
   --docs-solid: #0B0D21;
