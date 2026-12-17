@@ -1,9 +1,9 @@
 /* Kharon official site · real-time 3D particle field.
    Hand-written WebGL 1.0 (no framework, no external library, no textures).
-   Layers: a dense five-arm spiral vortex of thousands of particles slowly
-   circling the center with differential speed, spiral streamlines, comet
-   streamers, foreground bokeh and a gravity-vortex pointer that pulls stars
-   into a swirl, draws three curved arms and releases a spiral shock on tap. */
+   Layers: a black hole with an event-horizon shadow, layered photon ring and
+   lensing arcs, wrapped in a dense five-arm spiral vortex of thousands of
+   particles slowly circling the center with differential speed, plus spiral
+   streamlines, comet streamers, bokeh and a gravity-vortex pointer. */
 (function () {
   'use strict';
 
@@ -610,6 +610,9 @@
   var lastFlareA = -1;
   var colorDirty = true;
   var pulses = [];
+  var bhShadow = document.getElementById('bhShadow');
+  var lastBhRadius = -1;
+  var BH_SHADOW_RADIUS = 2.08;
 
   var cam = { dist: CAM_BASE, theta: 0, phi: 0.5 };
 
@@ -914,6 +917,69 @@
       }
     }
 
+    /* Event horizon photon ring: layered camera-facing rings with Doppler hot side. */
+    var ringR = 2.32;
+    var ringSegs = 96;
+    var ringPulse = 0.86 + 0.14 * Math.sin(time * 1.7);
+    for (var rIdx = 0; rIdx < 3; rIdx++) {
+      var rr = rIdx === 0 ? ringR * 0.86 : rIdx === 1 ? ringR : ringR * 1.13;
+      var baseA = (rIdx === 0 ? 0.36 : rIdx === 1 ? 1.0 : 0.3) * alphaScale;
+      var colR = rIdx === 1 ? colors.white : rIdx === 0 ? colors.pink : colors.violet;
+      var prevRx = Math.cos(0) * rr;
+      var prevRy = Math.sin(0) * rr;
+      for (var rs = 1; rs <= ringSegs; rs++) {
+        var rAng = (rs / ringSegs) * 6.283185307;
+        var curRx = Math.cos(rAng) * rr;
+        var curRy = Math.sin(rAng) * rr;
+        var dop1 = 0.58 + 0.42 * Math.cos(((rs - 1) / ringSegs) * 6.283185307 - 0.5);
+        var dop2 = 0.58 + 0.42 * Math.cos(rAng - 0.5);
+        pushFxLine(
+          right[0] * prevRx + upv[0] * prevRy,
+          right[1] * prevRx + upv[1] * prevRy,
+          right[2] * prevRx + upv[2] * prevRy,
+          right[0] * curRx + upv[0] * curRy,
+          right[1] * curRx + upv[1] * curRy,
+          right[2] * curRx + upv[2] * curRy,
+          colR,
+          baseA * dop1 * ringPulse,
+          baseA * dop2 * ringPulse
+        );
+        prevRx = curRx;
+        prevRy = curRy;
+      }
+    }
+
+    /* Gravitational lensing arcs bent above and below the shadow. */
+    for (var side = 0; side < 2; side++) {
+      var arcCenter = side === 0 ? 1.570796327 : 4.71238898;
+      var arcSpan = 0.78;
+      var arcSegs = 22;
+      var arcR = 2.88 * (side === 0 ? 1 : 0.94);
+      var prevAx = Math.cos(arcCenter - arcSpan) * arcR;
+      var prevAy = Math.sin(arcCenter - arcSpan) * arcR;
+      for (var as = 1; as <= arcSegs; as++) {
+        var au = as / arcSegs;
+        var aAng = arcCenter - arcSpan + arcSpan * 2 * au;
+        var curAx = Math.cos(aAng) * arcR;
+        var curAy = Math.sin(aAng) * arcR;
+        var aFade1 = Math.sin(((as - 1) / arcSegs) * Math.PI);
+        var aFade2 = Math.sin(au * Math.PI);
+        pushFxLine(
+          right[0] * prevAx + upv[0] * prevAy,
+          right[1] * prevAx + upv[1] * prevAy,
+          right[2] * prevAx + upv[2] * prevAy,
+          right[0] * curAx + upv[0] * curAy,
+          right[1] * curAx + upv[1] * curAy,
+          right[2] * curAx + upv[2] * curAy,
+          side === 0 ? colors.pink : colors.cyan,
+          aFade1 * 0.55 * alphaScale,
+          aFade2 * 0.55 * alphaScale
+        );
+        prevAx = curAx;
+        prevAy = curAy;
+      }
+    }
+
     /* Comet trails: bright head, colored tail, white hot leading edge. */
     for (var cIdx = 0; cIdx < comets.length; cIdx++) {
       var cometObj = comets[cIdx];
@@ -1008,6 +1074,15 @@
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+
+    /* Keep the CSS event-horizon shadow locked to the projected world radius. */
+    if (bhShadow) {
+      var bhRadiusPx = (BH_SHADOW_RADIUS / (cam.dist * TAN_HALF)) * (worldH * 0.5);
+      if (Math.abs(bhRadiusPx - lastBhRadius) > 0.25) {
+        lastBhRadius = bhRadiusPx;
+        bhShadow.style.setProperty('--bh-r', bhRadiusPx.toFixed(1) + 'px');
+      }
+    }
 
     gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
